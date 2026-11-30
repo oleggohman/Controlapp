@@ -348,6 +348,19 @@ struct ActionEditorModelTests {
         #expect(ActionEditorModel.delayText(125) == "2 min 5 s")
     }
 
+    @Test("delay text of a delay no action can have is a fixed text")
+    func delayTextOfInvalidDelay() {
+        // Possible only in a hand-edited file; 1e19 does not fit an Int.
+        #expect(ActionEditorModel.delayText(1e19) == "Invalid")
+        #expect(ActionEditorModel.delayText(.infinity) == "Invalid")
+        #expect(ActionEditorModel.delayText(.nan) == "Invalid")
+        #expect(ActionEditorModel.delayText(-1) == "Invalid")
+        #expect(ActionEditorModel.delayText(ActionItem.maximumDelay + 1) == "Invalid")
+        // Longer than the editor allows, but legal in a file.
+        #expect(ActionEditorModel.delayText(7200) == "120 min")
+        #expect(ActionEditorModel.delayText(ActionItem.maximumDelay) == "1440 min")
+    }
+
     // MARK: Suggestions
 
     @Test("bundle ID suggestions come from the running application source")
