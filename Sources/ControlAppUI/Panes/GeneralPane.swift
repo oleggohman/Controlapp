@@ -20,6 +20,12 @@ public struct GeneralPane: View {
 /// The pane's cards without header or scrolling; rendered on its own by the snapshot tool.
 public struct GeneralPaneContent: View {
     @Bindable private var model: GeneralSettingsModel
+    /// Values while the slider is dragged or the stepper is held; saved once when the gesture ends
+    /// instead of rewriting the configuration at every step.
+    @State private var thresholdDraft: Double?
+    @State private var intervalDraft: TimeInterval?
+    @State private var isEditingThreshold = false
+    @State private var isEditingInterval = false
 
     public init(model: GeneralSettingsModel) {
         self.model = model
@@ -122,7 +128,7 @@ public struct GeneralPaneContent: View {
                 SettingLabel("Confidence threshold",
                              caption: "A context becomes active once its confidence reaches this value.")
                 Spacer(minLength: CZSpacing.s.value)
-                Text(model.minimumConfidence, format: .percent.precision(.fractionLength(0)))
+                Text(thresholdDraft ?? model.minimumConfidence, format: .percent.precision(.fractionLength(0)))
                     .font(.system(size: 14, weight: .semibold).monospacedDigit())
                     .foregroundStyle(Color(CZColorToken.blue))
             }
@@ -133,6 +139,12 @@ public struct GeneralPaneContent: View {
                 Text("50%")
             } maximumValueLabel: {
                 Text("100%")
+            } onEditingChanged: { editing in
+                isEditingThreshold = editing
+                if !editing, let draft = thresholdDraft {
+                    model.minimumConfidence = draft
+                    thresholdDraft = nil
+                }
             }
             .labelsHidden()
             .font(.system(size: 11))
@@ -143,8 +155,29 @@ public struct GeneralPaneContent: View {
 
     private var roundedThreshold: Binding<Double> {
         Binding(
-            get: { model.minimumConfidence },
-            set: { model.minimumConfidence = ($0 * 100).rounded() / 100 }
+            get: { thresholdDraft ?? model.minimumConfidence },
+            set: { newValue in
+                let rounded = (newValue * 100).rounded() / 100
+                // Changes outside a drag (e.g. arrow keys) are saved at once.
+                if isEditingThreshold {
+                    thresholdDraft = rounded
+                } else {
+                    model.minimumConfidence = rounded
+                }
+            }
+        )
+    }
+
+    private var steppedInterval: Binding<TimeInterval> {
+        Binding(
+            get: { intervalDraft ?? model.updateInterval },
+            set: { newValue in
+                if isEditingInterval {
+                    intervalDraft = newValue
+                } else {
+                    model.updateInterval = newValue
+                }
+            }
         )
     }
 
@@ -154,7 +187,7 @@ public struct GeneralPaneContent: View {
                          caption: "Seconds between periodic evaluations (1–300). Wake and network changes check at once.")
             Spacer(minLength: CZSpacing.s.value)
             HStack(spacing: CZSpacing.xs.value) {
-                TextField("Seconds", value: $model.updateInterval, format: .number.precision(.fractionLength(0)))
+                TextField("Seconds", value: steppedInterval, format: .number.precision(.fractionLength(0)))
                     .labelsHidden()
                     .textFieldStyle(.plain)
                     .multilineTextAlignment(.trailing)
@@ -164,8 +197,14 @@ public struct GeneralPaneContent: View {
                     .czInputChrome(focused: false)
                 Text("s")
                     .foregroundStyle(Color.czSecondaryText)
-                Stepper("Seconds", value: $model.updateInterval, in: GeneralSettingsModel.intervalRange, step: 1)
-                    .labelsHidden()
+                Stepper("Seconds", value: steppedInterval, in: GeneralSettingsModel.intervalRange, step: 1) { editing in
+                    isEditingInterval = editing
+                    if !editing, let draft = intervalDraft {
+                        model.updateInterval = draft
+                        intervalDraft = nil
+                    }
+                }
+                .labelsHidden()
             }
         }
     }

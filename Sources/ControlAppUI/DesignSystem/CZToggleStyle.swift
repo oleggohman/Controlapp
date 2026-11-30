@@ -103,21 +103,42 @@ private struct CZSwitchBody: View {
                     .foregroundStyle(Color.czText)
                 Spacer(minLength: 0)
             }
-            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                Capsule()
-                    .fill(Color(configuration.isOn && isEnabled ? .blue : .mutedGray))
-                Circle()
-                    .fill(Color(CZColorToken.white))
-                    .padding(knobInset)
-                    .shadow(color: Color(CZColorToken.black).opacity(0.15), radius: 1, y: 1)
+            // A button rather than a tap gesture, so the switch takes keyboard focus and Space toggles it.
+            Button {
+                configuration.isOn.toggle()
+            } label: {
+                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                    Capsule()
+                        .fill(Color(configuration.isOn && isEnabled ? .blue : .mutedGray))
+                    Circle()
+                        .fill(Color(CZColorToken.white))
+                        .padding(knobInset)
+                        .shadow(color: Color(CZColorToken.black).opacity(0.15), radius: 1, y: 1)
+                }
+                .frame(width: trackWidth, height: trackHeight)
+                .contentShape(Capsule())
             }
-            .frame(width: trackWidth, height: trackHeight)
-            .onTapGesture { configuration.isOn.toggle() }
+            .buttonStyle(CZSwitchTrackButtonStyle())
             .animation(.cz(.fast), value: configuration.isOn)
         }
         .opacity(isEnabled ? 1 : 0.6)
         .accessibilityElement(children: .combine)
+        // With hidden labels the label view is not in the hierarchy; it still names the switch.
+        .accessibilityLabel { combined in
+            if labelsVisibility == .hidden {
+                configuration.label
+            } else {
+                combined
+            }
+        }
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(configuration.isOn ? "On" : "Off")
+    }
+}
+
+/// Shows the track as it is: the switch draws its own on, off and disabled states.
+private struct CZSwitchTrackButtonStyle: ButtonStyle {
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+        configuration.label
     }
 }

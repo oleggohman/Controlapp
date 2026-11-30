@@ -139,6 +139,7 @@ func usage() -> String {
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
+    MainActor.assumeIsolated { PreviewFixtures.removeTemporaryFiles() }
     exit(2)
 }
 
@@ -232,4 +233,5 @@ MainActor.assumeIsolated {
             print("\(url.path) (\(png.count) bytes)")
         }
     }
+    PreviewFixtures.removeTemporaryFiles()
 }
