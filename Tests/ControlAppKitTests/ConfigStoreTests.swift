@@ -138,6 +138,27 @@ struct ConfigStoreTests {
         #expect(result.errors.map(\.file) == [.actions])
     }
 
+    @Test("A failed save leaves every file of the previous save untouched")
+    func failedSaveKeepsPreviousGeneration() throws {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = ConfigStore(directory: dir)
+        let previous = sampleConfiguration()
+        try store.save(previous)
+
+        // JSON cannot represent NaN, so the settings file cannot be written.
+        var broken = Configuration(contexts: [ContextItem(name: "New")], rules: [], actions: [])
+        broken.settings.updateInterval = .nan
+        #expect(throws: (any Error).self) { try store.save(broken) }
+
+        let result = store.load()
+        #expect(result.configuration == previous)
+        #expect(result.errors.isEmpty)
+        // No temporary files are left behind.
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        #expect(Set(names) == Set(ConfigFile.allCases.map(\.fileName)))
+    }
+
     @Test("File names match the storage layout")
     func fileNames() {
         #expect(ConfigFile.allCases.map(\.fileName) == ["contexts.json", "rules.json", "actions.json", "settings.json"])

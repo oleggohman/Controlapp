@@ -60,7 +60,8 @@ public struct ConfigLoadResult: Hashable, Sendable {
 /// - A missing file yields its default (empty list / `Settings()`), silently.
 /// - An unreadable or undecodable file yields its default, is renamed to `<name>.json.bak`
 ///   (replacing an older backup) and is reported in `ConfigLoadResult.errors`.
-/// - Writes are atomic per file (temp file + rename).
+/// - A save encodes and writes all four files to temporary files first and only then renames them into
+///   place, so a failure while encoding or writing leaves the previous save untouched.
 public struct ConfigStore: Sendable {
     /// `~/Library/Application Support/ControlApp`.
     public static var defaultDirectory: URL {
@@ -91,13 +92,40 @@ public struct ConfigStore: Sendable {
         return ConfigLoadResult(configuration: configuration, errors: errors)
     }
 
-    /// Writes all four files, creating the directory if needed.
+    /// Writes all four files, creating the directory if needed. Nothing is replaced unless every file
+    /// could be encoded and written; the renames then run back to back, contexts last.
     public func save(_ configuration: Configuration) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try write(configuration.contexts, to: .contexts)
-        try write(configuration.rules, to: .rules)
-        try write(configuration.actions, to: .actions)
-        try write(configuration.settings, to: .settings)
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let payloads: [(file: ConfigFile, data: Data)] = [
+            (.rules, try encode(configuration.rules)),
+            (.actions, try encode(configuration.actions)),
+            (.settings, try encode(configuration.settings)),
+            (.contexts, try encode(configuration.contexts)),
+        ]
+        let suffix = ".tmp-\(UUID().uuidString)"
+        var staged: [(temporary: URL, destination: URL)] = []
+        defer {
+            // Temporary files still present were not renamed.
+            for entry in staged {
+                try? fm.removeItem(at: entry.temporary)
+            }
+        }
+        for payload in payloads {
+            let destination = url(for: payload.file)
+            let temporary = directory.appendingPathComponent(payload.file.fileName + suffix)
+            staged.append((temporary, destination))
+            try payload.data.write(to: temporary)
+        }
+        for entry in staged {
+            // rename(2) replaces the destination atomically.
+            guard rename(entry.temporary.path, entry.destination.path) == 0 else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [
+                    NSFilePathErrorKey: entry.destination.path,
+                    NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(errno)),
+                ])
+            }
+        }
     }
 
     private func read<T: Decodable>(
@@ -136,10 +164,9 @@ public struct ConfigStore: Sendable {
         }
     }
 
-    private func write<T: Encodable>(_ value: T, to file: ConfigFile) throws {
+    private func encode<T: Encodable>(_ value: T) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(value)
-        try data.write(to: url(for: file), options: .atomic)
+        return try encoder.encode(value)
     }
 }
