@@ -7,7 +7,8 @@
 #                   no GitHub release, no gh-pages push. HEAD need not be origin/main.
 #   --reuse-bundle  skip the build and ship build/release/ControlApp.app from the previous run after
 #                   re-verifying its signature, team, runtime flag, version and source commit.
-#   --notes-file    Markdown release notes (GitHub release body + Sparkle release notes).
+#   --notes-file    Markdown release notes (GitHub release body + embedded in the appcast item).
+#                   Keep the file outside the work tree or under build/ (the tree must be clean).
 #
 # The codesign identity comes from $CODESIGN_IDENTITY or $AppleIDENTITY. Every Sparkle tool call uses
 # the dedicated Keychain account "ControlApp". See docs/RELEASING.md.
@@ -154,7 +155,7 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
     ditto -c -k --sequesterRsrc --keepParent "$APP" "$NOTARY_ZIP"
     log "submitting to the notary service (waits for the result)"
     NOTARY_JSON="$(xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json)" \
-        || die "notarytool submit failed"
+        || die "notarytool submit failed: $NOTARY_JSON"
     NOTARY_STATUS="$(plutil -extract status raw -o - - <<< "$NOTARY_JSON")" || die "cannot read notarytool status"
     NOTARY_ID="$(plutil -extract id raw -o - - <<< "$NOTARY_JSON" 2>/dev/null || true)"
     [[ "$NOTARY_STATUS" == "Accepted" ]] \
@@ -175,8 +176,10 @@ if [[ -n "$NOTES_FILE" ]]; then
     cp "$NOTES_FILE" "$ARCHIVES/ControlApp-$VERSION.md"
 fi
 # --maximum-versions 0 keeps every published item (their archives are not in the staging dir).
+# --embed-release-notes puts the notes into the item's <description>; without it the item would link to
+# ControlApp-X.Y.Z.md next to the feed, a file that is never published.
 timeout 600 "$SPARKLE_BIN/generate_appcast" --account "$SPARKLE_ACCOUNT" \
-    --download-url-prefix "$DOWNLOAD_PREFIX" --maximum-versions 0 "$ARCHIVES" >&2 \
+    --download-url-prefix "$DOWNLOAD_PREFIX" --maximum-versions 0 --embed-release-notes "$ARCHIVES" >&2 \
     || die "generate_appcast failed (Keychain prompt? see docs/RELEASING.md)"
 
 APPCAST="$ARCHIVES/appcast.xml"
@@ -191,6 +194,10 @@ ENCLOSURE="$ITEM/*[local-name()='enclosure']"
 [[ "$(xpath "string($ITEM/*[local-name()='shortVersionString'])")" == "$VERSION" ]] || die "appcast item has the wrong shortVersionString"
 [[ "$(xpath "string($ENCLOSURE/@url)")" == "$ASSET_URL" ]] || die "appcast enclosure url is not $ASSET_URL"
 [[ "$(xpath "string($ENCLOSURE/@length)")" == "$(stat -f%z "$ZIP")" ]] || die "appcast enclosure length does not match the zip"
+[[ "$(xpath "count($ITEM/*[local-name()='releaseNotesLink'])")" == "0" ]] || die "appcast item links to release notes that are not published"
+if [[ -n "$NOTES_FILE" ]]; then
+    [[ -n "$(xpath "string($ITEM/*[local-name()='description'])")" ]] || die "appcast item has no embedded release notes"
+fi
 ED_SIGNATURE="$(xpath "string($ENCLOSURE/@*[local-name()='edSignature'])")"
 [[ -n "$ED_SIGNATURE" ]] || die "appcast enclosure has no sparkle:edSignature"
 timeout 120 "$SPARKLE_BIN/sign_update" --account "$SPARKLE_ACCOUNT" --verify "$ZIP" "$ED_SIGNATURE" >&2 \
@@ -212,26 +219,47 @@ if [[ -n "$NOTES_FILE" ]]; then
 else
     NOTES_ARGS=(--notes "ControlApp $VERSION")
 fi
-gh release create "$TAG" "$ZIP" --target "$HEAD_SHA" --title "ControlApp $VERSION" "${NOTES_ARGS[@]}" >&2
 
-ASSET_STATUS=""
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-    ASSET_STATUS="$(curl -sSIL -o /dev/null -w '%{http_code}' "$ASSET_URL" || true)"
-    [[ "$ASSET_STATUS" == "200" ]] && break
-    sleep 3
-done
-[[ "$ASSET_STATUS" == "200" ]] || die "release asset $ASSET_URL returned $ASSET_STATUS; appcast NOT pushed (build/release/appcast.xml)"
-
+# Everything that can fail locally happens before the release exists: the feed commit is prepared and the
+# push rehearsed first, so only the asset check and the push itself follow the point of no return.
 GH_PAGES_WORKTREE="$ROOT/build/gh-pages"
 if [[ -e "$GH_PAGES_WORKTREE" ]]; then
     git worktree remove --force "$GH_PAGES_WORKTREE" 2>/dev/null || rm -rf "$GH_PAGES_WORKTREE"
-    git worktree prune
 fi
+# Also clears the record of a worktree whose directory was deleted (e.g. with build/).
+git worktree prune
 git worktree add --quiet --detach "$GH_PAGES_WORKTREE" origin/gh-pages
 cp "$RELEASE_DIR/appcast.xml" "$GH_PAGES_WORKTREE/appcast.xml"
 git -C "$GH_PAGES_WORKTREE" add appcast.xml
 git -C "$GH_PAGES_WORKTREE" commit --quiet -m "chore(appcast): publish ControlApp $VERSION"
+git -C "$GH_PAGES_WORKTREE" push --dry-run origin HEAD:refs/heads/gh-pages >&2 \
+    || die "gh-pages push rehearsal failed; nothing was released"
+
+# After a failure past this point: keep the prepared feed commit and say how to publish it.
+feed_not_pushed() {
+    local worktree="$GH_PAGES_WORKTREE"
+    # Keeps release_cleanup from removing the worktree.
+    GH_PAGES_WORKTREE=""
+    echo "error: $*" >&2
+    echo "The GitHub release $TAG exists; the appcast is NOT published. Once $ASSET_URL answers 200, run:" >&2
+    echo "    git -C \"$worktree\" push origin HEAD:refs/heads/gh-pages" >&2
+    echo "    git -C \"$ROOT\" worktree remove --force \"$worktree\"" >&2
+    echo "Do not rerun this script for $VERSION (the tag exists). See docs/RELEASING.md." >&2
+    exit 1
+}
+
+gh release create "$TAG" "$ZIP" --target "$HEAD_SHA" --title "ControlApp $VERSION" "${NOTES_ARGS[@]}" >&2 \
+    || die "gh release create failed; if the release or tag $TAG exists now, delete it before retrying (docs/RELEASING.md)"
+
+ASSET_STATUS=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    ASSET_STATUS="$(curl -sSIL --max-time 30 -o /dev/null -w '%{http_code}' "$ASSET_URL" || true)"
+    [[ "$ASSET_STATUS" == "200" ]] && break
+    sleep 3
+done
+[[ "$ASSET_STATUS" == "200" ]] || feed_not_pushed "release asset $ASSET_URL returned $ASSET_STATUS"
+
 # A plain push: it fails (instead of clobbering) if gh-pages moved since the fetch above.
 git -C "$GH_PAGES_WORKTREE" push origin HEAD:refs/heads/gh-pages >&2 \
-    || die "pushing gh-pages failed; the release exists, publish build/release/appcast.xml manually"
+    || feed_not_pushed "pushing gh-pages failed"
 log "released ControlApp $VERSION: $ASSET_URL"

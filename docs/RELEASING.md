@@ -41,19 +41,29 @@ runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `app
    (`sparkle:version`, `shortVersionString`, url, length, `sparkle:edSignature` via
    `sign_update --verify`). Output: `build/release/appcast.xml`. Launch and test that bundle.
 
-3. Merge/push to `main`, then release the bundle you tested:
+3. Get that exact commit onto `main`, then release the bundle you tested:
 
    ```bash
-   scripts/release.sh 1.0.1 --reuse-bundle [--notes-file notes.md]
+   scripts/release.sh 1.0.1 --reuse-bundle [--notes-file build/notes.md]
    ```
 
    `--reuse-bundle` skips the build after re-checking the bundle signature (`codesign --verify --deep
    --strict`), Developer ID team, runtime flag, Info.plist version/build and that it was built from
    HEAD (`build/release/source-commit`). A real run requires a clean tree with HEAD == `origin/main`
-   and no existing tag. It then notarizes (`notarytool submit --wait`), staples, validates, re-zips,
-   regenerates the appcast, creates the GitHub release (`--target <HEAD sha>`), waits until the asset
-   URL answers 200 and only then commits and pushes `appcast.xml` to `gh-pages` (through a temporary
-   worktree at `build/gh-pages`). The feed never points at a missing archive.
+   and no existing tag. Together that means `origin/main` must be fast-forwarded to the very commit
+   the dry run was made from: a merge commit, squash or rebase gives `main` another commit, and the
+   bundle is refused. In that case check out `main`, run a new dry run there and test again.
+
+   Keep the notes file outside the work tree or under `build/` (gitignored): an untracked file
+   elsewhere in the repository makes the tree dirty and the run stops. The notes become the GitHub
+   release body and are embedded in the appcast item (`generate_appcast --embed-release-notes`), so
+   Sparkle shows them without a separate published file.
+
+   The run then notarizes (`notarytool submit --wait`), staples, validates, re-zips and regenerates
+   the appcast. Before anything is published it commits `appcast.xml` in a temporary worktree at
+   `build/gh-pages` and rehearses the push (`git push --dry-run`). Then it creates the GitHub release
+   (`--target <HEAD sha>`), waits until the asset URL answers 200 and only then pushes the prepared
+   commit to `gh-pages`. The feed never points at a missing archive.
    Without `--reuse-bundle` a real run builds a fresh bundle itself.
 
 ## Notes
@@ -81,5 +91,34 @@ runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `app
 - **Back up the EdDSA key.** Losing it means installed copies can never verify another update:
   `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account ControlApp -x <file>` and store the file
   in a password manager, outside the repository. Restore with `-f <file>`.
-- **Failure after the GitHub release.** If the gh-pages push fails, the release exists but the feed is
-  unchanged; publish `build/release/appcast.xml` to `gh-pages` by hand.
+- **Do not trace the scripts.** `release.sh` refuses to create the notary profile under `bash -x` /
+  `set -x`: the trace would print the API key.
+- **Failure after the GitHub release.** Creating the release is the point of no return: the tag exists,
+  so `release.sh` cannot be run again for that version. If the asset check or the gh-pages push fails
+  after it, the release exists, the feed is unchanged (no installed copy sees the update yet) and the
+  script keeps the worktree `build/gh-pages` with the feed commit and prints the commands to finish:
+
+  ```bash
+  curl -sIL -o /dev/null -w '%{http_code}\n' \
+      https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/ControlApp-X.Y.Z.zip   # must print 200
+  git -C build/gh-pages push origin HEAD:refs/heads/gh-pages
+  git worktree remove --force build/gh-pages
+  ```
+
+  If the push is rejected because `gh-pages` moved, or the worktree is gone, rebuild the commit from
+  the kept appcast:
+
+  ```bash
+  git fetch origin +refs/heads/gh-pages:refs/remotes/origin/gh-pages
+  git worktree remove --force build/gh-pages 2>/dev/null; git worktree prune
+  git worktree add --detach build/gh-pages origin/gh-pages
+  cp build/release/appcast.xml build/gh-pages/appcast.xml    # check first that no newer item is lost
+  git -C build/gh-pages commit -am "chore(appcast): publish ControlApp X.Y.Z"
+  git -C build/gh-pages push origin HEAD:refs/heads/gh-pages
+  git worktree remove --force build/gh-pages
+  ```
+
+  To abandon the release instead (nothing was offered to users, the feed never changed):
+  `gh release delete vX.Y.Z --cleanup-tag`, then start again from the dry run.
+- **Failure of `gh release create` itself.** Nothing is pushed to `gh-pages`. If a release or tag was
+  left behind, delete it (`gh release delete vX.Y.Z --cleanup-tag`) before running `release.sh` again.

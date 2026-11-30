@@ -92,6 +92,9 @@ plist_value() {
 # Values are never printed. PEM contents go to a mode-600 temp file removed right after use (and by
 # release_cleanup on any exit).
 ensure_notary_profile() {
+    case $- in
+        *x*) die "do not run with xtrace: it would print the notary key" ;;
+    esac
     if xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
         log "notarytool profile '$NOTARY_PROFILE' found"
         return 0
