@@ -75,7 +75,7 @@ public struct ActionPerformer: Sendable {
         handlers[item.type]?.timeLimit(item.parameter)
     }
 
-    /// Handlers for opening/quitting apps, opening URLs and running scripts. Dependencies default to the
+    /// Handlers for opening/quitting apps, opening URLs, running scripts and pausing music. Dependencies default to the
     /// real NSWorkspace / Process / osascript adapters; tests inject fakes.
     public static func appActions(
         actuator: (any SystemActuator)? = nil,
@@ -89,6 +89,7 @@ public struct ActionPerformer: Sendable {
             OpenURLAction(actuator: actuator),
             ShellScriptAction(runner: runner),
             AppleScriptAction(actuator: actuator),
+            PauseMusicAction(actuator: actuator),
         ]
     }
 
@@ -129,6 +130,8 @@ public extension ActionType {
     static let shellScript: ActionType = "shellScript"
     /// Parameters `script` (AppleScript source, run with `osascript`), optional `timeout` in seconds.
     static let appleScript: ActionType = "appleScript"
+    /// No parameters: pauses Apple Music and Spotify, whichever runs.
+    static let pauseMusic: ActionType = "pauseMusic"
     /// Parameter `text`.
     static let speak: ActionType = "speak"
     /// Parameter `state`: `on`, `off` or `toggle`.

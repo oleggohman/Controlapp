@@ -79,6 +79,7 @@ public struct ActionTypeInfo: Identifiable, Hashable, Sendable {
                            ActionField("timeout", "Timeout in seconds (optional, default 5)", .text(placeholder: "5"),
                                        invalidMessage: "Enter a number of seconds greater than 0, or leave it empty."),
                        ]),
+        ActionTypeInfo(type: .pauseMusic, title: "Pause music", systemImage: "pause.circle", fields: []),
         ActionTypeInfo(type: .speak, title: "Speak text", systemImage: "waveform",
                        fields: [ActionField("text", "Text to speak", .text(placeholder: "Welcome home"),
                                             invalidMessage: "Enter the text to speak.")]),
@@ -478,6 +479,7 @@ public final class ActionEditorModel {
         case .openURL: return "Open \(value("url"))"
         case .shellScript: return "Run \(value("command"))"
         case .appleScript: return "Run AppleScript"
+        case .pauseMusic: return "Pause music"
         case .speak: return "Say “\(value("text"))”"
         case .mute:
             switch value("state").lowercased() {

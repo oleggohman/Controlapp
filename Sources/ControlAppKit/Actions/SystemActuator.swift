@@ -12,6 +12,8 @@ public protocol SystemActuator: Sendable {
     /// Compiles and runs AppleScript `source`, stopping it after `timeout` seconds. A script error throws
     /// `failed` with the script's error message (`exitStatus` when there is none).
     func runAppleScript(_ source: String, timeout: TimeInterval) async throws
+    /// Whether an application with `bundleID` currently runs.
+    func isApplicationRunning(bundleID: String) async -> Bool
 }
 
 /// `SystemActuator` backed by `NSWorkspace`, `NSRunningApplication` and `/usr/bin/osascript`. The
@@ -46,6 +48,12 @@ public struct WorkspaceSystemActuator: SystemActuator {
             for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
                 app.terminate()
             }
+        }
+    }
+
+    public func isApplicationRunning(bundleID: String) async -> Bool {
+        await MainActor.run {
+            !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
         }
     }
 

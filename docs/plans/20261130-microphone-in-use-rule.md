@@ -233,12 +233,12 @@
 - Modify: `Sources/ControlAppUI/PreviewFixtures.swift` (`PreviewActuator` conformance)
 - Modify: `Tests/ControlAppKitTests/AppActionsTests.swift` (fake actuator conformance; `registeredTypes` 5 → 6), `Tests/ControlAppKitTests/ActionEditorModelTests.swift` (`catalogCoversBuiltIns` order; `keys(.pauseMusic) == []`)
 
-- [ ] write tests (fake actuator): Music running → guarded script for `com.apple.Music`, timeout 10; Spotify running → same for `com.spotify.client`; neither running → no script
-- [ ] write tests: Spotify running + Music not → only Spotify script
-- [ ] write tests for errors: Music script fails → Spotify still handled, combined error names Music
-- [ ] update `registeredTypes` and `catalogCoversBuiltIns` tests, add summary test
-- [ ] implement actuator method, action, registration, editor entry, preview conformance
-- [ ] `swift build` (all targets) + `swift test --no-parallel` - must pass before task 9
+- [x] write tests (fake actuator): Music running → guarded script for `com.apple.Music`, timeout 10; Spotify running → same for `com.spotify.client`; neither running → no script
+- [x] write tests: Spotify running + Music not → only Spotify script
+- [x] write tests for errors: Music script fails → Spotify still handled, combined error names Music
+- [x] update `registeredTypes` and `catalogCoversBuiltIns` tests, add summary test
+- [x] implement actuator method, action, registration, editor entry, preview conformance
+- [x] `swift build` (all targets) + `swift test --no-parallel` - must pass before task 9
 
 ### ~~Task 8: "Pause music" action — TIDAL via media key~~ — REMOVED
 
