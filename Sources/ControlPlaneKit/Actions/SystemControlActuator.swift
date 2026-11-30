@@ -15,10 +15,17 @@ public protocol SystemControlActuator: Sendable {
     func setOutputMuted(_ muted: Bool) async throws
     /// Posts a user notification, asking for permission on first use.
     func postNotification(title: String, body: String) async throws
+    /// Asks for notification permission up front; never throws (a refusal surfaces on the next post).
+    func requestNotificationAuthorization() async
     /// Sets the desktop picture of every screen to the image file at `url`.
     func setDesktopImage(_ url: URL) async throws
     /// Turns the Wi-Fi radio on or off.
     func setWiFiPower(_ on: Bool) async throws
+}
+
+public extension SystemControlActuator {
+    /// Default: nothing to ask for.
+    func requestNotificationAuthorization() async {}
 }
 
 /// `SystemControlActuator` backed by AVSpeechSynthesizer, the CoreAudio HAL, UNUserNotificationCenter,
@@ -108,6 +115,11 @@ public struct MacSystemControlActuator: SystemControlActuator {
         } catch {
             throw ActionError.failed(error.localizedDescription)
         }
+    }
+
+    public func requestNotificationAuthorization() async {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
     // MARK: Desktop

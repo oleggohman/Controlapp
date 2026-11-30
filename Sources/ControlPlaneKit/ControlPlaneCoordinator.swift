@@ -59,6 +59,8 @@ public final class ControlPlaneCoordinator {
     @ObservationIgnored private let scheduler: any ActionScheduler
     @ObservationIgnored private let timer: any RepeatingTimer
     @ObservationIgnored private let triggers: any TriggerSource
+    /// Posts "Switched to …" notifications when `settings.notificationsEnabled`; nil disables them.
+    @ObservationIgnored private let notifier: (any SystemControlActuator)?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var switching = SwitchingEngine()
     @ObservationIgnored private var isTicking = false
@@ -73,6 +75,7 @@ public final class ControlPlaneCoordinator {
         scheduler: any ActionScheduler,
         timer: any RepeatingTimer,
         triggers: any TriggerSource,
+        notifier: (any SystemControlActuator)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         let settingsExisted = FileManager.default.fileExists(atPath: store.url(for: .settings).path)
@@ -87,6 +90,7 @@ public final class ControlPlaneCoordinator {
         self.scheduler = scheduler
         self.timer = timer
         self.triggers = triggers
+        self.notifier = notifier
         self.now = now
 
         for error in result.errors {
@@ -105,15 +109,17 @@ public final class ControlPlaneCoordinator {
     /// The coordinator wired to the real sources, actions, timer and system triggers.
     public static func live(store: ConfigStore = ConfigStore()) -> ControlPlaneCoordinator {
         let runner = ProcessCommandRunner()
+        let systemActuator = MacSystemControlActuator()
         let registry = SourceRegistry(
             sources: SourceRegistry.logicSources(runner: runner) + SourceRegistry.systemSources())
         return ControlPlaneCoordinator(
             store: store,
             registry: registry,
-            performer: .standard(runner: runner),
+            performer: .standard(runner: runner, systemActuator: systemActuator),
             scheduler: TaskActionScheduler(),
             timer: TaskRepeatingTimer(),
-            triggers: SystemTriggerSource()
+            triggers: SystemTriggerSource(),
+            notifier: systemActuator
         )
     }
 
@@ -142,6 +148,12 @@ public final class ControlPlaneCoordinator {
     public func start() async {
         guard !isRunning else { return }
         isRunning = true
+        if settings.notificationsEnabled, let notifier {
+            // Scheduled rather than awaited so a pending permission prompt does not delay the first tick.
+            scheduler.schedule(after: 0) {
+                await notifier.requestNotificationAuthorization()
+            }
+        }
         if settings.restorePersistentContext {
             let restored = settings.persistentContextIDs.filter(tree.contains)
             if !restored.isEmpty {
@@ -365,6 +377,20 @@ public final class ControlPlaneCoordinator {
         persist()
         log("\(reason) \(names(newActive))")
         schedule(TransitionPlanner.plan(fromActive: old, toActive: newActive, tree: tree, actions: actions))
+        notifySwitch(to: newActive)
+    }
+
+    /// Posts "Switched to <names>" when notifications are enabled; failures go to the event log.
+    private func notifySwitch(to newActive: Set<UUID>) {
+        guard settings.notificationsEnabled, let notifier else { return }
+        let body = "Switched to \(names(newActive))"
+        scheduler.schedule(after: 0) { [weak self] in
+            do {
+                try await notifier.postNotification(title: "ControlPlane", body: body)
+            } catch {
+                self?.log("Could not post notification: \(error)", level: .warning)
+            }
+        }
     }
 
     /// Schedules one job per distinct fire time; a job performs its actions sequentially in planned order,

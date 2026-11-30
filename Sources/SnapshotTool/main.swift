@@ -110,6 +110,11 @@ enum SceneRegistry {
                     .background(Color.czSecondarySurface)
             )
         }),
+        ("menu-bar", {
+            let model = MenuBarModel(coordinator: PreviewFixtures.makeCoordinator())
+            model.stickForcedContexts = true
+            return AnyView(MenuBarPreview(model: model).background(Color.czSecondarySurface))
+        }),
     ]
 }
 

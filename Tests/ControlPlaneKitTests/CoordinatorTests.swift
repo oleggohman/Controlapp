@@ -111,6 +111,30 @@ final class FakeTriggers: TriggerSource {
     }
 }
 
+/// Records posted notifications and authorization requests; other system controls do nothing.
+final class RecordingNotifier: SystemControlActuator, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _posted: [(title: String, body: String)] = []
+    private var _authorizationRequests = 0
+
+    var posted: [(title: String, body: String)] { lock.withLock { _posted } }
+    var authorizationRequests: Int { lock.withLock { _authorizationRequests } }
+
+    func speak(_ text: String) async throws {}
+    func isOutputMuted() async throws -> Bool { false }
+    func setOutputMuted(_ muted: Bool) async throws {}
+    func setDesktopImage(_ url: URL) async throws {}
+    func setWiFiPower(_ on: Bool) async throws {}
+
+    func postNotification(title: String, body: String) async throws {
+        lock.withLock { _posted.append((title, body)) }
+    }
+
+    func requestNotificationAuthorization() async {
+        lock.withLock { _authorizationRequests += 1 }
+    }
+}
+
 // MARK: - Harness
 
 /// A coordinator wired to fakes and a fresh temp config directory.
@@ -123,12 +147,14 @@ final class CoordinatorHarness {
     let scheduler = ManualScheduler()
     let timer = FakeTimer()
     let triggers = FakeTriggers()
+    let notifier: RecordingNotifier?
     private(set) var coordinator: ControlPlaneCoordinator!
 
     var store: ConfigStore { ConfigStore(directory: directory) }
 
     /// `configuration` is written to disk first (when given) so the coordinator loads it.
-    init(configuration: Configuration? = nil) throws {
+    init(configuration: Configuration? = nil, notifier: RecordingNotifier? = nil) throws {
+        self.notifier = notifier
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("CoordinatorTests-\(UUID().uuidString)", isDirectory: true)
         if let configuration {
@@ -144,7 +170,8 @@ final class CoordinatorHarness {
             performer: ActionPerformer(handlers: [handler]),
             scheduler: scheduler,
             timer: timer,
-            triggers: triggers
+            triggers: triggers,
+            notifier: notifier
         )
     }
 
@@ -470,6 +497,50 @@ struct CoordinatorTests {
         #expect(harness.coordinator.eventLog.entries.contains {
             $0.level == .error && $0.message.contains("record") && $0.message.contains("failed")
         })
+    }
+
+    @Test("context switches post a notification when notifications are enabled")
+    func notificationsOn() async throws {
+        let notifier = RecordingNotifier()
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work], rules: [keyedRule("office", work.id)], actions: [], settings: testSettings()
+        ), notifier: notifier)
+        let coordinator = harness.coordinator!
+        await coordinator.start()
+        await harness.scheduler.runAll()
+        #expect(notifier.authorizationRequests == 1)
+        #expect(notifier.posted.isEmpty)
+
+        harness.source.matchingKeys = ["office"]
+        await coordinator.tick()
+        await harness.scheduler.runAll()
+        #expect(notifier.posted.map(\.body) == ["Switched to Work"])
+        #expect(notifier.posted.first?.title == "ControlPlane")
+
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+        #expect(notifier.posted.map(\.body) == ["Switched to Work", "Switched to Home"])
+        coordinator.stop()
+    }
+
+    @Test("no notification or authorization request when notifications are disabled")
+    func notificationsOff() async throws {
+        var settings = testSettings()
+        settings.notificationsEnabled = false
+        let notifier = RecordingNotifier()
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work], rules: [keyedRule("office", work.id)], actions: [], settings: settings
+        ), notifier: notifier)
+        let coordinator = harness.coordinator!
+        await coordinator.start()
+        harness.source.matchingKeys = ["office"]
+        await coordinator.tick()
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+        #expect(coordinator.activeContextIDs == [home.id])
+        #expect(notifier.authorizationRequests == 0)
+        #expect(notifier.posted.isEmpty)
+        coordinator.stop()
     }
 
     @Test("scanning nearby networks reaches the Wi-Fi source")

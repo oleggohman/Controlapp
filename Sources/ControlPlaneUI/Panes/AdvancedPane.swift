@@ -39,7 +39,7 @@ public struct AdvancedPaneContent: View {
                         Button("Reveal in Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([model.configurationDirectory])
                         }
-                        .buttonStyle(.cz(.inverted, size: .small))
+                        .buttonStyle(.cz(.secondary, size: .small))
                     }
                 }
             }
@@ -106,14 +106,14 @@ private struct EventLogCard: View {
                 Label(model.isPaused ? "Resume" : "Pause",
                       systemImage: model.isPaused ? "play.fill" : "pause.fill")
             }
-            .buttonStyle(.cz(.inverted, size: .small))
+            .buttonStyle(.cz(.secondary, size: .small))
             .help(model.isPaused ? "Show new events again" : "Freeze the list while you read it")
             Button {
                 model.clearLog()
             } label: {
                 Label("Clear", systemImage: "trash")
             }
-            .buttonStyle(.cz(.inverted, size: .small))
+            .buttonStyle(.cz(.secondary, size: .small))
             .disabled(model.logRows.isEmpty && model.hiddenEntryCount == 0)
         }
     }

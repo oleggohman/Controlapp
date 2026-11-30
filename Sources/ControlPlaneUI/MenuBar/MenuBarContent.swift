@@ -1,0 +1,172 @@
+import AppKit
+import SwiftUI
+import ControlPlaneKit
+
+public extension MainWindow {
+    /// Scene ID of the main window, for `openWindow(id:)`.
+    static let sceneID = "main"
+}
+
+/// Menu of the menu-bar extra (`.menu` style): active contexts, Force context, sticky and switching
+/// toggles, Evaluate now, Open ControlPlane… and Quit.
+public struct MenuBarContent: View {
+    @Bindable private var model: MenuBarModel
+    @Environment(\.openWindow) private var openWindow
+
+    public init(model: MenuBarModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        ForEach(model.headerLines, id: \.self) { line in
+            Text(line)
+        }
+        Divider()
+        Menu("Force context") {
+            let entries = model.forceEntries
+            if entries.isEmpty {
+                Text("No contexts")
+            }
+            ForEach(entries) { entry in
+                Toggle(entry.title, isOn: Binding(
+                    get: { entry.isForced },
+                    set: { _ in model.force(entry.id) }
+                ))
+            }
+        }
+        Toggle(model.stickyTitle, isOn: $model.stickForcedContexts)
+        if let caption = model.stickyCaption {
+            Text(caption)
+        }
+        Button(model.switchingToggleTitle) {
+            model.toggleSwitching()
+        }
+        Button("Evaluate now") {
+            Task { await model.evaluateNow() }
+        }
+        .keyboardShortcut("e")
+        Divider()
+        Button("Open ControlPlane…") {
+            openWindow(id: MainWindow.sceneID)
+            NSApp.activate()
+        }
+        .keyboardShortcut(",")
+        Button("Quit ControlPlane") {
+            NSApplication.shared.terminate(nil)
+        }
+        .keyboardShortcut("q")
+    }
+}
+
+/// Menu-bar label: SF Symbol tinted with the active context's colour (template when none is active)
+/// and, per `Settings.menuBarDisplay`, the active context names.
+public struct MenuBarLabel: View {
+    private let model: MenuBarModel
+
+    public init(model: MenuBarModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        HStack(spacing: CZSpacing.xxs.value) {
+            if model.showsIcon {
+                Image(nsImage: Self.icon(color: model.iconColor))
+            }
+            if let title = model.title {
+                Text(title)
+            }
+        }
+    }
+
+    /// The status-bar icon. The menu bar renders template images monochrome, so a coloured icon
+    /// must be a non-template palette image.
+    static func icon(color: CZColorToken?) -> NSImage {
+        let name = MenuBarModel.iconSystemName
+        let base = NSImage(systemSymbolName: name, accessibilityDescription: "ControlPlane") ?? NSImage()
+        guard let color else {
+            base.isTemplate = true
+            return base
+        }
+        let rgb = color.rgb
+        let nsColor = NSColor(srgbRed: rgb.redUnit, green: rgb.greenUnit, blue: rgb.blueUnit, alpha: 1)
+        let tinted = base.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [nsColor])) ?? base
+        tinted.isTemplate = false
+        return tinted
+    }
+}
+
+/// Static stand-in for the menu (label plus items as rows), so the snapshot tool can render it:
+/// a real `.menu`-style MenuBarExtra only exists as an NSMenu at runtime.
+public struct MenuBarPreview: View {
+    private let model: MenuBarModel
+
+    public init(model: MenuBarModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MenuBarLabel(model: model)
+                .padding(.horizontal, CZSpacing.s.value)
+                .padding(.vertical, CZSpacing.xxs.value)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .background(Color.czBorder)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(model.headerLines, id: \.self) { line in
+                    row(line, enabled: false)
+                }
+                separator
+                row("Force context", trailing: "chevron.right")
+                ForEach(model.forceEntries) { entry in
+                    row(entry.title, checked: entry.isForced, inset: true)
+                }
+                row(model.stickyTitle, checked: model.stickForcedContexts)
+                if let caption = model.stickyCaption {
+                    row(caption, enabled: false)
+                }
+                row(model.switchingToggleTitle)
+                row("Evaluate now", shortcut: "⌘E")
+                separator
+                row("Open ControlPlane…", shortcut: "⌘,")
+                row("Quit ControlPlane", shortcut: "⌘Q")
+            }
+            .padding(CZSpacing.xxs.value)
+        }
+        .frame(width: 300)
+        .background(Color.czSurface)
+        .clipShape(RoundedRectangle(cornerRadius: CZRadius.xs.value, style: .continuous))
+        .padding(CZSpacing.s.value)
+    }
+
+    private var separator: some View {
+        Rectangle()
+            .fill(Color.czBorder)
+            .frame(height: 1)
+            .padding(.vertical, CZSpacing.xxs.value)
+    }
+
+    private func row(
+        _ title: String, enabled: Bool = true, checked: Bool = false, inset: Bool = false,
+        shortcut: String? = nil, trailing: String? = nil
+    ) -> some View {
+        HStack(spacing: CZSpacing.xxs.value) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 11, weight: .semibold))
+                .opacity(checked ? 1 : 0)
+                .frame(width: 14)
+            Text(title)
+                .padding(.leading, inset ? CZSpacing.s.value : 0)
+            Spacer(minLength: CZSpacing.s.value)
+            if let shortcut {
+                Text(shortcut).foregroundStyle(Color.czSecondaryText)
+            }
+            if let trailing {
+                Image(systemName: trailing).font(.system(size: 10, weight: .semibold))
+            }
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(enabled ? Color.czText : Color.czSecondaryText)
+        .padding(.horizontal, CZSpacing.xxs.value)
+        .padding(.vertical, 3)
+    }
+}

@@ -1,0 +1,167 @@
+import Foundation
+import Testing
+@testable import ControlPlaneKit
+
+@Suite("MenuBarModel")
+@MainActor
+struct MenuBarModelTests {
+    let home = ContextItem(name: "Home", iconColor: .blue)
+    let work = ContextItem(name: "Work", iconColor: .purple)
+    let office: ContextItem
+    let desk: ContextItem
+
+    init() {
+        office = ContextItem(parentID: work.id, name: "Office", iconColor: .pink)
+        desk = ContextItem(parentID: office.id, name: "Desk", iconColor: .orange)
+    }
+
+    private func makeModel(_ configure: (inout Settings) -> Void = { _ in }) throws
+        -> (CoordinatorHarness, MenuBarModel) {
+        var settings = Settings()
+        settings.enabledSources = ["keyed", .contextEvidence]
+        configure(&settings)
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work, office, desk], rules: [], actions: [], settings: settings))
+        return (harness, MenuBarModel(coordinator: harness.coordinator))
+    }
+
+    // MARK: Label
+
+    @Test("title follows the menu bar display setting")
+    func titlePerDisplay() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.forceContext(office.id)
+
+        var settings = harness.coordinator.settings
+        settings.menuBarDisplay = .iconAndName
+        harness.coordinator.updateSettings(settings)
+        #expect(model.showsIcon)
+        #expect(model.title == "Office")
+
+        settings.menuBarDisplay = .nameOnly
+        harness.coordinator.updateSettings(settings)
+        #expect(!model.showsIcon)
+        #expect(model.title == "Office")
+
+        settings.menuBarDisplay = .iconOnly
+        harness.coordinator.updateSettings(settings)
+        #expect(model.showsIcon)
+        #expect(model.title == nil)
+    }
+
+    @Test("title lists multiple active contexts in tree order; empty set reads 'No context'")
+    func titleMultipleAndEmpty() async throws {
+        let (harness, model) = try makeModel { $0.menuBarDisplay = .nameOnly }
+        #expect(model.title == "No context")
+        #expect(model.iconColor == nil)
+
+        // Multiple active contexts via a launch restore.
+        var settings = harness.coordinator.settings
+        settings.persistentContextIDs = [desk.id, home.id]
+        settings.allowMultipleActiveContexts = true
+        try ConfigStore(directory: harness.directory).save(Configuration(
+            contexts: [home, work, office, desk], rules: [], actions: [], settings: settings))
+        harness.makeCoordinator()
+        let restored = MenuBarModel(coordinator: harness.coordinator)
+        await harness.coordinator.start()
+        #expect(restored.title == "Home, Desk")
+        #expect(restored.iconColor == .blue)
+        #expect(restored.headerLines == ["Active: Home", "Active: Work › Office › Desk"])
+        harness.coordinator.stop()
+    }
+
+    @Test("the icon takes the colour of the active context")
+    func iconColor() throws {
+        let (harness, model) = try makeModel()
+        #expect(model.iconColor == nil)
+        harness.coordinator.forceContext(office.id)
+        #expect(model.iconColor == .pink)
+        harness.coordinator.forceContext(home.id)
+        #expect(model.iconColor == .blue)
+    }
+
+    // MARK: Header
+
+    @Test("header shows the active contexts with their tree path")
+    func header() throws {
+        let (harness, model) = try makeModel()
+        #expect(model.headerLines == ["No active context"])
+        harness.coordinator.forceContext(desk.id)
+        #expect(model.headerLines == ["Active: Work › Office › Desk (forced)"])
+    }
+
+    // MARK: Force context
+
+    @Test("force-context entries follow the tree with indent by depth and mark the forced one")
+    func forceEntries() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.forceContext(office.id)
+        let entries = model.forceEntries
+        #expect(entries.map(\.id) == [home.id, work.id, office.id, desk.id])
+        #expect(entries.map(\.depth) == [0, 0, 1, 2])
+        #expect(entries.map(\.title) == ["Home", "Work", "    Office", "        Desk"])
+        #expect(entries.map(\.isForced) == [false, false, true, false])
+        #expect(entries.map(\.isActive) == [false, false, true, false])
+    }
+
+    @Test("choosing an entry forces that context")
+    func forceFromMenu() throws {
+        let (harness, model) = try makeModel()
+        model.force(work.id)
+        #expect(harness.coordinator.activeContextIDs == [work.id])
+        #expect(harness.coordinator.forcedContextIDs == [work.id])
+        #expect(model.forceEntries.first(where: { $0.id == work.id })?.isForced == true)
+    }
+
+    // MARK: Sticky
+
+    @Test("sticky toggle drives the coordinator; its label notes when switching is held")
+    func stickyLabel() throws {
+        let (harness, model) = try makeModel()
+        #expect(model.stickyTitle == "Stick forced contexts")
+        #expect(model.stickyCaption == nil)
+
+        model.stickForcedContexts = true
+        #expect(harness.coordinator.stickForcedContexts)
+        // Nothing forced yet: sticky has no effect.
+        #expect(model.stickyCaption == nil)
+
+        model.force(office.id)
+        #expect(model.stickyCaption == "Holding Office")
+
+        model.stickForcedContexts = false
+        #expect(!harness.coordinator.stickForcedContexts)
+        #expect(model.stickyCaption == nil)
+    }
+
+    // MARK: Switching
+
+    @Test("switching toggle flips and persists the setting")
+    func switchingToggle() throws {
+        let (harness, model) = try makeModel()
+        #expect(model.isSwitchingEnabled)
+        #expect(model.switchingToggleTitle == "Disable automatic switching")
+        model.toggleSwitching()
+        #expect(!harness.coordinator.settings.enableSwitching)
+        #expect(model.switchingToggleTitle == "Enable automatic switching")
+        #expect(model.headerLines.last == "Automatic switching is off")
+        let saved = ConfigStore(directory: harness.directory).load().configuration.settings
+        #expect(!saved.enableSwitching)
+        model.toggleSwitching()
+        #expect(harness.coordinator.settings.enableSwitching)
+    }
+
+    @Test("evaluate now runs a tick")
+    func evaluateNow() async throws {
+        let (harness, model) = try makeModel()
+        try harness.coordinator.addRule(
+            Rule(type: KeyedSource.ruleType, parameter: ["key": "k"], contextID: work.id, confidence: 0.9))
+        var settings = harness.coordinator.settings
+        settings.switchSmoothing = false
+        harness.coordinator.updateSettings(settings)
+        harness.source.matchingKeys = ["k"]
+        await model.evaluateNow()
+        #expect(harness.source.refreshCount == 1)
+        #expect(harness.coordinator.activeContextIDs == [work.id])
+    }
+}
