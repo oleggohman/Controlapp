@@ -64,6 +64,8 @@ public extension SourceID {
     static let contextEvidence: SourceID = "contextEvidence"
     static let shellScript: SourceID = "shellScript"
     static let hostAvailability: SourceID = "hostAvailability"
+    static let wifi: SourceID = "wifi"
+    static let ipAddress: SourceID = "ipAddress"
 }
 
 public extension RuleType {
@@ -75,4 +77,10 @@ public extension RuleType {
     static let shellScript: RuleType = "shellScript"
     /// Parameters: `host` (name or address; reachable = match).
     static let hostAvailability: RuleType = "hostAvailability"
+    /// Parameters: `ssid` (exact name of the connected Wi-Fi network).
+    static let wifiSSID: RuleType = "wifiSSID"
+    /// Parameters: `bssid` (MAC of the connected access point, case-insensitive).
+    static let wifiBSSID: RuleType = "wifiBSSID"
+    /// Parameters: `network` (CIDR such as "192.168.1.0/24" or "fd00::/64", or a single address).
+    static let ipAddress: RuleType = "ipAddress"
 }

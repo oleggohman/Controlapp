@@ -91,4 +91,18 @@ public final class SourceRegistry {
             HostAvailabilitySource(prober: prober ?? PingHostProber(runner: runner)),
         ]
     }
+
+    /// The sources that read system state. Probes default to the real CoreWLAN / CoreLocation /
+    /// getifaddrs adapters; tests inject fakes.
+    public static func systemSources(
+        wifiProbe: (any WiFiProbe)? = nil,
+        locationAuthorizer: (any LocationAuthorizer)? = nil,
+        interfaceProbe: (any InterfaceProbe)? = nil
+    ) -> [any EvidenceSource] {
+        [
+            WiFiSource(probe: wifiProbe ?? CoreWLANWiFiProbe(),
+                       authorizer: locationAuthorizer ?? CoreLocationAuthorizer()),
+            IPAddressSource(probe: interfaceProbe ?? GetifaddrsInterfaceProbe()),
+        ]
+    }
 }
