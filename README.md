@@ -33,7 +33,9 @@ offscreen and needs no window server permissions.
 - **Automation (Apple Events)**: requested the first time an AppleScript action controls another app.
   The Pause music action asks once per player (Music, Spotify) the first time it pauses that app. Its
   script is given up on after 10 s, and the consent prompt can stay open longer than that, so the first
-  run may fail; grant access by running the action once with "Test action" in the Actions pane.
+  run may fail. To grant access beforehand, run the action with "Test action" in the Actions pane while
+  the player is open, once per player: Test action skips players that are not running and still reports
+  success, so it brings up no prompt for them.
 - **Microphone**: none. The Microphone source reads which processes capture audio input from CoreAudio
   and needs no permission prompt.
 - **Notifications**: used for "Switched to …" notices (General → Notifications) and the Notification action.
@@ -81,8 +83,9 @@ evidence sources (SourceRegistry.refresh)
 
 Ticks come from a timer (`updateInterval`, default 10 s). They also run straight away on wake, on a
 network or Wi-Fi change, when an app launches, quits or becomes active, and when the set of processes
-capturing microphone input changes. With smoothing on, a switch caused by the microphone needs the next
-regular tick to be confirmed, so it completes up to one `updateInterval` later.
+capturing microphone input changes. With smoothing on, a switch to another context needs a second
+evaluation, at the latest the next timer tick (up to one `updateInterval`); falling back to the default
+context is immediate.
 
 **Confidence.** A rule matches when `source.matches(rule) XOR negate`. A rule is ignored when it is
 disabled, when its source is disabled, or when its source has no data. For each matching rule with
