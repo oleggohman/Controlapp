@@ -106,7 +106,7 @@ public struct RuleTypeInfo: Identifiable, Hashable, Sendable {
                                         .text(placeholder: "test -e /Volumes/Work"))]),
         RuleTypeInfo(type: .contextActive, title: "Context is active",
                      fields: [RuleField("context", "Context", .context)]),
-        RuleTypeInfo(type: .microphoneInUse, title: "Microphone in use by",
+        RuleTypeInfo(type: .microphoneInUse, title: "Microphone in use",
                      fields: [RuleField("bundleIDs", "Applications (bundle IDs, comma-separated)",
                                         .text(placeholder: "us.zoom.xos, com.tinyspeck.slackmacgap, com.microsoft.teams2"))]),
     ]
