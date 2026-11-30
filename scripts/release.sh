@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Builds, signs (Developer ID + hardened runtime), notarizes, staples and publishes ControlApp X.Y.Z:
-# GitHub Release vX.Y.Z with ControlApp-X.Y.Z.zip, then the Sparkle appcast on the gh-pages branch.
+# GitHub Release vX.Y.Z with ControlApp-X.Y.Z.zip (Sparkle's enclosure) and ControlApp-X.Y.Z.dmg (the
+# signed, notarized and stapled download), then the Sparkle appcast on the gh-pages branch.
 #
 # Usage: scripts/release.sh X.Y.Z [--dry-run] [--reuse-bundle] [--notes-file <file.md>]
-#   --dry-run       build, sign and generate the appcast under build/release only: no notarization,
-#                   no GitHub release, no gh-pages push. HEAD need not be origin/main.
+#   --dry-run       build, sign, make the signed DMG and generate the appcast under build/release only:
+#                   no notarization, no GitHub release, no gh-pages push. HEAD need not be origin/main.
 #   --reuse-bundle  skip the build and ship build/release/ControlApp.app from the previous run after
 #                   re-verifying its signature, team, runtime flag, version and source commit.
 #   --notes-file    Markdown release notes (GitHub release body + embedded in the appcast item).
@@ -64,6 +65,10 @@ ZIP="$ARCHIVES/$ZIP_NAME"
 # Per-release prefix: generate_appcast applies it to new items only; published items keep their URLs.
 DOWNLOAD_PREFIX="https://github.com/oleggohman/Controlapp/releases/download/$TAG/"
 ASSET_URL="$DOWNLOAD_PREFIX$ZIP_NAME"
+# The DMG lives next to the archives directory, never in it: generate_appcast would turn it into a feed item.
+DMG_NAME="ControlApp-$VERSION.dmg"
+DMG="$RELEASE_DIR/$DMG_NAME"
+DMG_URL="$DOWNLOAD_PREFIX$DMG_NAME"
 # Worktree the feed commit is prepared in (section 5).
 FEED_WORKTREE="$ROOT/build/gh-pages"
 # Empty until `gh release create` starts, "creating" while it runs, "1" from its success until the feed is pushed.
@@ -78,10 +83,12 @@ release_exit() {
         GH_PAGES_WORKTREE=""
         if [[ "$RELEASE_PUBLISHED" == "creating" ]]; then
             echo "Interrupted while creating the GitHub release $TAG; the appcast is NOT published." >&2
-            echo "Check \`gh release view $TAG\`. If the release exists with $ZIP_NAME, run the commands below once" >&2
-            echo "$ASSET_URL answers 200; if not, delete the release and tag (docs/RELEASING.md) and run only the second." >&2
+            echo "Check \`gh release view $TAG\`. If the release exists with $ZIP_NAME and $DMG_NAME, run the commands" >&2
+            echo "below once both $ASSET_URL and $DMG_URL answer 200;" >&2
+            echo "if not, delete the release and tag (docs/RELEASING.md) and run only the second." >&2
         else
-            echo "The GitHub release $TAG exists; the appcast is NOT published. Once $ASSET_URL answers 200, run:" >&2
+            echo "The GitHub release $TAG exists; the appcast is NOT published. Once both $ASSET_URL" >&2
+            echo "and $DMG_URL answer 200, run:" >&2
         fi
         echo "    git -C \"$worktree\" push origin HEAD:refs/heads/gh-pages" >&2
         echo "    git -C \"$ROOT\" worktree remove --force \"$worktree\"" >&2
@@ -180,24 +187,52 @@ else
 fi
 log "bundle verified: Developer ID ($TEAM_ID), hardened runtime, entitlements, $VERSION ($EXPECTED_BUILD)"
 
-# --- 3. Notarize, staple, archive ------------------------------------------------------------------
+# --- 3. Notarize, staple, archive, disk image -----------------------------------------------------
+# notarize <file>: submits <file> (zip or DMG) to the notary service, waits and fails unless it is Accepted.
+notarize() {
+    local file="$1" json status id
+    log "submitting $(basename "$file") to the notary service (waits for the result)"
+    json="$(xcrun notarytool submit "$file" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json)" \
+        || die "notarytool submit failed for $file: $json"
+    status="$(plutil -extract status raw -o - - <<< "$json")" || die "cannot read notarytool status for $file"
+    id="$(plutil -extract id raw -o - - <<< "$json" 2>/dev/null || true)"
+    [[ "$status" == "Accepted" ]] \
+        || die "notarization of $(basename "$file") $status (id $id); see: xcrun notarytool log $id --keychain-profile $NOTARY_PROFILE"
+}
+
 rm -rf "$ARCHIVES"
 mkdir -p "$ARCHIVES"
 if [[ "$DRY_RUN" -eq 0 ]]; then
     NOTARY_ZIP="$RELEASE_WORK_DIR/ControlApp-notarize.zip"
     ditto -c -k --sequesterRsrc --keepParent "$APP" "$NOTARY_ZIP"
-    log "submitting to the notary service (waits for the result)"
-    NOTARY_JSON="$(xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json)" \
-        || die "notarytool submit failed: $NOTARY_JSON"
-    NOTARY_STATUS="$(plutil -extract status raw -o - - <<< "$NOTARY_JSON")" || die "cannot read notarytool status"
-    NOTARY_ID="$(plutil -extract id raw -o - - <<< "$NOTARY_JSON" 2>/dev/null || true)"
-    [[ "$NOTARY_STATUS" == "Accepted" ]] \
-        || die "notarization $NOTARY_STATUS (id $NOTARY_ID); see: xcrun notarytool log $NOTARY_ID --keychain-profile $NOTARY_PROFILE"
+    notarize "$NOTARY_ZIP"
     xcrun stapler staple "$APP" >&2
     xcrun stapler validate "$APP" >&2
     verify_bundle
 fi
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+
+# Disk image from the (stapled) bundle: the app plus an /Applications symlink, compressed (UDZO), then signed
+# with the Developer ID identity. Rebuilt every run, so --reuse-bundle never ships the dry run's unnotarized one.
+rm -f "$DMG"
+DMG_STAGING="$RELEASE_WORK_DIR/dmg"
+mkdir -p "$DMG_STAGING"
+ditto "$APP" "$DMG_STAGING/ControlApp.app"
+ln -s /Applications "$DMG_STAGING/Applications"
+hdiutil create -volname "ControlApp $VERSION" -srcfolder "$DMG_STAGING" -format UDZO "$DMG" >&2 \
+    || die "hdiutil create failed for $DMG"
+codesign --force --timestamp --sign "$IDENTITY" "$DMG" >&2 || die "codesign failed for $DMG"
+codesign --verify --strict --verbose=2 "$DMG" || die "codesign --verify failed for $DMG"
+DMG_INFO="$(codesign -dv --verbose=4 "$DMG" 2>&1)" || die "codesign -dv failed for $DMG"
+grep -q "^TeamIdentifier=$TEAM_ID\$" <<< "$DMG_INFO" || die "$DMG is not signed by team $TEAM_ID"
+grep -q "^Authority=Developer ID Application: " <<< "$DMG_INFO" || die "$DMG is not signed with a Developer ID Application identity"
+if [[ "$DRY_RUN" -eq 0 ]]; then
+    notarize "$DMG"
+    xcrun stapler staple "$DMG" >&2 || die "stapler staple failed for $DMG"
+    xcrun stapler validate "$DMG" >&2 || die "stapler validate failed for $DMG"
+    spctl -a -t open --context context:primary-signature -v "$DMG" >&2 || die "Gatekeeper (spctl) rejects $DMG"
+fi
+log "disk image ready: $DMG"
 
 # --- 4. Appcast ------------------------------------------------------------------------------------
 OLD_ITEMS=0
@@ -242,6 +277,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
     log "dry run complete (nothing notarized, published or pushed)"
     echo "bundle:  $APP"
     echo "archive: $ZIP"
+    echo "disk image: $DMG (signed, not notarized)"
     echo "appcast: $RELEASE_DIR/appcast.xml"
     exit 0
 fi
@@ -271,22 +307,24 @@ git -C "$GH_PAGES_WORKTREE" push --dry-run origin HEAD:refs/heads/gh-pages >&2 \
 # Point of no return. From here until the push succeeds, any exit (a failure below, Ctrl-C, TERM, HUP) goes
 # through release_exit, which keeps the prepared feed commit and prints the commands that publish it.
 RELEASE_PUBLISHED="creating"
-if ! gh release create "$TAG" "$ZIP" --target "$HEAD_SHA" --title "ControlApp $VERSION" "${NOTES_ARGS[@]}" >&2; then
+if ! gh release create "$TAG" "$ZIP" "$DMG" --target "$HEAD_SHA" --title "ControlApp $VERSION" "${NOTES_ARGS[@]}" >&2; then
     RELEASE_PUBLISHED=""
     die "gh release create failed; if the release or tag $TAG exists now, delete it before retrying (docs/RELEASING.md)"
 fi
 RELEASE_PUBLISHED=1
 
-ASSET_STATUS=""
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-    ASSET_STATUS="$(curl -sSIL --max-time 30 -o /dev/null -w '%{http_code}' "$ASSET_URL" || true)"
-    [[ "$ASSET_STATUS" == "200" ]] && break
-    sleep 3
+for url in "$ASSET_URL" "$DMG_URL"; do
+    ASSET_STATUS=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        ASSET_STATUS="$(curl -sSIL --max-time 30 -o /dev/null -w '%{http_code}' "$url" || true)"
+        [[ "$ASSET_STATUS" == "200" ]] && break
+        sleep 3
+    done
+    [[ "$ASSET_STATUS" == "200" ]] || die "release asset $url returned $ASSET_STATUS"
 done
-[[ "$ASSET_STATUS" == "200" ]] || die "release asset $ASSET_URL returned $ASSET_STATUS"
 
 # A plain push: it fails (instead of clobbering) if gh-pages moved since the fetch above.
 git -C "$GH_PAGES_WORKTREE" push origin HEAD:refs/heads/gh-pages >&2 \
     || die "pushing gh-pages failed"
 RELEASE_PUBLISHED=""
-log "released ControlApp $VERSION: $ASSET_URL"
+log "released ControlApp $VERSION: $ASSET_URL, $DMG_URL"

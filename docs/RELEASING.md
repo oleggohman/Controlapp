@@ -1,8 +1,14 @@
 # Releasing ControlApp
 
-Each version is a GitHub Release `vX.Y.Z` with `ControlApp-X.Y.Z.zip` (Developer ID signed, hardened
-runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `appcast.xml` on the
-`gh-pages` branch, served at `https://oleggohman.github.io/Controlapp/appcast.xml`.
+Each version is a GitHub Release `vX.Y.Z` with two assets built from the same stapled bundle:
+
+- `ControlApp-X.Y.Z.dmg` — the download for people (Developer ID signed, notarized, stapled disk
+  image holding the app and an `Applications` symlink, volume name `ControlApp X.Y.Z`).
+- `ControlApp-X.Y.Z.zip` — Sparkle's update archive (Developer ID signed, hardened runtime, notarized,
+  stapled, EdDSA-signed in the feed).
+
+The Sparkle feed is `appcast.xml` on the `gh-pages` branch, served at
+`https://oleggohman.github.io/Controlapp/appcast.xml`; it only ever references the zip.
 
 ## Prerequisites
 
@@ -39,7 +45,10 @@ runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `app
    runtime, entitlements and version, zips it and runs `generate_appcast` in
    `build/release/archives/` (published `appcast.xml` + only the new zip), then checks the new item
    (`sparkle:version`, `shortVersionString`, url, length, `sparkle:edSignature` via
-   `sign_update --verify`). Output: `build/release/appcast.xml`. Launch and test that bundle.
+   `sign_update --verify`). It also builds `build/release/ControlApp-X.Y.Z.dmg` (UDZO, the app plus an
+   `Applications` symlink) and signs it with `codesign --timestamp` and the Developer ID identity; the
+   dry run does not notarize it, so Gatekeeper still rejects that DMG. Output:
+   `build/release/appcast.xml`. Launch and test that bundle.
 
 3. Get that exact commit onto `main`, then release the bundle you tested:
 
@@ -59,14 +68,26 @@ runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `app
    release body and are embedded in the appcast item (`generate_appcast --embed-release-notes`), so
    Sparkle shows them without a separate published file.
 
-   The run then notarizes (`notarytool submit --wait`), staples, validates, re-zips and regenerates
-   the appcast. Before anything is published it commits `appcast.xml` in a temporary worktree at
+   The run then notarizes (`notarytool submit --wait`), staples, validates and re-zips the app, builds
+   the DMG again from the stapled app (the dry run's unnotarized DMG is never shipped), signs it
+   (`codesign --timestamp`), notarizes and staples it and checks it with
+   `spctl -a -t open --context context:primary-signature`, then regenerates the appcast. Any failure
+   up to here leaves nothing published. Before anything is published it commits `appcast.xml` in a temporary worktree at
    `build/gh-pages` and rehearses the push (`git push --dry-run`). Then it creates the GitHub release
-   (`--target <HEAD sha>`), waits until the asset URL answers 200 and only then pushes the prepared
-   commit to `gh-pages`. The feed never points at a missing archive.
+   (`--target <HEAD sha>`) with the zip and the DMG, waits until both asset URLs answer 200 and only
+   then pushes the prepared commit to `gh-pages`. The feed never points at a missing archive.
    Without `--reuse-bundle` a real run builds a fresh bundle itself.
 
 ## Notes
+
+- **The DMG stays out of `archives/`.** It is written to `build/release/`, next to the archives
+  directory. `generate_appcast` opens every archive it finds, DMGs included: with the zip and the DMG
+  of the same build side by side it fails ("Duplicate updates are not supported", Sparkle 2.10.1), and
+  a lone DMG would become a feed item. The item-count check ("published + 1") catches any stray one.
+- **Downgrading.** Downgrading to 1.0.0 keeps only the first item of each rule/action: 1.1.0 stores
+  every object (several apps, Wi-Fi networks, time ranges …) plus a legacy copy of the first one that
+  1.0.0 reads; once 1.0.0 saves the configuration, the other items are gone. Mention this in the release
+  notes of 1.1.0.
 
 - **Download URL prefix is per run.** `generate_appcast --download-url-prefix
   https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/` only applies to items it creates
@@ -100,8 +121,10 @@ runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `app
   `build/gh-pages` with the feed commit and prints the commands to finish:
 
   ```bash
-  curl -sIL -o /dev/null -w '%{http_code}\n' \
-      https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/ControlApp-X.Y.Z.zip   # must print 200
+  for asset in ControlApp-X.Y.Z.zip ControlApp-X.Y.Z.dmg; do      # both must print 200
+      curl -sIL -o /dev/null -w '%{http_code}\n' \
+          "https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/$asset"
+  done
   git -C build/gh-pages push origin HEAD:refs/heads/gh-pages
   git worktree remove --force build/gh-pages
   ```
