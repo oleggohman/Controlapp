@@ -19,7 +19,8 @@ protocol MicrophoneHAL: AnyObject {
     func removeListener(_ token: AudioListenerToken)
 }
 
-/// `MicrophoneHAL` backed by CoreAudio. Thin adapter, not unit-tested.
+/// `MicrophoneHAL` backed by CoreAudio. Thin adapter; the tests cover its listener bookkeeping with the two HAL
+/// calls replaced, not the real HAL.
 ///
 /// Uses the function-pointer listener API. The block API (`AudioObjectAddPropertyListenerBlock`) cannot be
 /// used from Swift: the HAL matches a listener by block identity, and Swift wraps a closure in a new block
@@ -48,6 +49,20 @@ final class CoreAudioMicrophoneHAL: MicrophoneHAL {
         return noErr
     }
 
+    /// Signature shared by `AudioObjectAddPropertyListener` and `AudioObjectRemovePropertyListener`.
+    typealias ListenerCall = (AudioObjectID, UnsafePointer<AudioObjectPropertyAddress>,
+                              AudioObjectPropertyListenerProc, UnsafeMutableRawPointer?) -> OSStatus
+
+    private let addCall: ListenerCall
+    private let removeCall: ListenerCall
+
+    /// The two HAL calls are parameters so tests can check what the HAL is asked to add and remove.
+    init(add: @escaping ListenerCall = AudioObjectAddPropertyListener,
+         remove: @escaping ListenerCall = AudioObjectRemovePropertyListener) {
+        addCall = add
+        removeCall = remove
+    }
+
     func processObjects() -> [AudioObjectID]? {
         CoreAudioProcessProbe.processObjects()
     }
@@ -60,8 +75,7 @@ final class CoreAudioMicrophoneHAL: MicrophoneHAL {
                      handler: @escaping @MainActor () -> Void) -> AudioListenerToken? {
         let token = Self.nextToken
         var address = CoreAudioProcessProbe.address(selector)
-        guard AudioObjectAddPropertyListener(object, &address, Self.listenerProc,
-                                             UnsafeMutableRawPointer(bitPattern: token)) == noErr
+        guard addCall(object, &address, Self.listenerProc, UnsafeMutableRawPointer(bitPattern: token)) == noErr
         else { return nil }
         Self.nextToken += 1
         Self.entries[token] = Entry(object: object, selector: selector, handler: handler)
@@ -69,10 +83,16 @@ final class CoreAudioMicrophoneHAL: MicrophoneHAL {
     }
 
     func removeListener(_ token: AudioListenerToken) {
-        guard let entry = Self.entries.removeValue(forKey: token.rawValue) else { return }
+        remove(token)
+    }
+
+    /// Removes the listener and returns the HAL status; `nil` when the token is not installed.
+    /// The status is an error for objects that are already gone; nothing is left to remove then.
+    @discardableResult
+    func remove(_ token: AudioListenerToken) -> OSStatus? {
+        guard let entry = Self.entries.removeValue(forKey: token.rawValue) else { return nil }
         var address = CoreAudioProcessProbe.address(entry.selector)
-        // Fails for objects that are already gone; nothing left to remove then.
-        _ = AudioObjectRemovePropertyListener(entry.object, &address, Self.listenerProc,
-                                              UnsafeMutableRawPointer(bitPattern: token.rawValue))
+        return removeCall(entry.object, &address, Self.listenerProc,
+                          UnsafeMutableRawPointer(bitPattern: token.rawValue))
     }
 }

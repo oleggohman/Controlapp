@@ -1,4 +1,5 @@
 import CoreAudio
+import Foundation
 import Testing
 @testable import ControlAppKit
 
@@ -290,5 +291,132 @@ struct MicrophoneActivityObserverTests {
         observer.stop()
         #expect(hal.listeners.isEmpty)
         #expect(hal.removed.count == hal.addCount)
+    }
+}
+
+/// `CoreAudioMicrophoneHAL` with the two HAL calls replaced by recorders; no audio service is involved.
+@MainActor
+@Suite("CoreAudio microphone HAL adapter")
+struct CoreAudioMicrophoneHALTests {
+    private struct Call {
+        var object: AudioObjectID
+        var selector: AudioObjectPropertySelector
+        var proc: AudioObjectPropertyListenerProc
+        /// Bit pattern of the client data.
+        var clientData: UInt
+    }
+
+    private final class Recorder {
+        var added: [Call] = []
+        /// Add calls answered with `addStatus` when that is an error.
+        var refused: [Call] = []
+        var removed: [Call] = []
+        var addStatus: OSStatus = noErr
+        var removeStatus: OSStatus = noErr
+    }
+
+    private final class Counter {
+        var value = 0
+    }
+
+    private let system = AudioObjectID(kAudioObjectSystemObject)
+    private let selector = kAudioHardwarePropertyProcessObjectList
+
+    private func makeHAL() -> (CoreAudioMicrophoneHAL, Recorder) {
+        let recorder = Recorder()
+        let hal = CoreAudioMicrophoneHAL(
+            add: { object, address, proc, clientData in
+                let call = Call(object: object, selector: address.pointee.mSelector, proc: proc,
+                                clientData: UInt(bitPattern: clientData))
+                guard recorder.addStatus == noErr else {
+                    recorder.refused.append(call)
+                    return recorder.addStatus
+                }
+                recorder.added.append(call)
+                return noErr
+            },
+            remove: { object, address, proc, clientData in
+                recorder.removed.append(Call(object: object, selector: address.pointee.mSelector, proc: proc,
+                                             clientData: UInt(bitPattern: clientData)))
+                return recorder.removeStatus
+            })
+        return (hal, recorder)
+    }
+
+    /// Calls the listener proc on a background thread, like the HAL does, and returns once the main queue
+    /// has run everything the proc put on it.
+    private func deliver(_ call: Call) async {
+        let (object, selector, proc, clientData) = (call.object, call.selector, call.proc, call.clientData)
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                var address = AudioObjectPropertyAddress(mSelector: selector,
+                                                         mScope: kAudioObjectPropertyScopeGlobal,
+                                                         mElement: kAudioObjectPropertyElementMain)
+                _ = proc(object, 1, &address, UnsafeMutableRawPointer(bitPattern: clientData))
+                DispatchQueue.main.async { continuation.resume() }
+            }
+        }
+    }
+
+    @Test("a removed listener is taken off the HAL with the identity it was added with and is not called again")
+    func removedListenerIsNotCalledAgain() async throws {
+        let (hal, recorder) = makeHAL()
+        let fired = Counter()
+        let token = try #require(hal.addListener(object: system, selector: selector) { fired.value += 1 })
+        let added = try #require(recorder.added.first)
+        #expect(recorder.added.count == 1)
+        #expect(added.object == system)
+        #expect(added.selector == selector)
+        #expect(added.clientData == token.rawValue)
+
+        await deliver(added)
+        #expect(fired.value == 1)
+
+        recorder.removeStatus = kAudioHardwareBadObjectError
+        #expect(hal.remove(token) == kAudioHardwareBadObjectError)
+        let removed = try #require(recorder.removed.first)
+        #expect(recorder.removed.count == 1)
+        #expect(removed.object == added.object)
+        #expect(removed.selector == added.selector)
+        #expect(removed.clientData == added.clientData)
+        #expect(unsafeBitCast(removed.proc, to: UInt.self) == unsafeBitCast(added.proc, to: UInt.self))
+
+        await deliver(added)
+        #expect(fired.value == 1)
+
+        // A second removal has nothing to remove and does not reach the HAL.
+        #expect(hal.remove(token) == nil)
+        #expect(recorder.removed.count == 1)
+    }
+
+    @Test("a change already on its way when the listener is removed does not call the handler")
+    func removalWinsOverPendingCallback() async throws {
+        let (hal, recorder) = makeHAL()
+        let fired = Counter()
+        let token = try #require(hal.addListener(object: system, selector: selector) { fired.value += 1 })
+        let added = try #require(recorder.added.first)
+
+        // The proc has queued its hop to the main queue; the removal runs before that hop.
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        _ = added.proc(system, 1, &address, UnsafeMutableRawPointer(bitPattern: added.clientData))
+        hal.removeListener(token)
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(fired.value == 0)
+    }
+
+    @Test("a listener the HAL refuses gets no token and is never called")
+    func refusedListenerIsNotInstalled() async throws {
+        let (hal, recorder) = makeHAL()
+        let fired = Counter()
+        recorder.addStatus = kAudioHardwareBadObjectError
+        #expect(hal.addListener(object: system, selector: selector) { fired.value += 1 } == nil)
+        #expect(recorder.added.isEmpty)
+
+        // A callback carrying the client data of the refused call finds no handler.
+        await deliver(try #require(recorder.refused.first))
+        #expect(fired.value == 0)
     }
 }
