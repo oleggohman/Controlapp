@@ -51,4 +51,30 @@ struct InfoPlistTests {
     func executableName() throws {
         #expect(try loadPlist()["CFBundleExecutable"] as? String == "ControlApp")
     }
+    @Test("Version is 1.0.0 (build 1)")
+    func version() throws {
+        let plist = try loadPlist()
+        #expect(plist["CFBundleShortVersionString"] as? String == "1.0.0")
+        #expect(plist["CFBundleVersion"] as? String == "1")
+    }
+
+    @Test("Sparkle feed URL points at the GitHub Pages appcast")
+    func sparkleFeedURL() throws {
+        #expect(try loadPlist()["SUFeedURL"] as? String == "https://oleggohman.github.io/Controlapp/appcast.xml")
+    }
+
+    @Test("Sparkle public EdDSA key is a base64-encoded 32-byte key")
+    func sparklePublicKey() throws {
+        let key = try #require(try loadPlist()["SUPublicEDKey"] as? String)
+        let decoded = try #require(Data(base64Encoded: key))
+        #expect(decoded.count == 32)
+    }
+
+    @Test("Sparkle checks daily and asks before installing")
+    func sparkleSchedule() throws {
+        let plist = try loadPlist()
+        #expect(plist["SUEnableAutomaticChecks"] as? Bool == true)
+        #expect(plist["SUScheduledCheckInterval"] as? Int == 86400)
+        #expect(plist["SUAutomaticallyUpdate"] as? Bool == false)
+    }
 }

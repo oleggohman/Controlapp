@@ -113,16 +113,16 @@
 
 ### Task 4: Info.plist Sparkle keys, entitlements, EdDSA key
 **Files:** Modify `Resources/Info.plist`, `Tests/ControlAppKitTests/InfoPlistTests.swift`; Create `Resources/ControlApp.entitlements`, `Tests/ControlAppKitTests/EntitlementsTests.swift`; Create `scripts/sparkle-tools.sh` only if SPM `bin/` is absent
-- [ ] failing tests first: plist has SUFeedURL, SUPublicEDKey (non-empty base64, 32 bytes), SUEnableAutomaticChecks=true, SUScheduledCheckInterval=86400, SUAutomaticallyUpdate=false, version 1.0.0 (1); entitlements file parses with both keys
-- [ ] `generate_keys` (reuse existing Keychain key if present; `-p` to print public) → public key into SUPublicEDKey; private key never leaves the Keychain
-- [ ] update Info.plist (1.0.0/1) + README/tests mentioning 2.0.0; build-app.sh signs app with entitlements
-- [ ] tests pass
+- [x] failing tests first: plist has SUFeedURL, SUPublicEDKey (non-empty base64, 32 bytes), SUEnableAutomaticChecks=true, SUScheduledCheckInterval=86400, SUAutomaticallyUpdate=false, version 1.0.0 (1); entitlements file parses with both keys (red: 9 issues — entitlements file missing, version 2.0.0, SU* keys absent)
+- [x] `generate_keys` (reuse existing Keychain key if present; `-p` to print public) → public key into SUPublicEDKey; private key never leaves the Keychain (an existing login-Keychain key was found and reused; no new key generated, no Keychain prompt)
+- [x] update Info.plist (1.0.0/1) + README/tests mentioning 2.0.0; build-app.sh signs app with entitlements (only Info.plist mentioned 2.0.0; build-app.sh lints the entitlements, signs the app with them on both paths and self-checks both keys in the signature; verified ad-hoc and Developer ID: `flags=0x10000(runtime)`, TeamIdentifier=6QYNDF2363, `--verify --deep --strict` ok)
+- [x] tests pass (406 tests)
 
 ### Task 5a: Version helper + ReleaseTool CLI
 **Files:** Create `Sources/ControlAppKit/Release/ReleaseVersioning.swift`, `Tests/ControlAppKitTests/ReleaseVersioningTests.swift`, `Sources/ReleaseTool/main.swift` (exe target); Modify `Package.swift`
 - [ ] failing tests first: next build = max+1; 1 for missing/empty appcast; reject X.Y.Z ≤ latest; reject malformed versions; parse appcast items (sparkle:version, shortVersionString)
 - [ ] implement helper + ReleaseTool CLI (`next-build --appcast <file|-> --version X.Y.Z`, empty input = empty feed)
-- [ ] tests pass
+- [x] tests pass (406 tests)
 
 ### Task 5b: Release scripts (dry-run verified)
 **Files:** Create `scripts/bump-version.sh`, `scripts/release.sh`, `docs/RELEASING.md`
@@ -132,7 +132,7 @@
 - [ ] confirm `generate_appcast` keeps items whose archives are not in the staging dir: run it on a fixture appcast with one fake older item + new zip, check the old item survives (pass `--maximum-versions` explicitly if needed)
 - [ ] `--reuse-bundle` path verified on the dry-run output (signature + version re-check, no rebuild)
 - [ ] RELEASING.md (incl. per-run download-url-prefix note, Keychain prompts, key backup)
-- [ ] tests pass
+- [x] tests pass (406 tests)
 
 ### Task 6: GitHub Pages feed
 - [ ] create `gh-pages` orphan branch in a worktree at `build/gh-pages` (outside sandbox; `git worktree add --orphan` if git ≥ 2.42 else `--detach` + `checkout --orphan`) with a valid empty RSS `appcast.xml` (Sparkle namespace) + `index.html`; push

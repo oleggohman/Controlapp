@@ -13,6 +13,7 @@ APP_NAME="ControlApp"
 PRODUCT="ControlApp"
 APP_DIR="$ROOT/build/$APP_NAME.app"
 PLIST="$ROOT/Resources/Info.plist"
+ENTITLEMENTS="$ROOT/Resources/ControlApp.entitlements"
 IDENTITY="${CODESIGN_IDENTITY:--}"
 
 while [[ $# -gt 0 ]]; do
@@ -34,7 +35,7 @@ done
 
 cd "$ROOT"
 
-plutil -lint "$PLIST" >/dev/null
+plutil -lint "$PLIST" "$ENTITLEMENTS" >/dev/null
 
 swift build -c release --product "$PRODUCT"
 BIN_DIR="$(swift build -c release --show-bin-path)"
@@ -85,7 +86,8 @@ fi
 codesign "${SIGN_FLAGS[@]}" "$FRAMEWORK/Versions/B/Autoupdate"
 codesign "${SIGN_FLAGS[@]}" "$FRAMEWORK/Versions/B/Updater.app"
 codesign "${SIGN_FLAGS[@]}" "$FRAMEWORK"
-codesign "${SIGN_FLAGS[@]}" "$APP_DIR"
+# Only the main app gets the entitlements (Apple Events, Location).
+codesign "${SIGN_FLAGS[@]}" --entitlements "$ENTITLEMENTS" "$APP_DIR"
 
 # Self-checks.
 if ! otool -l "$EXE" | grep -q "path $RPATH "; then
@@ -101,5 +103,12 @@ if [[ -e "$FRAMEWORK/Versions/B/XPCServices" || -L "$FRAMEWORK/XPCServices" ]]; 
     exit 1
 fi
 codesign --verify --deep --strict "$APP_DIR"
+SIGNED_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$APP_DIR" 2>/dev/null)"
+for key in com.apple.security.automation.apple-events com.apple.security.personal-information.location; do
+    if [[ "$SIGNED_ENTITLEMENTS" != *"<key>$key</key>"* ]]; then
+        echo "error: entitlement $key missing from the app signature" >&2
+        exit 1
+    fi
+done
 
 echo "$APP_DIR"
