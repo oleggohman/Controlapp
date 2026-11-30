@@ -1,7 +1,9 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import ControlAppKit
 
-/// Sheet for adding or editing a rule: type, per-type parameters with suggestions from the evidence
+/// Sheet for adding or editing a rule: type, its objects (one row each) with suggestions from the evidence
 /// source, target context, confidence, negate, enabled and description.
 public struct RuleEditor: View {
     private let model: RuleEditorModel
@@ -10,6 +12,8 @@ public struct RuleEditor: View {
     /// Set by a failed save so empty required fields show their messages too.
     @State private var showAllIssues = false
     @State private var isScanning = false
+    /// Row whose field was edited or focused last; suggestions fill it when it is empty.
+    @State private var focusedRow: Int?
 
     public init(model: RuleEditorModel, draft: RuleDraft, onDone: @escaping () -> Void) {
         self.model = model
@@ -20,12 +24,34 @@ public struct RuleEditor: View {
     private var info: RuleTypeInfo? { RuleTypeInfo.info(for: draft.type) }
     private var isWiFi: Bool { draft.type == .wifiSSID || draft.type == .wifiBSSID }
 
+    /// Height of the scrolling middle part; keeps the title and buttons on a laptop screen.
+    private static let maxContentHeight: Double = 660
+
     public var body: some View {
         VStack(alignment: .leading, spacing: CASpacing.m.value) {
             Text(draft.isNew ? "New rule" : "Edit rule")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Color.caText)
+                .padding(.horizontal, CASpacing.l.value)
 
+            ScrollView {
+                content
+                    .padding(.horizontal, CASpacing.l.value)
+            }
+            .frame(maxHeight: Self.maxContentHeight)
+            .fixedSize(horizontal: false, vertical: true)
+
+            buttons
+                .padding(.horizontal, CASpacing.l.value)
+        }
+        .padding(.vertical, CASpacing.l.value)
+        .frame(width: 560)
+        .background(Color.caSurface)
+    }
+
+    /// Everything between the title and the buttons.
+    private var content: some View {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             typePicker
 
             if let alert = model.sourceAlert(for: draft.type) {
@@ -61,12 +87,7 @@ public struct RuleEditor: View {
             if let error = model.errorMessage {
                 CAAlertBanner(title: "Could not save the rule", message: error)
             }
-
-            buttons
         }
-        .padding(CASpacing.l.value)
-        .frame(width: 560)
-        .background(Color.caSurface)
     }
 
     // MARK: Sections
@@ -74,7 +95,10 @@ public struct RuleEditor: View {
     private var typePicker: some View {
         VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             FieldLabel("Evidence")
-            Picker("Evidence", selection: Binding(get: { draft.type }, set: { draft.changeType(to: $0) })) {
+            Picker("Evidence", selection: Binding(get: { draft.type }, set: {
+                draft.changeType(to: $0)
+                focusedRow = nil
+            })) {
                 ForEach(RuleTypeInfo.catalog) { info in
                     Text(info.title).tag(info.type)
                 }
@@ -123,7 +147,7 @@ public struct RuleEditor: View {
                                 suggestion: suggestion,
                                 isSelected: model.isSelected(suggestion, in: draft)
                             ) {
-                                model.apply(suggestion, to: &draft)
+                                model.apply(suggestion, to: &draft, focusedRow: focusedRow)
                             }
                         }
                     }
@@ -132,20 +156,38 @@ public struct RuleEditor: View {
         }
     }
 
-    // TODO(task 7b): edit every row (add/remove, per-row suggestions); this interim editor shows the first row.
     @ViewBuilder
     private var parameterFields: some View {
         if let info {
-            VStack(alignment: .leading, spacing: CASpacing.s.value) {
-                ForEach(info.fields) { field in
-                    VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
-                        fieldEditor(field)
-                        if let message = visibleIssue(field.key) {
-                            IssueText(message)
+            ObjectRowsEditor(
+                label: draft.canAddRow ? "Matches any of" : info.title,
+                rowCount: draft.rows.count,
+                canAdd: draft.canAddRow,
+                canRemove: draft.canRemoveRow,
+                addTitle: info.addRowTitle,
+                listIssue: model.visibleIssue(for: RuleValidationIssue.rowsField, row: nil, in: draft,
+                                              showingAll: showAllIssues),
+                onAdd: { draft.addRow() },
+                onRemove: removeRow,
+                issues: { index in model.visibleIssues(row: index, in: draft, showingAll: showAllIssues) },
+                row: { index in
+                    HStack(spacing: CASpacing.xs.value) {
+                        ForEach(info.fields) { field in
+                            fieldEditor(field, row: index, compact: info.fields.count > 1)
                         }
                     }
+                },
+                accessory: {
+                    if draft.type == .microphoneInUse, !model.hasAllVideoCallApps(in: draft) {
+                        Button {
+                            model.addAllVideoCallApps(to: &draft)
+                        } label: {
+                            Label("Add all video-call apps", systemImage: "video")
+                        }
+                        .buttonStyle(.ca(.link, size: .small))
+                    }
                 }
-            }
+            )
         } else {
             Text("This rule type has no editor; its parameters are kept as they are.")
                 .font(.system(size: 12))
@@ -153,52 +195,59 @@ public struct RuleEditor: View {
         }
     }
 
+    /// One field of the row at `row`; `compact` when the row shows several fields side by side.
     @ViewBuilder
-    private func fieldEditor(_ field: RuleField) -> some View {
+    private func fieldEditor(_ field: RuleField, row: Int, compact: Bool) -> some View {
         switch field.kind {
         case .text:
-            CATextField(field.label, text: parameter(field.key))
+            CATextField(field.label, text: value(field.key, row: row)) { focused in
+                if focused { focusedRow = row }
+            }
         case .choice(let choices):
-            HStack(spacing: CASpacing.s.value) {
-                FieldLabel(field.label)
-                Spacer(minLength: CASpacing.s.value)
-                Picker(field.label, selection: parameter(field.key)) {
-                    if !choices.contains(where: { $0.value == firstRow[field.key] }) {
-                        Text("Choose…").tag(firstRow[field.key] ?? "")
-                    }
-                    ForEach(choices, id: \.value) { choice in
-                        Text(choice.title).tag(choice.value)
-                    }
+            Picker(field.label, selection: value(field.key, row: row)) {
+                if !choices.contains(where: { $0.value == rowValue(field.key, row: row) }) {
+                    Text("Choose…").tag(rowValue(field.key, row: row))
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(width: 220)
+                ForEach(choices, id: \.value) { choice in
+                    Text(choice.title).tag(choice.value)
+                }
             }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: compact ? 130 : 220)
+            .help(field.label)
         case .context:
-            HStack(spacing: CASpacing.s.value) {
-                FieldLabel(field.label)
-                Spacer(minLength: CASpacing.s.value)
-                Picker(field.label, selection: parameter(field.key)) {
-                    if UUID(uuidString: firstRow[field.key] ?? "") == nil {
-                        Text("Choose…").tag(firstRow[field.key] ?? "")
-                    }
-                    ForEach(model.contextOptions) { option in
-                        Text(option.title).tag(option.id.uuidString)
-                    }
+            Picker(field.label, selection: value(field.key, row: row)) {
+                if UUID(uuidString: rowValue(field.key, row: row)) == nil {
+                    Text("Choose…").tag(rowValue(field.key, row: row))
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(width: 220)
+                ForEach(model.contextOptions) { option in
+                    Text(option.title).tag(option.id.uuidString)
+                }
             }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 220)
+            .help(field.label)
         case .application:
-            // TODO(task 7c): ApplicationPicker. Until then the app is shown by name only.
-            HStack(spacing: CASpacing.s.value) {
-                FieldLabel(field.label)
-                Spacer(minLength: CASpacing.s.value)
-                Text(Self.isBlank(firstRow[field.key]) ? "None" : model.rowSummary(type: draft.type, object: firstRow))
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.caText)
+            let object = draft.rows.indices.contains(row) ? draft.rows[row] : [:]
+            let isBlank = Self.isBlank(object[field.key])
+            HStack(spacing: CASpacing.xs.value) {
+                ApplicationIcon(url: model.applicationURL(of: object))
+                Text(isBlank ? "No application chosen" : model.rowSummary(type: draft.type, object: object))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(isBlank ? Color.caCaption : Color.caText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: CASpacing.xs.value)
+                if isBlank {
+                    // TODO(task 7c): ApplicationPicker replaces this placeholder (search by name or pick an .app).
+                    Button("Choose application…") {}
+                        .buttonStyle(.ca(.inverted, size: .small))
+                        .disabled(true)
+                }
             }
+            .frame(minHeight: 32)
         }
     }
 
@@ -219,7 +268,8 @@ public struct RuleEditor: View {
                 .pickerStyle(.menu)
                 .frame(width: 220)
             }
-            if let message = visibleIssue(RuleValidationIssue.contextField) {
+            if let message = model.visibleIssue(for: RuleValidationIssue.contextField, row: nil, in: draft,
+                                                showingAll: showAllIssues) {
                 IssueText(message)
             }
         }
@@ -274,30 +324,28 @@ public struct RuleEditor: View {
 
     // MARK: Helpers
 
-    /// The first row (empty when the draft has none).
-    private var firstRow: [String: String] { draft.rows.first ?? [:] }
+    /// Value of `key` in the row at `row`; "" when absent or the row no longer exists.
+    private func rowValue(_ key: String, row: Int) -> String {
+        draft.rows.indices.contains(row) ? draft.rows[row][key] ?? "" : ""
+    }
 
-    /// Binding to one value of the first row; an absent key reads as "".
-    private func parameter(_ key: String) -> Binding<String> {
-        Binding(get: { firstRow[key] ?? "" }, set: { value in
-            if draft.rows.isEmpty { draft.rows = [[:]] }
-            draft.rows[0][key] = value
+    /// Binding to one value of one row. Safe for a stale index (SwiftUI may read it after a removal).
+    private func value(_ key: String, row: Int) -> Binding<String> {
+        Binding(get: { rowValue(key, row: row) }, set: { value in
+            guard draft.rows.indices.contains(row) else { return }
+            draft.rows[row][key] = value
+            focusedRow = row
         })
+    }
+
+    /// Removes a row and keeps `focusedRow` pointing at the same row.
+    private func removeRow(_ index: Int) {
+        draft.removeRow(at: index)
+        focusedRow = RuleDraft.focusedRow(focusedRow, afterRemoving: index)
     }
 
     private static func isBlank(_ text: String?) -> Bool {
         text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
-    }
-
-    /// Issues are shown once the field has a value, or for every field after a failed save.
-    private func visibleIssue(_ field: String) -> String? {
-        let isDraftLevel = field == RuleValidationIssue.contextField
-        guard let message = isDraftLevel ? model.issue(for: field, in: draft) : model.issue(for: field, row: 0, in: draft)
-        else { return nil }
-        if showAllIssues { return message }
-        if isDraftLevel { return draft.contextID == nil ? nil : message }
-        let value = firstRow[field]?.trimmingCharacters(in: .whitespaces) ?? ""
-        return value.isEmpty ? nil : message
     }
 }
 
@@ -377,5 +425,25 @@ private struct SuggestionChip: View {
         }
         .buttonStyle(.plain)
         .help(suggestion.description)
+    }
+}
+
+/// Icon of an installed app, or the generic application icon when the app is not found.
+private struct ApplicationIcon: View {
+    let url: URL?
+
+    var body: some View {
+        Image(nsImage: icon)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
+    }
+
+    private var icon: NSImage {
+        if let url, FileManager.default.fileExists(atPath: url.path) {
+            return NSWorkspace.shared.icon(forFile: url.path)
+        }
+        return NSWorkspace.shared.icon(for: .applicationBundle)
     }
 }

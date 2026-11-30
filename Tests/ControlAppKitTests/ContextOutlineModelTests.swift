@@ -170,11 +170,29 @@ struct ContextOutlineModelTests {
         #expect(summary.ruleCount == 2)
         // The first rule survives with fewer objects; the confirmation can mention it.
         #expect(summary.trimmedRuleCount == 1)
+        #expect(summary.message == "“Office” and its 1 child context (Desk) will be removed, together with 2 rules and "
+            + "0 actions. 1 rule will lose entries that refer to these contexts. This cannot be undone.")
 
         let before = harness.coordinator.rules.count
         model.remove(officeID)
         #expect(before - harness.coordinator.rules.count == summary.ruleCount)
         #expect(harness.coordinator.rules.first?.objects == [homeObject])
+    }
+
+    @Test("remove confirmation mentions trimmed rules even when nothing else is removed")
+    func removalSummaryOnlyTrimmed() throws {
+        let deskObject = ["context": deskID.uuidString]
+        let homeObject = ["context": home.id.uuidString]
+        let rules = [
+            Rule(type: .contextActive, objects: [deskObject, homeObject], contextID: home.id),
+            Rule(type: .contextActive, objects: [homeObject, deskObject], contextID: work.id),
+        ]
+        let (_, model) = try makeModel(rules: rules)
+        let summary = try #require(model.removalSummary(for: deskID))
+        #expect(summary.ruleCount == 0)
+        #expect(summary.trimmedRuleCount == 2)
+        #expect(summary.message == "“Desk” will be removed. No rules or actions are removed. "
+            + "2 rules will lose entries that refer to this context. This cannot be undone.")
     }
 
     @Test("remove confirmation for a leaf without rules or actions")

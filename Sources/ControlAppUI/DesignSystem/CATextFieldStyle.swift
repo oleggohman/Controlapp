@@ -6,14 +6,17 @@ import ControlAppKit
 public struct CATextField: View {
     private let label: String
     @Binding private var text: String
+    private let onFocusChange: ((Bool) -> Void)?
 
     @FocusState private var isFocused: Bool
     @Environment(\.caPreviewInteraction) private var previewInteraction
     @Environment(\.isEnabled) private var isEnabled
 
-    public init(_ label: String, text: Binding<String>) {
+    /// `onFocusChange` is called when the field gains (true) or loses (false) keyboard focus.
+    public init(_ label: String, text: Binding<String>, onFocusChange: ((Bool) -> Void)? = nil) {
         self.label = label
         _text = text
+        self.onFocusChange = onFocusChange
     }
 
     private var focused: Bool { isFocused || previewInteraction }
@@ -33,6 +36,7 @@ public struct CATextField: View {
                 .font(.system(size: CAInputSpec.fontSize))
                 .foregroundStyle(isEnabled ? Color.caText : Color(CAColorToken.darkMutedGray))
                 .focused($isFocused)
+                .onChange(of: isFocused) { _, focused in onFocusChange?(focused) }
         }
         .caInputChrome(focused: focused)
         .animation(.ca(.fast), value: floating)

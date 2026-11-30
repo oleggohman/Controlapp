@@ -87,6 +87,37 @@ enum SceneRegistry {
             let draft = ruleID.flatMap { model.draft(for: $0) } ?? model.newDraft(contextID: nil)
             return AnyView(RuleEditor(model: model, draft: draft) {})
         }),
+        ("rule-editor-wifi", {
+            // Two networks: one row each, the generated summary below the description.
+            let model = RuleEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            let ruleID = model.coordinator.rules.first(where: { $0.type == .wifiSSID })?.id
+            let draft = ruleID.flatMap { model.draft(for: $0) } ?? model.newDraft(contextID: nil)
+            return AnyView(RuleEditor(model: model, draft: draft) {})
+        }),
+        ("rule-editor-wifi-many", {
+            // Eight networks: the middle of the sheet scrolls so the buttons stay on screen.
+            let model = RuleEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            let rows = (1...8).map { ["ssid": "Office-\($0)"] }
+            let draft = RuleDraft(type: .wifiSSID, rows: rows, contextID: PreviewFixtures.officeID)
+            return AnyView(RuleEditor(model: model, draft: draft) {})
+        }),
+        ("rule-editor-time", {
+            // Two ranges; the second has an invalid end so its row shows a message.
+            let model = RuleEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            let draft = RuleDraft(type: .timeOfDay,
+                                  rows: [["day": "weekday", "start": "09:00", "end": "12:00"],
+                                         ["day": "weekday", "start": "13:00", "end": "25:00"]],
+                                  contextID: PreviewFixtures.workID)
+            return AnyView(RuleEditor(model: model, draft: draft) {})
+        }),
+        ("rule-editor-microphone", {
+            // App rows (icon + name), a just-added blank row and "Add all video-call apps".
+            let model = RuleEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            let ruleID = model.coordinator.rules.first(where: { $0.type == .microphoneInUse })?.id
+            var draft = ruleID.flatMap { model.draft(for: $0) } ?? model.newDraft(contextID: nil)
+            draft.addRow()
+            return AnyView(RuleEditor(model: model, draft: draft) {})
+        }),
         ("actions", {
             let model = ActionEditorModel(coordinator: PreviewFixtures.makeCoordinator())
             model.selectedID = model.rows.first?.id

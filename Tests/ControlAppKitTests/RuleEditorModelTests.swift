@@ -194,6 +194,90 @@ struct RuleEditorModelTests {
         #expect(draft.rows == [["source": "ac"]])
     }
 
+    @Test("a row can be removed only while the draft has more than one")
+    func canRemoveRow() {
+        var draft = RuleDraft(type: .wifiSSID, contextID: home.id)
+        #expect(!draft.canRemoveRow)
+        draft.addRow()
+        #expect(draft.canRemoveRow)
+        draft.rows = []
+        #expect(!draft.canRemoveRow)
+        // A power draft loaded with two rows can drop the extra one.
+        let power = RuleDraft(type: .power, rows: [["source": "ac"], ["source": "battery"]], contextID: home.id)
+        #expect(power.canRemoveRow)
+    }
+
+    @Test("the add-row button names what a row holds")
+    func addRowTitles() {
+        let titles = Dictionary(uniqueKeysWithValues: RuleTypeInfo.catalog.map { ($0.type, $0.addRowTitle) })
+        #expect(titles[.wifiSSID] == "Add network")
+        #expect(titles[.timeOfDay] == "Add time range")
+        #expect(titles[.runningApplication] == "Add application")
+        #expect(titles[.activeApplication] == "Add application")
+        #expect(titles[.microphoneInUse] == "Add application")
+        #expect(titles[.contextActive] == "Add context")
+        for (type, title) in titles {
+            #expect(title.hasPrefix("Add "), "\(type.rawValue)")
+        }
+    }
+
+    @Test("an app row's URL comes from the catalog; unknown or blank apps have none")
+    func applicationURL() async throws {
+        let apps = await catalog([("com.apple.Safari", "Safari")])
+        let (_, model) = try makeModel(applications: apps)
+        #expect(model.applicationURL(of: ["bundleID": " com.apple.safari "])?.path == "/Applications/Safari.app")
+        #expect(model.applicationURL(of: ["bundleID": "com.example.missing", "name": "Missing"]) == nil)
+        #expect(model.applicationURL(of: [:]) == nil)
+    }
+
+    @Test("issues show once a field has a value, the rows issue always, everything after a failed save")
+    func visibleIssues() throws {
+        let (_, model) = try makeModel()
+        // Row 0 blank start, row 1 has a bad start.
+        let ranges = draft(.timeOfDay, rows: [["day": "any", "start": "", "end": "10:00"],
+                                              ["day": "any", "start": "25:00", "end": "10:00"]])
+        #expect(model.visibleIssue(for: "start", row: 0, in: ranges, showingAll: false) == nil)
+        #expect(model.visibleIssue(for: "start", row: 0, in: ranges, showingAll: true) != nil)
+        #expect(model.visibleIssue(for: "start", row: 1, in: ranges, showingAll: false) != nil)
+        #expect(model.visibleIssue(for: "end", row: 1, in: ranges, showingAll: false) == nil)
+
+        var noContext = draft(.wifiSSID, ["ssid": "Home"])
+        noContext.contextID = nil
+        #expect(model.visibleIssue(for: RuleValidationIssue.contextField, row: nil, in: noContext,
+                                   showingAll: false) == nil)
+        #expect(model.visibleIssue(for: RuleValidationIssue.contextField, row: nil, in: noContext,
+                                   showingAll: true) != nil)
+
+        // Row-list problems are shown right away: no rows, or a power rule with two.
+        #expect(model.visibleIssue(for: RuleValidationIssue.rowsField, row: nil, in: draft(.wifiSSID, rows: []),
+                                   showingAll: false) == "Add at least one entry.")
+        let power = draft(.power, rows: [["source": "ac"], ["source": "battery"]])
+        #expect(model.visibleIssue(for: RuleValidationIssue.rowsField, row: nil, in: power, showingAll: false) != nil)
+    }
+
+    @Test("a row's messages are listed once each, in field order")
+    func rowIssuesDeduplicated() throws {
+        let (_, model) = try makeModel()
+        let bad = draft(.timeOfDay, rows: [["day": "any", "start": "09:00", "end": "18:00"],
+                                           ["day": "any", "start": "x", "end": "25:00"]])
+        let messages = model.visibleIssues(row: 1, in: bad, showingAll: false)
+        #expect(messages.count == 1)
+        #expect(messages == [model.issue(for: "start", row: 1, in: bad)].compactMap { $0 })
+        #expect(model.visibleIssues(row: 0, in: bad, showingAll: false).isEmpty)
+        #expect(model.visibleIssues(row: 7, in: bad, showingAll: true).isEmpty)
+        // Unknown types have no fields to report.
+        #expect(model.visibleIssues(row: 0, in: draft(RuleType(rawValue: "custom"), ["k": "v"]),
+                                    showingAll: true).isEmpty)
+    }
+
+    @Test("removing a row keeps the focus on the same row")
+    func focusAfterRemoval() {
+        #expect(RuleDraft.focusedRow(nil, afterRemoving: 0) == nil)
+        #expect(RuleDraft.focusedRow(2, afterRemoving: 2) == nil)
+        #expect(RuleDraft.focusedRow(3, afterRemoving: 1) == 2)
+        #expect(RuleDraft.focusedRow(1, afterRemoving: 3) == 1)
+    }
+
     // MARK: Validation
 
     @Test("time ranges need a known day and HH:mm start and end")
@@ -668,6 +752,7 @@ struct RuleEditorModelTests {
                 texts.append(field.label)
                 if case .text(let placeholder) = field.kind { texts.append(placeholder) }
             }
+            texts.append(info.addRowTitle)
         }
         BundleIDVisibility.assertNone(in: texts)
         // The legacy summaries are recognised as generated, so the table shows the current one.

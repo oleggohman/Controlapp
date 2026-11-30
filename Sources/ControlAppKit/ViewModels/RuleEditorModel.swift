@@ -58,6 +58,26 @@ public struct RuleTypeInfo: Identifiable, Hashable, Sendable {
     /// Whether rows of this type are applications (`bundleID` + `name`).
     public var isApplication: Bool { fields.contains { $0.kind == .application } }
 
+    /// Title of the editor's button that appends a row, e.g. "Add network", "Add time range".
+    public var addRowTitle: String {
+        if isApplication { return "Add application" }
+        switch type {
+        case .wifiSSID: return "Add network"
+        case .wifiBSSID: return "Add access point"
+        case .ipAddress: return "Add network"
+        case .timeOfDay: return "Add time range"
+        case .power: return "Add power source"
+        case .monitor: return "Add monitor"
+        case .mountedVolume: return "Add volume"
+        case .usbDevice: return "Add device"
+        case .audioOutput: return "Add output"
+        case .hostAvailability: return "Add host"
+        case .shellScript: return "Add command"
+        case .contextActive: return "Add context"
+        default: return "Add entry"
+        }
+    }
+
     /// Values of `TimeOfDaySource.dayValues`, week starting on Monday.
     public static let dayChoices: [RuleFieldChoice] = [
         RuleFieldChoice("any", "Every day"), RuleFieldChoice("weekday", "Weekdays"),
@@ -252,6 +272,16 @@ public struct RuleDraft: Hashable, Sendable {
     /// Whether another row may be added (power rules have exactly one).
     public var canAddRow: Bool {
         RuleTypeInfo.info(for: type)?.allowsMultipleRows ?? true
+    }
+
+    /// Whether a row may be removed: the last row stays (an empty list is only reachable from a saved rule).
+    public var canRemoveRow: Bool { rows.count > 1 }
+
+    /// The focused row index once the row at `removed` is gone: nil when it was the focused row, one less when
+    /// it was above the focused row.
+    public static func focusedRow(_ focused: Int?, afterRemoving removed: Int) -> Int? {
+        guard let focused, focused != removed else { return nil }
+        return focused > removed ? focused - 1 : focused
     }
 
     /// Switches to `type` with one default row (keys differ between types).
@@ -518,6 +548,34 @@ public final class RuleEditorModel {
         validationIssues(for: draft).first { $0.field == field && $0.row == row }?.message
     }
 
+    /// The message the editor shows for `field` of `row` (nil = a draft-level field). Row-list problems
+    /// (`rowsField`) show at once; other issues once their field has a value, or all after a failed save
+    /// (`showingAll`), so a fresh draft is not covered in errors.
+    public func visibleIssue(for field: String, row: Int?, in draft: RuleDraft, showingAll: Bool) -> String? {
+        guard let row else {
+            guard let message = issue(for: field, in: draft) else { return nil }
+            if showingAll || field == RuleValidationIssue.rowsField { return message }
+            return field == RuleValidationIssue.contextField && draft.contextID == nil ? nil : message
+        }
+        guard let message = issue(for: field, row: row, in: draft) else { return nil }
+        if showingAll { return message }
+        let value = draft.rows.indices.contains(row) ? Self.trimmed(draft.rows[row][field]) : ""
+        return value.isEmpty ? nil : message
+    }
+
+    /// The visible messages of the row at `row` in field order, each once (e.g. a time range with a bad start
+    /// and end shows "Enter a time as HH:mm" once).
+    public func visibleIssues(row: Int, in draft: RuleDraft, showingAll: Bool) -> [String] {
+        var messages: [String] = []
+        for field in RuleTypeInfo.info(for: draft.type)?.fields ?? [] {
+            if let message = visibleIssue(for: field.key, row: row, in: draft, showingAll: showingAll),
+               !messages.contains(message) {
+                messages.append(message)
+            }
+        }
+        return messages
+    }
+
     public func isValid(_ draft: RuleDraft) -> Bool {
         validationIssues(for: draft).isEmpty
     }
@@ -657,6 +715,13 @@ public final class RuleEditorModel {
     public func displayName(of object: [String: String]) -> String {
         coordinator.applications.displayName(bundleID: Self.trimmed(object[MicrophoneRule.bundleIDKey]),
                                              storedName: object[MicrophoneRule.nameKey])
+    }
+
+    /// Location of an app row's application (for its icon), nil when the app is not installed or the row is blank.
+    public func applicationURL(of object: [String: String]) -> URL? {
+        let bundleID = Self.trimmed(object[MicrophoneRule.bundleIDKey])
+        guard !bundleID.isEmpty else { return nil }
+        return coordinator.applications.application(bundleID: bundleID)?.url
     }
 
     /// Human-readable rule text from its objects. One object reads as a sentence ("Wi-Fi network is Home",

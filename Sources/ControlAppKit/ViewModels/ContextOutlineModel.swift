@@ -44,9 +44,13 @@ public struct ContextRemovalSummary: Hashable, Sendable {
         }
         text += " will be removed"
         if ruleCount == 0, actionCount == 0 {
-            text += ". No rules or actions are affected."
+            text += trimmedRuleCount == 0 ? ". No rules or actions are affected." : ". No rules or actions are removed."
         } else {
             text += ", together with \(Self.plural(ruleCount, "rule")) and \(Self.plural(actionCount, "action"))."
+        }
+        if trimmedRuleCount > 0 {
+            let contexts = descendantNames.isEmpty ? "this context" : "these contexts"
+            text += " \(Self.plural(trimmedRuleCount, "rule")) will lose entries that refer to \(contexts)."
         }
         return text + " This cannot be undone."
     }

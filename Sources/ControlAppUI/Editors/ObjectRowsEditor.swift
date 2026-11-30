@@ -1,0 +1,84 @@
+import SwiftUI
+import ControlAppKit
+
+/// Edits the object list of a rule (or action): one row per object with its fields, a remove button and the
+/// row's validation messages, then an "Add …" button and optional extra buttons.
+///
+/// The editor owns no data: rows are addressed by index, the caller builds each row's fields and performs
+/// add/remove through its draft (e.g. `RuleDraft.addRow()` / `removeRow(at:)`). It does not scroll; the
+/// containing sheet scrolls when the list grows.
+struct ObjectRowsEditor<RowContent: View, Accessory: View>: View {
+    let label: String
+    let rowCount: Int
+    /// Whether the "Add …" button is shown.
+    let canAdd: Bool
+    /// Whether rows may be removed (false keeps the last row).
+    let canRemove: Bool
+    let addTitle: String
+    /// Problem with the list itself (e.g. no rows), shown above the Add button.
+    let listIssue: String?
+    let onAdd: () -> Void
+    let onRemove: (Int) -> Void
+    /// Visible messages of the row at an index.
+    let issues: (Int) -> [String]
+    @ViewBuilder let row: (Int) -> RowContent
+    @ViewBuilder let accessory: () -> Accessory
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CASpacing.xs.value) {
+            FieldLabel(label)
+            rowList
+            if let listIssue {
+                IssueText(listIssue)
+            }
+            HStack(spacing: CASpacing.s.value) {
+                if canAdd {
+                    Button(action: onAdd) {
+                        Label(addTitle, systemImage: "plus.circle")
+                    }
+                    .buttonStyle(.ca(.link, size: .small))
+                }
+                accessory()
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var rowList: some View {
+        VStack(alignment: .leading, spacing: CASpacing.xs.value) {
+            ForEach(0..<rowCount, id: \.self) { index in
+                VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
+                    HStack(alignment: .center, spacing: CASpacing.xs.value) {
+                        row(index)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            onRemove(index)
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .font(.system(size: 15))
+                        }
+                        .buttonStyle(.ca(.link, size: .small))
+                        .disabled(!canRemove)
+                        .help("Remove this entry")
+                        .accessibilityLabel("Remove entry \(index + 1)")
+                    }
+                    ForEach(issues(index), id: \.self) { message in
+                        IssueText(message)
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension ObjectRowsEditor where Accessory == EmptyView {
+    init(
+        label: String, rowCount: Int, canAdd: Bool, canRemove: Bool, addTitle: String, listIssue: String?,
+        onAdd: @escaping () -> Void, onRemove: @escaping (Int) -> Void, issues: @escaping (Int) -> [String],
+        @ViewBuilder row: @escaping (Int) -> RowContent
+    ) {
+        self.init(label: label, rowCount: rowCount, canAdd: canAdd, canRemove: canRemove, addTitle: addTitle,
+                  listIssue: listIssue, onAdd: onAdd, onRemove: onRemove, issues: issues, row: row,
+                  accessory: { EmptyView() })
+    }
+}

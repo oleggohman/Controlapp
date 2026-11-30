@@ -24,8 +24,9 @@ public enum PreviewFixtures {
 
     public static var rules: [Rule] {
         [
-            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: homeID, confidence: 0.9,
-                 description: "Wi-Fi network is HomeNet"),
+            // No description: the table shows the generated summary ("Wi-Fi: HomeNet, HomeNet-5G").
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"], ["ssid": "HomeNet-5G"]], contextID: homeID,
+                 confidence: 0.9),
             Rule(type: .ipAddress, objects: [["network": "10.20.0.0/16"]], contextID: workID, confidence: 0.7,
                  description: "IP address in 10.20.0.0/16"),
             Rule(type: .monitor, objects: [["name": "DELL U2723QE"]], contextID: officeID, confidence: 0.8,
@@ -36,8 +37,11 @@ public enum PreviewFixtures {
                  description: "Running on battery", negate: true),
             Rule(type: .timeOfDay, objects: [["day": "weekend", "start": "00:00", "end": "00:00"]],
                  contextID: homeID, confidence: 0.6, description: "Weekend, all day", enabled: false),
-            Rule(type: .microphoneInUse, objects: [["bundleID": "us.zoom.xos"]], contextID: workID,
-                 confidence: 0.6, description: "Microphone in use by zoom.us"),
+            Rule(type: .microphoneInUse,
+                 objects: [["bundleID": "us.zoom.xos", "name": "Zoom"],
+                           ["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"],
+                           ["bundleID": "com.apple.FaceTime", "name": "FaceTime"]],
+                 contextID: workID, confidence: 0.6),
         ]
     }
 
@@ -152,7 +156,8 @@ public enum PreviewFixtures {
                                  systemActuator: PreviewActuator()),
             scheduler: PreviewScheduler(),
             timer: PreviewTimer(),
-            triggers: PreviewTriggers()
+            triggers: PreviewTriggers(),
+            applications: applications
         )
         // Show a sample context as active; the transition's actions go to the no-op scheduler.
         if settings == nil {
@@ -163,6 +168,18 @@ public enum PreviewFixtures {
             coordinator.forceContext(officeID)
         }
         return coordinator
+    }
+
+    /// Sample installed apps, found by bundle ID (the index stays empty until a picker refreshes it).
+    /// Paths of apps missing on this Mac fall back to the generic application icon.
+    private static var applications: ApplicationCatalog {
+        let apps = [
+            ("us.zoom.xos", "zoom.us", "/Applications/zoom.us.app"),
+            ("com.tinyspeck.slackmacgap", "Slack", "/Applications/Slack.app"),
+            ("com.apple.Safari", "Safari", "/Applications/Safari.app"),
+            ("com.apple.FaceTime", "FaceTime", "/System/Applications/FaceTime.app"),
+        ].map { InstalledApplication(bundleID: $0.0, name: $0.1, url: URL(fileURLWithPath: $0.2)) }
+        return ApplicationCatalog(enumerator: FixedApplicationEnumerator(apps), lookup: FixedApplicationLookup(apps))
     }
 
     /// Login item service that only remembers the flag.
