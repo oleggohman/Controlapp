@@ -116,6 +116,31 @@ struct ReleaseVersioningTests {
         }
     }
 
+    @Test("Well-formed XML that is not an RSS feed throws instead of looking like an empty feed", arguments: [
+        "<html><body>Not Found</body></html>",
+        "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Releases</title></feed>",
+        "<plist version=\"1.0\"><dict/></plist>",
+    ])
+    func notAnRSSFeed(text: String) {
+        #expect(throws: ReleaseVersioningError.self) {
+            try ReleaseVersioning.parseAppcast(Data(text.utf8))
+        }
+        #expect(throws: ReleaseVersioningError.self) {
+            try ReleaseVersioning.nextBuild(appcast: Data(text.utf8), requestedVersion: "1.0.0")
+        }
+    }
+
+    @Test("An item without sparkle:shortVersionString throws")
+    func missingShortVersion() {
+        let data = feed("<item><sparkle:version>7</sparkle:version></item>")
+        #expect(throws: ReleaseVersioningError.malformedAppcast("an item has no sparkle:shortVersionString")) {
+            try ReleaseVersioning.parseAppcast(data)
+        }
+        #expect(throws: ReleaseVersioningError.self) {
+            try ReleaseVersioning.nextBuild(appcast: data, requestedVersion: "1.0.0")
+        }
+    }
+
     @Test("An item without sparkle:version throws")
     func missingBuild() {
         let data = feed("<item><sparkle:shortVersionString>1.0.0</sparkle:shortVersionString></item>")

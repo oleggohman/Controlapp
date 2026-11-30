@@ -29,8 +29,8 @@ public struct SemanticVersion: Comparable, Hashable, Sendable, CustomStringConve
     }
 }
 
-/// One published release in the appcast: `sparkle:version` (CFBundleVersion) and, if present,
-/// `sparkle:shortVersionString` (CFBundleShortVersionString).
+/// One published release in the appcast: `sparkle:version` (CFBundleVersion) and
+/// `sparkle:shortVersionString` (CFBundleShortVersionString; never nil in a parsed feed).
 public struct AppcastItem: Equatable, Sendable {
     public let build: Int
     public let shortVersion: SemanticVersion?
@@ -82,7 +82,8 @@ public enum ReleaseVersioning {
 
     /// Parses the `<item>`s of a Sparkle appcast. Versions are read from the item's child elements, falling back
     /// to its top-level `<enclosure>` attributes; delta enclosures are ignored. Empty input yields no items;
-    /// anything else that is not well-formed throws.
+    /// anything else that is not well-formed, has another root element than `<rss>` (an HTML error page, say)
+    /// or holds an item without either version throws.
     public static func parseAppcast(_ data: Data) throws -> [AppcastItem] {
         if data.allSatisfy({ [0x20, 0x09, 0x0A, 0x0D].contains($0) }) { return [] }
         let delegate = AppcastParserDelegate()
@@ -129,6 +130,11 @@ private final class AppcastParserDelegate: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                 qualifiedName: String?, attributes: [String: String] = [:]) {
+        if path.isEmpty, elementName != "rss" {
+            error = .malformedAppcast("root element is <\(elementName)>, expected <rss>")
+            parser.abortParsing()
+            return
+        }
         path.append(elementName)
         text = ""
         if elementName == "item" {
@@ -145,6 +151,7 @@ private final class AppcastParserDelegate: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?,
                 qualifiedName: String?) {
+        guard !path.isEmpty else { return }
         defer { path.removeLast() }
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         text = ""
@@ -168,12 +175,12 @@ private final class AppcastParserDelegate: NSObject, XMLParserDelegate {
             throw ReleaseVersioningError.missingBuild
         }
         let build = try ReleaseVersioning.parseBuild(rawBuild)
-        var shortVersion: SemanticVersion?
-        if let rawShort = item.shortVersion ?? item.enclosureShortVersion {
-            guard let parsed = SemanticVersion(rawShort) else {
-                throw ReleaseVersioningError.malformedVersion(rawShort)
-            }
-            shortVersion = parsed
+        // Without it the "not newer than the latest published version" check would skip this item.
+        guard let rawShort = item.shortVersion ?? item.enclosureShortVersion else {
+            throw ReleaseVersioningError.malformedAppcast("an item has no sparkle:shortVersionString")
+        }
+        guard let shortVersion = SemanticVersion(rawShort) else {
+            throw ReleaseVersioningError.malformedVersion(rawShort)
         }
         return AppcastItem(build: build, shortVersion: shortVersion)
     }
