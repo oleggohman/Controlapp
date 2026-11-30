@@ -45,4 +45,12 @@ public enum UpdaterConfiguration {
     public static func canStartUpdater(bundleIdentifier: String?, feedURL: String?) -> Bool {
         bundleIdentifier != nil && !(feedURL ?? "").isEmpty
     }
+
+    /// Whether Sparkle's standard user driver may show the alert of an update found by a scheduled check.
+    /// False when it proposes immediate focus (a check that ends right after the updater started, e.g. an
+    /// overdue check at login): that would activate the app over whatever the user is doing. The app then
+    /// only points at the update (menu item, notification) and the alert opens when the user asks for it.
+    public static func standardDriverShowsScheduledUpdate(inImmediateFocus immediateFocus: Bool) -> Bool {
+        !immediateFocus
+    }
 }

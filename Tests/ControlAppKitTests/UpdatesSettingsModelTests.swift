@@ -195,6 +195,13 @@ struct UpdatesSettingsModelTests {
         #expect(UpdaterConfiguration.canStartUpdater(bundleIdentifier: bundleIdentifier, feedURL: feedURL) == expected)
     }
 
+    @Test("a scheduled update is left to Sparkle's alert unless it would take focus", arguments: [
+        (false, true), (true, false),
+    ])
+    func scheduledUpdateFocus(immediateFocus: Bool, expected: Bool) {
+        #expect(UpdaterConfiguration.standardDriverShowsScheduledUpdate(inImmediateFocus: immediateFocus) == expected)
+    }
+
     // MARK: NoUpdateController
 
     @Test("NoUpdateController cannot check and keeps toggles in memory")

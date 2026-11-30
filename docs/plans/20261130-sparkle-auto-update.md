@@ -68,7 +68,10 @@
   KVO callbacks hop to MainActor (`Task { @MainActor }` / `MainActor.assumeIsolated`); user driver delegate sets
   `supportsGentleScheduledUpdateReminders = true` (LSUIElement app).
 - Gentle reminders (decision: do not steal focus): Sparkle still shows the alert of an update found by a scheduled check
-  itself, behind other apps. The delegate (`standardUserDriverWillHandleShowingUpdate`, `!state.userInitiated`) records
+  itself, behind other apps, except when it proposes immediate focus (a check that ends within 3 s of the updater's
+  start, e.g. the overdue check at login): `standardUserDriverShouldHandleShowingScheduledUpdate(_:andInImmediateFocus:)`
+  returns `!immediateFocus` (`UpdaterConfiguration.standardDriverShowsScheduledUpdate`), so Sparkle shows nothing then
+  and the alert opens only when the user asks (menu item, notification click). The delegate (`standardUserDriverWillHandleShowingUpdate`, `!state.userInitiated`) records
   the version as `UpdateController.pendingUpdateVersion`, mirrored by `UpdatesSettingsModel`; while it is set the menu
   item reads "Update Available (x.y.z)…" (choosing it calls `checkForUpdates`, which brings the alert forward) and, once
   per found update and only if `Settings.notificationsEnabled`, the coordinator posts "ControlApp x.y.z is available"

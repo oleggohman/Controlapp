@@ -59,8 +59,18 @@ final class SparkleUpdateController: NSObject, UpdateController {
 
 extension SparkleUpdateController: SPUStandardUserDriverDelegate {
     /// Menu-bar app without a Dock icon: Sparkle shows scheduled updates without stealing focus (its alert opens
-    /// behind other apps), and `pendingUpdateVersion` lets the app point at it (menu item, notification).
+    /// behind other apps, or not at all near launch, see below), and `pendingUpdateVersion` lets the app point
+    /// at it (menu item, notification).
     nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    /// Within a few seconds of the updater's start (an overdue check at login) Sparkle would activate the app
+    /// and show the alert in front. Declining makes it show nothing; it still reports the update through
+    /// `standardUserDriverWillHandleShowingUpdate`, and `checkForUpdates` opens the alert when the user asks.
+    nonisolated func standardUserDriverShouldHandleShowingScheduledUpdate(
+        _ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool
+    ) -> Bool {
+        UpdaterConfiguration.standardDriverShowsScheduledUpdate(inImmediateFocus: immediateFocus)
+    }
 
     /// Sparkle calls the user driver delegate on the main thread.
     nonisolated func standardUserDriverWillHandleShowingUpdate(
