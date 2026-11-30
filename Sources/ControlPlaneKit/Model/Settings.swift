@@ -1,0 +1,57 @@
+import Foundation
+
+/// What the menu-bar item shows.
+public enum MenuBarDisplay: String, Codable, CaseIterable, Hashable, Sendable {
+    case iconOnly
+    case nameOnly
+    case iconAndName
+}
+
+/// User preferences. Decoding tolerates missing keys by falling back to defaults.
+public struct Settings: Codable, Hashable, Sendable {
+    public var enableSwitching = true
+    public var switchSmoothing = true
+    public var minimumConfidence = 0.75
+    public var useDefaultContext = false
+    public var defaultContextID: UUID?
+    public var allowMultipleActiveContexts = false
+    public var restorePersistentContext = true
+    /// Contexts active at last quit, restored at launch.
+    public var persistentContextIDs: Set<UUID> = []
+    /// Seconds between periodic evaluations.
+    public var updateInterval: TimeInterval = 10
+    public var menuBarDisplay: MenuBarDisplay = .iconAndName
+    public var enabledSources: Set<SourceID> = []
+    public var notificationsEnabled = true
+    public var startAtLogin = false
+
+    public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case enableSwitching, switchSmoothing, minimumConfidence, useDefaultContext, defaultContextID
+        case allowMultipleActiveContexts, restorePersistentContext, persistentContextIDs, updateInterval
+        case menuBarDisplay, enabledSources, notificationsEnabled, startAtLogin
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Settings()
+        enableSwitching = try c.decodeIfPresent(Bool.self, forKey: .enableSwitching) ?? d.enableSwitching
+        switchSmoothing = try c.decodeIfPresent(Bool.self, forKey: .switchSmoothing) ?? d.switchSmoothing
+        minimumConfidence = try c.decodeIfPresent(Double.self, forKey: .minimumConfidence) ?? d.minimumConfidence
+        useDefaultContext = try c.decodeIfPresent(Bool.self, forKey: .useDefaultContext) ?? d.useDefaultContext
+        defaultContextID = try c.decodeIfPresent(UUID.self, forKey: .defaultContextID)
+        allowMultipleActiveContexts =
+            try c.decodeIfPresent(Bool.self, forKey: .allowMultipleActiveContexts) ?? d.allowMultipleActiveContexts
+        restorePersistentContext =
+            try c.decodeIfPresent(Bool.self, forKey: .restorePersistentContext) ?? d.restorePersistentContext
+        persistentContextIDs =
+            try c.decodeIfPresent(Set<UUID>.self, forKey: .persistentContextIDs) ?? d.persistentContextIDs
+        updateInterval = try c.decodeIfPresent(TimeInterval.self, forKey: .updateInterval) ?? d.updateInterval
+        menuBarDisplay = try c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay) ?? d.menuBarDisplay
+        enabledSources = try c.decodeIfPresent(Set<SourceID>.self, forKey: .enabledSources) ?? d.enabledSources
+        notificationsEnabled =
+            try c.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? d.notificationsEnabled
+        startAtLogin = try c.decodeIfPresent(Bool.self, forKey: .startAtLogin) ?? d.startAtLogin
+    }
+}
