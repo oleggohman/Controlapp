@@ -63,3 +63,203 @@ import Testing
         #expect(RuleType.microphoneInUse.rawValue == "microphoneInUse")
     }
 }
+
+// MARK: - Fakes
+
+/// Returns canned capturing bundle IDs; `capturing == nil` simulates a failed HAL query.
+final class FakeMicrophoneProbe: MicrophoneProbe, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _capturing: [String]?
+
+    init(capturing: [String]? = []) {
+        _capturing = capturing
+    }
+
+    var capturing: [String]? {
+        get { lock.withLock { _capturing } }
+        set { lock.withLock { _capturing = newValue } }
+    }
+
+    func capturingBundleIDs() async -> [String]? {
+        lock.withLock { _capturing }
+    }
+}
+
+/// Counts how often the running applications are read.
+private final class CountingWorkspaceProbe: WorkspaceProbe, @unchecked Sendable {
+    private let lock = NSLock()
+    private let running: [RunningApp]
+    private var _calls = 0
+
+    init(running: [RunningApp]) {
+        self.running = running
+    }
+
+    var calls: Int { lock.withLock { _calls } }
+
+    func runningApplications() async -> [RunningApp] {
+        lock.withLock {
+            _calls += 1
+            return running
+        }
+    }
+
+    func frontmostApplication() async -> RunningApp? { nil }
+}
+
+private let zoomID = "us.zoom.xos"
+private let slackID = "com.tinyspeck.slackmacgap"
+
+private func micRule(_ bundleIDs: String?, type: RuleType = .microphoneInUse) -> Rule {
+    Rule(type: type, parameter: bundleIDs.map { ["bundleIDs": $0] } ?? [:], contextID: UUID())
+}
+
+// MARK: - Microphone source
+
+@Suite("Microphone source")
+@MainActor
+struct MicrophoneSourceTests {
+    private func source(capturing: [String]?, running: [RunningApp] = [])
+        async -> (MicrophoneSource, FakeMicrophoneProbe, CountingWorkspaceProbe) {
+        let probe = FakeMicrophoneProbe(capturing: capturing)
+        let workspace = CountingWorkspaceProbe(running: running)
+        let source = MicrophoneSource(probe: probe, workspaceProbe: workspace)
+        await source.refresh()
+        return (source, probe, workspace)
+    }
+
+    private func freshSource() -> MicrophoneSource {
+        MicrophoneSource(probe: FakeMicrophoneProbe(), workspaceProbe: CountingWorkspaceProbe(running: []))
+    }
+
+    @Test func identity() {
+        let source = freshSource()
+        #expect(source.id == .microphone)
+        #expect(source.name == "Microphone")
+        #expect(source.ruleTypes == [.microphoneInUse])
+    }
+
+    // MARK: Status
+
+    @Test func noDataBeforeRefresh() {
+        let source = freshSource()
+        #expect(source.status == .noData)
+        #expect(source.matches(micRule(zoomID)) == nil)
+    }
+
+    @Test func noDataWhenProbeFails() async {
+        let (source, _, _) = await source(capturing: nil)
+        #expect(source.status == .noData)
+        #expect(source.matches(micRule(zoomID)) == nil)
+    }
+
+    @Test func okWithEmptyList() async {
+        let (source, _, _) = await source(capturing: [])
+        #expect(source.status == .ok)
+    }
+
+    // MARK: Matching
+
+    @Test func helperProcessMatchesListedApp() async {
+        let (source, _, _) = await source(capturing: ["com.tinyspeck.slackmacgap.helper"])
+        #expect(source.matches(micRule("\(zoomID), \(slackID)")) == true)
+    }
+
+    @Test func nothingCapturingIsFalse() async {
+        let (source, _, _) = await source(capturing: [])
+        #expect(source.matches(micRule("\(zoomID), \(slackID)")) == false)
+    }
+
+    @Test func otherAppCapturingIsFalse() async {
+        let (source, _, _) = await source(capturing: ["com.apple.VoiceMemos"])
+        #expect(source.matches(micRule("\(zoomID), \(slackID)")) == false)
+    }
+
+    @Test func matchingIsCaseInsensitive() async {
+        let (source, _, _) = await source(capturing: ["US.ZOOM.XOS"])
+        #expect(source.matches(micRule(zoomID)) == true)
+    }
+
+    @Test func wrongTypeOrEmptyListIsNil() async {
+        let (source, _, _) = await source(capturing: [zoomID])
+        #expect(source.matches(micRule(zoomID, type: .runningApplication)) == nil)
+        #expect(source.matches(micRule(nil)) == nil)
+        #expect(source.matches(micRule("  , ")) == nil)
+    }
+
+    @Test func stopClearsData() async {
+        let (source, _, _) = await source(capturing: [zoomID])
+        source.stop()
+        #expect(source.status == .noData)
+        #expect(source.matches(micRule(zoomID)) == nil)
+    }
+
+    @Test func refreshPicksUpChanges() async {
+        let (source, probe, _) = await source(capturing: [])
+        #expect(source.matches(micRule(zoomID)) == false)
+        probe.capturing = [zoomID]
+        await source.refresh()
+        #expect(source.matches(micRule(zoomID)) == true)
+    }
+
+    // MARK: Suggestions
+
+    @Test func presetIsAlwaysOffered() async {
+        #expect(freshSource().suggestions() == [MicrophoneSource.videoCallPreset])
+        let (source, _, _) = await source(capturing: [])
+        #expect(source.suggestions() == [MicrophoneSource.videoCallPreset])
+    }
+
+    @Test func presetContents() {
+        let preset = MicrophoneSource.videoCallPreset
+        #expect(preset.type == .microphoneInUse)
+        #expect(MicrophoneRule.bundleIDs(from: preset.parameter["bundleIDs"]) == [
+            "us.zoom.xos", "com.tinyspeck.slackmacgap", "com.microsoft.teams2", "com.microsoft.teams",
+            "com.cisco.webexmeetingsapp", "com.apple.FaceTime",
+        ])
+        #expect(preset.description == "Microphone in use by Zoom, Slack, Teams, Webex or FaceTime")
+    }
+
+    @Test func suggestsCapturingRegularAppsMappingHelpers() async {
+        let slack = RunningApp(bundleID: slackID, name: "Slack")
+        let zoom = RunningApp(bundleID: zoomID, name: "zoom.us")
+        let chrome = RunningApp(bundleID: "com.google.Chrome", name: "Google Chrome")
+        let canary = RunningApp(bundleID: "com.google.Chrome.canary", name: "Google Chrome Canary")
+        let agent = RunningApp(bundleID: "com.example.agent", name: "Agent", isRegular: false)
+        let (source, _, _) = await source(
+            capturing: [
+                "com.tinyspeck.slackmacgap.helper", slackID, zoomID,
+                "com.google.Chrome.canary.helper", "com.example.agent", "com.unknown.process",
+            ],
+            running: [chrome, canary, slack, zoom, agent]
+        )
+        #expect(source.suggestions() == [
+            MicrophoneSource.videoCallPreset,
+            RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "com.google.Chrome.canary"],
+                           description: "Microphone in use by Google Chrome Canary"),
+            RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": slackID],
+                           description: "Microphone in use by Slack"),
+            RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": zoomID],
+                           description: "Microphone in use by zoom.us"),
+        ])
+    }
+
+    @Test func workspaceNotReadWhenNothingCaptures() async {
+        let zoom = RunningApp(bundleID: zoomID, name: "zoom.us")
+        let (_, _, empty) = await source(capturing: [], running: [zoom])
+        #expect(empty.calls == 0)
+        let (_, _, failed) = await source(capturing: nil, running: [zoom])
+        #expect(failed.calls == 0)
+        let (_, _, capturing) = await source(capturing: [zoomID], running: [zoom])
+        #expect(capturing.calls == 1)
+    }
+
+    @Test func staleAppsDroppedWhenCaptureStops() async {
+        let zoom = RunningApp(bundleID: zoomID, name: "zoom.us")
+        let (source, probe, _) = await source(capturing: [zoomID], running: [zoom])
+        #expect(source.suggestions().count == 2)
+        probe.capturing = []
+        await source.refresh()
+        #expect(source.suggestions() == [MicrophoneSource.videoCallPreset])
+    }
+}

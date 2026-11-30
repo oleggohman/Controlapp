@@ -163,12 +163,12 @@
 - Modify: `Sources/ControlAppKit/Sources/MicrophoneSource.swift`
 - Modify: `Tests/ControlAppKitTests/MicrophoneSourceTests.swift`
 
-- [ ] write tests with `FakeMicrophoneProbe`: status `.noData` before refresh and when probe returns `nil`; `.ok` with empty list
-- [ ] write tests for `matches`: Slack helper capturing → rule `[zoom, slack]` true; nothing capturing → false; only listed-app-not-capturing → false; wrong rule type / empty `bundleIDs` → `nil`; `stop()` clears data → `nil`
-- [ ] write tests for `suggestions()`: always contains the video-call preset; adds one per capturing regular app, helper mapped to its parent regular app (longest prefix: Chrome vs Chrome Canary), deduped, sorted; no suggestion for unresolvable IDs; workspace probe not called when nothing captures
-- [ ] add `MicrophoneProbe` protocol
-- [ ] implement `MicrophoneSource` (probe + `WorkspaceProbe` for suggestions)
-- [ ] run `swift test --no-parallel` - must pass before task 3
+- [x] write tests with `FakeMicrophoneProbe`: status `.noData` before refresh and when probe returns `nil`; `.ok` with empty list
+- [x] write tests for `matches`: Slack helper capturing → rule `[zoom, slack]` true; nothing capturing → false; only listed-app-not-capturing → false; wrong rule type / empty `bundleIDs` → `nil`; `stop()` clears data → `nil`
+- [x] write tests for `suggestions()`: always contains the video-call preset; adds one per capturing regular app, helper mapped to its parent regular app (longest prefix: Chrome vs Chrome Canary), deduped, sorted; no suggestion for unresolvable IDs; workspace probe not called when nothing captures
+- [x] add `MicrophoneProbe` protocol
+- [x] implement `MicrophoneSource` (probe + `WorkspaceProbe` for suggestions)
+- [x] run `swift test --no-parallel` - must pass before task 3
 
 ### Task 3: CoreAudio adapter and registration
 

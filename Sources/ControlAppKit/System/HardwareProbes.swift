@@ -157,6 +157,15 @@ public struct IOKitUSBProbe: USBProbe {
     }
 }
 
+// MARK: - Microphone
+
+/// Reads which processes are capturing microphone input.
+public protocol MicrophoneProbe: Sendable {
+    /// Bundle IDs of processes whose audio input is running (helpers keep their own IDs, e.g.
+    /// `com.tinyspeck.slackmacgap.helper`); `nil` when the audio system cannot be queried.
+    func capturingBundleIDs() async -> [String]?
+}
+
 // MARK: - Audio output
 
 /// An audio device.
