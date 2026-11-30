@@ -1,0 +1,103 @@
+import Foundation
+
+/// Why an action could not be performed.
+public enum ActionError: Error, Hashable, Sendable {
+    /// No handler is registered for the action type.
+    case unknownType(ActionType)
+    /// The named parameter is missing or malformed.
+    case invalidParameter(String)
+    /// The system refused or the operation failed; carries a human-readable reason.
+    case failed(String)
+    /// A script ran longer than its timeout and was killed.
+    case timedOut
+    /// A script finished with a nonzero exit status.
+    case exitStatus(Int32)
+}
+
+/// Performs one action type. Handlers hold their system dependencies (actuator, runner) and are
+/// called off the main actor.
+public protocol ActionHandler: Sendable {
+    var type: ActionType { get }
+    /// Display name.
+    var name: String { get }
+    /// Throws `ActionError.invalidParameter` when `parameter` cannot be performed. Never touches the system.
+    func validate(_ parameter: [String: String]) throws
+    /// Performs the action. Implementations validate first and throw `ActionError` on failure.
+    func perform(_ parameter: [String: String]) async throws
+}
+
+/// Registry of action handlers keyed by type; the coordinator calls `perform(_:)` for each scheduled action.
+public struct ActionPerformer: Sendable {
+    private var handlers: [ActionType: any ActionHandler] = [:]
+    /// Registration order, so UI lists are stable.
+    public private(set) var registeredTypes: [ActionType] = []
+
+    public init(handlers: [any ActionHandler] = []) {
+        for handler in handlers {
+            register(handler)
+        }
+    }
+
+    /// Adds `handler`, replacing any handler for the same type.
+    public mutating func register(_ handler: any ActionHandler) {
+        if handlers[handler.type] == nil {
+            registeredTypes.append(handler.type)
+        }
+        handlers[handler.type] = handler
+    }
+
+    public func handler(for type: ActionType) -> (any ActionHandler)? {
+        handlers[type]
+    }
+
+    /// Checks `item`'s type and parameters without performing it.
+    public func validate(_ item: ActionItem) throws {
+        guard let handler = handlers[item.type] else { throw ActionError.unknownType(item.type) }
+        try handler.validate(item.parameter)
+    }
+
+    /// Performs `item` now; delays and `enabled` are the caller's concern.
+    public func perform(_ item: ActionItem) async throws {
+        guard let handler = handlers[item.type] else { throw ActionError.unknownType(item.type) }
+        try await handler.perform(item.parameter)
+    }
+
+    /// Handlers for opening/quitting apps, opening URLs and running scripts. Dependencies default to the
+    /// real NSWorkspace / Process / NSAppleScript adapters; tests inject fakes.
+    public static func appActions(
+        actuator: (any SystemActuator)? = nil,
+        runner: (any CommandRunner)? = nil
+    ) -> [any ActionHandler] {
+        let actuator = actuator ?? WorkspaceSystemActuator()
+        return [
+            OpenApplicationAction(actuator: actuator),
+            QuitApplicationAction(actuator: actuator),
+            OpenURLAction(actuator: actuator),
+            ShellScriptAction(runner: runner ?? ProcessCommandRunner()),
+            AppleScriptAction(actuator: actuator),
+        ]
+    }
+}
+
+public extension ActionType {
+    /// Parameter `bundleID`.
+    static let openApplication: ActionType = "openApplication"
+    /// Parameter `bundleID`.
+    static let quitApplication: ActionType = "quitApplication"
+    /// Parameter `url` (absolute, with scheme).
+    static let openURL: ActionType = "openURL"
+    /// Parameters `command` (run with `/bin/sh -c`), optional `timeout` in seconds.
+    static let shellScript: ActionType = "shellScript"
+    /// Parameter `script` (AppleScript source).
+    static let appleScript: ActionType = "appleScript"
+}
+
+extension Dictionary where Key == String, Value == String {
+    /// The trimmed value for `key`; throws `invalidParameter(key)` when missing or blank.
+    func requiredParameter(_ key: String) throws -> String {
+        guard let value = self[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
+            throw ActionError.invalidParameter(key)
+        }
+        return value
+    }
+}
