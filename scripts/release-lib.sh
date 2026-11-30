@@ -7,7 +7,7 @@ NOTARY_PROFILE="ControlApp"
 TEAM_ID="6QYNDF2363"
 SPARKLE_BIN="$ROOT/.build/artifacts/sparkle/Sparkle/bin"
 
-# Temporary state removed by release_cleanup (install it with `trap release_cleanup EXIT`).
+# Temporary state removed by release_cleanup (call it from the EXIT trap).
 RELEASE_WORK_DIR=""
 NOTARY_KEY_TMP=""
 GH_PAGES_WORKTREE=""

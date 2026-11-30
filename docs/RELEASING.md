@@ -95,8 +95,9 @@ runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `app
   `bash -x` / `set -x` (also when the profile already exists): the trace would print the API key.
 - **Failure after the GitHub release.** Creating the release is the point of no return: the tag exists,
   so `release.sh` cannot be run again for that version. If the asset check or the gh-pages push fails
-  after it, the release exists, the feed is unchanged (no installed copy sees the update yet) and the
-  script keeps the worktree `build/gh-pages` with the feed commit and prints the commands to finish:
+  after it, or the script is interrupted there (Ctrl-C, a closed terminal, `kill`), the release exists,
+  the feed is unchanged (no installed copy sees the update yet) and the script keeps the worktree
+  `build/gh-pages` with the feed commit and prints the commands to finish:
 
   ```bash
   curl -sIL -o /dev/null -w '%{http_code}\n' \
@@ -119,6 +120,15 @@ runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `app
   ```
 
   To abandon the release instead (nothing was offered to users, the feed never changed):
-  `gh release delete vX.Y.Z --cleanup-tag`, then start again from the dry run.
+  `gh release delete vX.Y.Z --cleanup-tag`, `git worktree remove --force build/gh-pages`, then start
+  again from the dry run.
+
+  An interruption while `gh release create` itself was running leaves it open whether the release
+  exists: the script keeps the worktree and says so. Check `gh release view vX.Y.Z`, then finish or
+  abandon as above.
+- **A kept feed commit blocks the next release.** While `build/gh-pages` holds a commit that is not on
+  `origin/gh-pages`, a real run of `release.sh` (any version) stops in its guards: publishing over it
+  would drop that release from the feed and reuse its build number. Push the commit or remove the
+  worktree (commands above) first. A leftover worktree without unpublished commits is replaced silently.
 - **Failure of `gh release create` itself.** Nothing is pushed to `gh-pages`. If a release or tag was
   left behind, delete it (`gh release delete vX.Y.Z --cleanup-tag`) before running `release.sh` again.

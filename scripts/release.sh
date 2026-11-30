@@ -64,9 +64,34 @@ ZIP="$ARCHIVES/$ZIP_NAME"
 # Per-release prefix: generate_appcast applies it to new items only; published items keep their URLs.
 DOWNLOAD_PREFIX="https://github.com/oleggohman/Controlapp/releases/download/$TAG/"
 ASSET_URL="$DOWNLOAD_PREFIX$ZIP_NAME"
+# Worktree the feed commit is prepared in (section 5).
+FEED_WORKTREE="$ROOT/build/gh-pages"
+# Empty until `gh release create` starts, "creating" while it runs, "1" from its success until the feed is pushed.
+RELEASE_PUBLISHED=""
+
+# EXIT trap (also runs when a signal ends the script). While the release is out but the feed is not, it keeps
+# the prepared feed commit and says how to publish it, whatever ended the script.
+release_exit() {
+    if [[ -n "$RELEASE_PUBLISHED" && -n "$GH_PAGES_WORKTREE" ]]; then
+        local worktree="$GH_PAGES_WORKTREE"
+        # Keeps release_cleanup from removing the worktree.
+        GH_PAGES_WORKTREE=""
+        if [[ "$RELEASE_PUBLISHED" == "creating" ]]; then
+            echo "Interrupted while creating the GitHub release $TAG; the appcast is NOT published." >&2
+            echo "Check \`gh release view $TAG\`. If the release exists with $ZIP_NAME, run the commands below once" >&2
+            echo "$ASSET_URL answers 200; if not, delete the release and tag (docs/RELEASING.md) and run only the second." >&2
+        else
+            echo "The GitHub release $TAG exists; the appcast is NOT published. Once $ASSET_URL answers 200, run:" >&2
+        fi
+        echo "    git -C \"$worktree\" push origin HEAD:refs/heads/gh-pages" >&2
+        echo "    git -C \"$ROOT\" worktree remove --force \"$worktree\"" >&2
+        echo "Do not rerun this script for $VERSION while the tag exists. See docs/RELEASING.md." >&2
+    fi
+    release_cleanup
+}
 
 cd "$ROOT"
-trap release_cleanup EXIT
+trap release_exit EXIT
 make_work_dir
 
 # --- 1. Guards -------------------------------------------------------------------------------------
@@ -107,6 +132,14 @@ KEYCHAIN_PUBLIC_KEY="$(timeout 120 "$SPARKLE_BIN/generate_keys" --account "$SPAR
 
 if [[ "$DRY_RUN" -eq 0 ]]; then
     [[ "$FEED_BRANCH_PRESENT" -eq 1 ]] || die "origin has no gh-pages branch; create the feed branch first (docs/RELEASING.md)"
+    # A kept worktree whose feed commit never reached origin (an earlier release that failed after its GitHub
+    # release was created): removing it would drop that item from the feed and hand out its build number again.
+    if [[ -e "$FEED_WORKTREE/.git" ]]; then
+        UNPUBLISHED="$(git -C "$FEED_WORKTREE" rev-list --count origin/gh-pages..HEAD)" \
+            || die "cannot inspect $FEED_WORKTREE; remove it if it holds nothing to publish (docs/RELEASING.md)"
+        [[ "$UNPUBLISHED" -eq 0 ]] \
+            || die "$FEED_WORKTREE holds an unpublished feed commit from an earlier release; push or remove it first (docs/RELEASING.md)"
+    fi
     gh auth status >/dev/null 2>&1 || die "gh is not authenticated"
     ensure_notary_profile
 fi
@@ -222,7 +255,7 @@ fi
 
 # Everything that can fail locally happens before the release exists: the feed commit is prepared and the
 # push rehearsed first, so only the asset check and the push itself follow the point of no return.
-GH_PAGES_WORKTREE="$ROOT/build/gh-pages"
+GH_PAGES_WORKTREE="$FEED_WORKTREE"
 if [[ -e "$GH_PAGES_WORKTREE" ]]; then
     git worktree remove --force "$GH_PAGES_WORKTREE" 2>/dev/null || rm -rf "$GH_PAGES_WORKTREE"
 fi
@@ -235,21 +268,14 @@ git -C "$GH_PAGES_WORKTREE" commit --quiet -m "chore(appcast): publish ControlAp
 git -C "$GH_PAGES_WORKTREE" push --dry-run origin HEAD:refs/heads/gh-pages >&2 \
     || die "gh-pages push rehearsal failed; nothing was released"
 
-# After a failure past this point: keep the prepared feed commit and say how to publish it.
-feed_not_pushed() {
-    local worktree="$GH_PAGES_WORKTREE"
-    # Keeps release_cleanup from removing the worktree.
-    GH_PAGES_WORKTREE=""
-    echo "error: $*" >&2
-    echo "The GitHub release $TAG exists; the appcast is NOT published. Once $ASSET_URL answers 200, run:" >&2
-    echo "    git -C \"$worktree\" push origin HEAD:refs/heads/gh-pages" >&2
-    echo "    git -C \"$ROOT\" worktree remove --force \"$worktree\"" >&2
-    echo "Do not rerun this script for $VERSION (the tag exists). See docs/RELEASING.md." >&2
-    exit 1
-}
-
-gh release create "$TAG" "$ZIP" --target "$HEAD_SHA" --title "ControlApp $VERSION" "${NOTES_ARGS[@]}" >&2 \
-    || die "gh release create failed; if the release or tag $TAG exists now, delete it before retrying (docs/RELEASING.md)"
+# Point of no return. From here until the push succeeds, any exit (a failure below, Ctrl-C, TERM, HUP) goes
+# through release_exit, which keeps the prepared feed commit and prints the commands that publish it.
+RELEASE_PUBLISHED="creating"
+if ! gh release create "$TAG" "$ZIP" --target "$HEAD_SHA" --title "ControlApp $VERSION" "${NOTES_ARGS[@]}" >&2; then
+    RELEASE_PUBLISHED=""
+    die "gh release create failed; if the release or tag $TAG exists now, delete it before retrying (docs/RELEASING.md)"
+fi
+RELEASE_PUBLISHED=1
 
 ASSET_STATUS=""
 for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -257,9 +283,10 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
     [[ "$ASSET_STATUS" == "200" ]] && break
     sleep 3
 done
-[[ "$ASSET_STATUS" == "200" ]] || feed_not_pushed "release asset $ASSET_URL returned $ASSET_STATUS"
+[[ "$ASSET_STATUS" == "200" ]] || die "release asset $ASSET_URL returned $ASSET_STATUS"
 
 # A plain push: it fails (instead of clobbering) if gh-pages moved since the fetch above.
 git -C "$GH_PAGES_WORKTREE" push origin HEAD:refs/heads/gh-pages >&2 \
-    || feed_not_pushed "pushing gh-pages failed"
+    || die "pushing gh-pages failed"
+RELEASE_PUBLISHED=""
 log "released ControlApp $VERSION: $ASSET_URL"

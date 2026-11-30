@@ -107,8 +107,10 @@
   5. (not dry-run) prepare the feed commit in a temporary `build/gh-pages` worktree and rehearse the push
      (`git push --dry-run`) → `gh release create vX.Y.Z --target <sha> <zip> --notes …` → verify asset URL returns 200
      after redirect → push the prepared commit to gh-pages. Feed never points at a 404. If the asset check or the push
-     fails, the worktree is kept and the script prints the push command to finish by hand (the run cannot be repeated:
-     the tag exists).
+     fails, or a signal (INT/TERM/HUP) ends the script after `gh release create` started, the EXIT trap (`release_exit`,
+     `RELEASE_PUBLISHED`) keeps the worktree and prints the push command to finish by hand (the run cannot be repeated:
+     the tag exists). A later real run refuses to start (section 1 guard) while `build/gh-pages` still holds a commit
+     that is not on `origin/gh-pages`, so a kept feed commit is never deleted silently.
 
 ## Implementation Steps
 
