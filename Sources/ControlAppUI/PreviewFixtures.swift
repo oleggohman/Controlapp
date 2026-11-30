@@ -33,6 +33,8 @@ public enum PreviewFixtures {
                  description: "Running on battery", negate: true),
             Rule(type: .timeOfDay, parameter: ["day": "weekend", "start": "00:00", "end": "00:00"],
                  contextID: homeID, confidence: 0.6, description: "Weekend, all day", enabled: false),
+            Rule(type: .microphoneInUse, parameter: ["bundleIDs": "us.zoom.xos"], contextID: workID,
+                 confidence: 0.6, description: "Microphone in use by zoom.us"),
         ]
     }
 
@@ -50,6 +52,7 @@ public enum PreviewFixtures {
                        when: .both, delay: 90, description: ""),
             ActionItem(type: .wifiPower, parameter: ["state": "off"], contextID: officeID, when: .departure,
                        enabled: false),
+            ActionItem(type: .pauseMusic, contextID: workID, when: .arrival, description: "Pause music"),
         ]
     }
 
