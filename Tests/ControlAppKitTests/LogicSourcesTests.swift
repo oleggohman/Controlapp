@@ -295,6 +295,18 @@ struct ProcessCommandRunnerTests {
         #expect(Self.openDescriptorCount() < before + 10)
     }
 
+    @Test("A capture started after it finished (the process exited first) is released")
+    func startAfterFinishReleasesTheCapture() {
+        weak var released: ErrorCapture?
+        do {
+            let capture = ErrorCapture()
+            released = capture
+            #expect(capture.finish() == "")
+            capture.start()
+        }
+        #expect(released == nil)
+    }
+
     private static func openDescriptorCount() -> Int {
         (0..<getdtablesize()).count { fcntl($0, F_GETFD) != -1 }
     }

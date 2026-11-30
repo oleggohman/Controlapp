@@ -98,7 +98,7 @@ public struct ProcessCommandRunner: CommandRunner {
 
 /// Collects what a process writes to standard error: keeps the first `errorOutputLimit` bytes and
 /// throws the rest away, so the process never blocks on a full pipe.
-private final class ErrorCapture: Sendable {
+final class ErrorCapture: Sendable {
     let pipe = Pipe()
     /// What was read so far, and whether the read end is closed (then nothing may touch its descriptor).
     private let state = Mutex((collected: Data(), closed: false))
@@ -110,11 +110,16 @@ private final class ErrorCapture: Sendable {
     }
 
     /// Starts reading; call once the process runs (it has its own copy of the write end by then).
+    /// Does nothing after `finish` (a process that exits at once finishes first): a handler installed
+    /// then would never run and keep this object alive.
     func start() {
         try? pipe.fileHandleForWriting.close()
-        pipe.fileHandleForReading.readabilityHandler = { [self] handle in
-            if drain() {
-                handle.readabilityHandler = nil
+        state.withLock { state in
+            guard !state.closed else { return }
+            pipe.fileHandleForReading.readabilityHandler = { [self] handle in
+                if drain() {
+                    handle.readabilityHandler = nil
+                }
             }
         }
     }
@@ -128,6 +133,8 @@ private final class ErrorCapture: Sendable {
             // process, and with it this pipe, alive until its deadline.
             if !state.closed {
                 state.closed = true
+                // Again, under the lock: `start` may have installed the handler since the reset above.
+                pipe.fileHandleForReading.readabilityHandler = nil
                 try? pipe.fileHandleForWriting.close()
                 try? pipe.fileHandleForReading.close()
             }
