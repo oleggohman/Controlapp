@@ -61,15 +61,24 @@
   (hardened runtime + ad-hoc trips library validation); only the Developer ID path adds `-o runtime --timestamp`.
 - Entitlements `Resources/ControlApp.entitlements`: `com.apple.security.automation.apple-events` = true,
   `com.apple.security.personal-information.location` = true. Only the main app gets them.
-- Kit: `UpdateController` protocol + `UpdatesSettingsModel` (@Observable); `NoUpdateController` for previews.
+- Kit: `UpdateController` protocol + `UpdatesSettingsModel` (@Observable); `NoUpdateController` for previews and for
+  unbundled development runs (`swift run ControlApp`: no bundle identifier / `SUFeedURL`, decided by
+  `UpdaterConfiguration.canStartUpdater`), so Sparkle's "Unable to Check For Updates" alert never shows there.
 - App: `SparkleUpdateController` wrapping `SPUStandardUpdaterController(startingUpdater: true, updaterDelegate:, userDriverDelegate:)`;
   KVO callbacks hop to MainActor (`Task { @MainActor }` / `MainActor.assumeIsolated`); user driver delegate sets
   `supportsGentleScheduledUpdateReminders = true` (LSUIElement app).
+- Gentle reminders (decision: do not steal focus): Sparkle still shows the alert of an update found by a scheduled check
+  itself, behind other apps. The delegate (`standardUserDriverWillHandleShowingUpdate`, `!state.userInitiated`) records
+  the version as `UpdateController.pendingUpdateVersion`, mirrored by `UpdatesSettingsModel`; while it is set the menu
+  item reads "Update Available (x.y.z)…" (choosing it calls `checkForUpdates`, which brings the alert forward) and, once
+  per found update and only if `Settings.notificationsEnabled`, the coordinator posts "ControlApp x.y.z is available"
+  through its notifier. `standardUserDriverDidReceiveUserAttention` / `standardUserDriverWillFinishUpdateSession` clear it.
 - Sparkle tools: use `.build/artifacts/sparkle/Sparkle/bin/{generate_keys,sign_update,generate_appcast}` from the SPM
   artifact (version-matched). Only if absent: download the matching release tarball with pinned SHA-256 to `.tools/`.
 - Versioning helper (pure, unit-tested, in ControlAppKit + a tiny CLI entry in SnapshotTool or a `ReleaseTool` exe):
   given published appcast items and requested X.Y.Z → CFBundleVersion = max(sparkle:version)+1 (1 if none);
-  abort if X.Y.Z ≤ latest shortVersionString. Missing/empty feed → next build 1. The feed is read from git
+  abort if X.Y.Z ≤ latest shortVersionString. Missing/empty feed → next build 1; a root element other than `<rss>`
+  (HTML error page, Atom, plist) or an item without `sparkle:shortVersionString` fails closed. The feed is read from git
   (`git fetch origin gh-pages && git show origin/gh-pages:appcast.xml`; absent branch/file = empty feed), never over HTTP.
   The tag-exists check (`git ls-remote --tags origin vX.Y.Z`) lives in release.sh, keeping the helper pure.
 - `scripts/release.sh X.Y.Z [--dry-run] [--reuse-bundle]` (`--reuse-bundle` notarizes/releases the exact bundle produced by the
@@ -83,11 +92,16 @@
      → `stapler staple` → `stapler validate` → re-zip final `ControlApp-X.Y.Z.zip`. (dry-run: skip notarize/staple.)
   4. appcast: staging dir `build/release/archives/` = current `appcast.xml` from gh-pages + only the new zip
      (+ optional `ControlApp-X.Y.Z.md` release notes); `generate_appcast --download-url-prefix
-     "https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/" --account ControlApp build/release/archives`
-     (signs with the dedicated Keychain key, account `ControlApp`; every Sparkle tool call passes `--account ControlApp`);
+     "https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/" --embed-release-notes --account ControlApp
+     build/release/archives` (signs with the dedicated Keychain key, account `ControlApp`; every Sparkle tool call passes
+     `--account ControlApp`; the notes are embedded in the item's `<description>`, and the script fails if the item
+     carries a `sparkle:releaseNotesLink`, which would point at a file that is never published);
      `sign_update --verify` as a check; copy back only `appcast.xml`.
-  5. (not dry-run) `gh release create vX.Y.Z --target <sha> <zip> --notes …` → verify asset URL returns 200 after
-     redirect → then commit + push `appcast.xml` to gh-pages. Feed never points at a 404.
+  5. (not dry-run) prepare the feed commit in a temporary `build/gh-pages` worktree and rehearse the push
+     (`git push --dry-run`) → `gh release create vX.Y.Z --target <sha> <zip> --notes …` → verify asset URL returns 200
+     after redirect → push the prepared commit to gh-pages. Feed never points at a 404. If the asset check or the push
+     fails, the worktree is kept and the script prints the push command to finish by hand (the run cannot be repeated:
+     the tag exists).
 
 ## Implementation Steps
 
