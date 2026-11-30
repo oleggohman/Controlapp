@@ -2,31 +2,31 @@
 import PackageDescription
 
 let package = Package(
-    name: "ControlPlane",
+    name: "ControlApp",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "ControlPlaneKit", targets: ["ControlPlaneKit"]),
-        .library(name: "ControlPlaneUI", targets: ["ControlPlaneUI"]),
-        .executable(name: "ControlPlaneApp", targets: ["ControlPlaneApp"]),
+        .library(name: "ControlAppKit", targets: ["ControlAppKit"]),
+        .library(name: "ControlAppUI", targets: ["ControlAppUI"]),
+        .executable(name: "ControlApp", targets: ["ControlApp"]),
         .executable(name: "SnapshotTool", targets: ["SnapshotTool"]),
     ],
     targets: [
-        .target(name: "ControlPlaneKit"),
+        .target(name: "ControlAppKit"),
         .target(
-            name: "ControlPlaneUI",
-            dependencies: ["ControlPlaneKit"]
+            name: "ControlAppUI",
+            dependencies: ["ControlAppKit"]
         ),
         .executableTarget(
-            name: "ControlPlaneApp",
-            dependencies: ["ControlPlaneKit", "ControlPlaneUI"]
+            name: "ControlApp",
+            dependencies: ["ControlAppKit", "ControlAppUI"]
         ),
         .executableTarget(
             name: "SnapshotTool",
-            dependencies: ["ControlPlaneKit", "ControlPlaneUI"]
+            dependencies: ["ControlAppKit", "ControlAppUI"]
         ),
         .testTarget(
-            name: "ControlPlaneKitTests",
-            dependencies: ["ControlPlaneKit"]
+            name: "ControlAppKitTests",
+            dependencies: ["ControlAppKit"]
         ),
     ],
     swiftLanguageModes: [.v6]

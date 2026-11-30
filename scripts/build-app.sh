@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds ControlPlaneApp in release mode and assembles an ad-hoc signed
-# build/ControlPlane.app bundle. Prints the bundle path on success.
+# Builds ControlApp in release mode and assembles an ad-hoc signed
+# build/ControlApp.app bundle. Prints the bundle path on success.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="ControlPlane"
-PRODUCT="ControlPlaneApp"
+APP_NAME="ControlApp"
+PRODUCT="ControlApp"
 APP_DIR="$ROOT/build/$APP_NAME.app"
 PLIST="$ROOT/Resources/Info.plist"
 

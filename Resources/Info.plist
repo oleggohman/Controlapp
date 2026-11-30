@@ -5,15 +5,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>ControlPlane</string>
+	<string>ControlApp</string>
 	<key>CFBundleExecutable</key>
-	<string>ControlPlaneApp</string>
+	<string>ControlApp</string>
 	<key>CFBundleIdentifier</key>
-	<string>me.ohlz.ControlPlane</string>
+	<string>me.ohlz.ControlApp</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>ControlPlane</string>
+	<string>ControlApp</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -31,10 +31,10 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>ControlPlane uses your location permission to read the current Wi-Fi network name (SSID), which macOS treats as location data, so it can switch contexts based on Wi-Fi.</string>
+	<string>ControlApp uses your location permission to read the current Wi-Fi network name (SSID), which macOS treats as location data, so it can switch contexts based on Wi-Fi.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>ControlPlane uses your location permission to read the current Wi-Fi network name (SSID), which macOS treats as location data, so it can switch contexts based on Wi-Fi.</string>
+	<string>ControlApp uses your location permission to read the current Wi-Fi network name (SSID), which macOS treats as location data, so it can switch contexts based on Wi-Fi.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>ControlPlane runs the AppleScript actions you configure, which may control other applications.</string>
+	<string>ControlApp runs the AppleScript actions you configure, which may control other applications.</string>
 </dict>
 </plist>

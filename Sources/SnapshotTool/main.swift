@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
-import ControlPlaneKit
-import ControlPlaneUI
+import ControlAppKit
+import ControlAppUI
 
 // Renders SwiftUI scenes to PNG headlessly: an offscreen NSHostingView inside a borderless
 // NSWindow, captured with cacheDisplay(in:to:) (ImageRenderer cannot draw AppKit-backed controls).

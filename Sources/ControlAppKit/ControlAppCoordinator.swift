@@ -1,0 +1,449 @@
+import Foundation
+import Observation
+
+/// Why an edit was rejected.
+public enum CoordinatorError: Error, Hashable, Sendable {
+    /// The rule or action refers to a context that does not exist.
+    case unknownContext
+    case unknownRule
+    case unknownAction
+}
+
+/// Runs work after a delay. Injectable so tests can run scheduled actions deterministically.
+@MainActor
+public protocol ActionScheduler: AnyObject {
+    func schedule(after delay: TimeInterval, _ work: @escaping @MainActor @Sendable () async -> Void)
+}
+
+/// `ActionScheduler` backed by sleeping main-actor tasks. Thin adapter, not unit-tested.
+@MainActor
+public final class TaskActionScheduler: ActionScheduler {
+    public init() {}
+
+    public func schedule(after delay: TimeInterval, _ work: @escaping @MainActor @Sendable () async -> Void) {
+        Task { @MainActor in
+            if delay > 0 {
+                try? await Task.sleep(for: .seconds(delay))
+            }
+            await work()
+        }
+    }
+}
+
+/// Owns the configuration and drives the evaluate → switch → act loop.
+///
+/// Each `tick()` refreshes the enabled evidence sources, computes per-context confidences, asks the
+/// switching engine for the new active set and, on change, schedules departure/arrival actions as
+/// planned by `TransitionPlanner`. Ticks come from a periodic timer and from system triggers (wake,
+/// network change, app launch/terminate/activate). Every edit is persisted immediately.
+@MainActor
+@Observable
+public final class ControlAppCoordinator {
+    public private(set) var tree: ContextTree
+    public private(set) var rules: [Rule]
+    public private(set) var actions: [ActionItem]
+    public private(set) var settings: Settings
+    public private(set) var activeContextIDs: Set<UUID> = []
+    /// Latest confidence per context (0...1), for the UI's confidence bars.
+    public private(set) var confidences: [UUID: Double] = [:]
+    /// Contexts the user forced manually; cleared by the next automatic switch.
+    public private(set) var forcedContextIDs: Set<UUID> = []
+    /// While true and a context is forced, automatic switching is suspended.
+    public var stickForcedContexts = false
+    public private(set) var eventLog = EventLog()
+    public private(set) var isRunning = false
+
+    @ObservationIgnored public let registry: SourceRegistry
+    @ObservationIgnored public let performer: ActionPerformer
+    @ObservationIgnored private let store: ConfigStore
+    @ObservationIgnored private let scheduler: any ActionScheduler
+    @ObservationIgnored private let timer: any RepeatingTimer
+    @ObservationIgnored private let triggers: any TriggerSource
+    /// Posts "Switched to …" notifications when `settings.notificationsEnabled`; nil disables them.
+    @ObservationIgnored private let notifier: (any SystemControlActuator)?
+    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private var switching = SwitchingEngine()
+    @ObservationIgnored private var isTicking = false
+    @ObservationIgnored private var tickRequested = false
+
+    /// Loads the configuration from `store`. Load problems are written to the event log. On first launch
+    /// (no usable settings file) every registered source is enabled and the settings are saved.
+    public init(
+        store: ConfigStore,
+        registry: SourceRegistry,
+        performer: ActionPerformer,
+        scheduler: any ActionScheduler,
+        timer: any RepeatingTimer,
+        triggers: any TriggerSource,
+        notifier: (any SystemControlActuator)? = nil,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        let settingsExisted = FileManager.default.fileExists(atPath: store.url(for: .settings).path)
+        let result = store.load()
+        self.tree = ContextTree(contexts: result.configuration.contexts)
+        self.rules = result.configuration.rules
+        self.actions = result.configuration.actions
+        self.settings = result.configuration.settings
+        self.registry = registry
+        self.performer = performer
+        self.store = store
+        self.scheduler = scheduler
+        self.timer = timer
+        self.triggers = triggers
+        self.notifier = notifier
+        self.now = now
+
+        for error in result.errors {
+            let backup = error.backupURL.map { " (original kept as \($0.lastPathComponent))" } ?? ""
+            log("Could not read \(error.file.fileName), using defaults\(backup): \(error.message)", level: .error)
+        }
+        if !settingsExisted || result.errors.contains(where: { $0.file == .settings }) {
+            settings.enabledSources = registry.allSourceIDs
+            persist()
+        }
+        registry.rulesDidChange(rules)
+        syncContextSource()
+        recomputeConfidences()
+    }
+
+    /// The coordinator wired to the real sources, actions, timer and system triggers.
+    public static func live(store: ConfigStore = ConfigStore()) -> ControlAppCoordinator {
+        let runner = ProcessCommandRunner()
+        let systemActuator = MacSystemControlActuator()
+        let registry = SourceRegistry(
+            sources: SourceRegistry.logicSources(runner: runner) + SourceRegistry.systemSources())
+        return ControlAppCoordinator(
+            store: store,
+            registry: registry,
+            performer: .standard(runner: runner, systemActuator: systemActuator),
+            scheduler: TaskActionScheduler(),
+            timer: TaskRepeatingTimer(),
+            triggers: SystemTriggerSource(),
+            notifier: systemActuator
+        )
+    }
+
+    public var configuration: Configuration {
+        Configuration(contexts: tree.contexts, rules: rules, actions: actions, settings: settings)
+    }
+
+    /// Folder holding the configuration files.
+    public var configurationDirectory: URL {
+        store.directory
+    }
+
+    /// The source answering "context is active" rules, if registered.
+    public var contextSource: ContextEvidenceSource? {
+        registry.source(id: .contextEvidence) as? ContextEvidenceSource
+    }
+
+    private var isSticky: Bool {
+        stickForcedContexts && !forcedContextIDs.isEmpty
+    }
+
+    // MARK: - Lifecycle
+
+    /// Restores the persistent contexts (without arrival actions), starts sources, triggers and the
+    /// periodic timer, then evaluates once.
+    public func start() async {
+        guard !isRunning else { return }
+        isRunning = true
+        if settings.notificationsEnabled, let notifier {
+            // Scheduled rather than awaited so a pending permission prompt does not delay the first tick.
+            scheduler.schedule(after: 0) {
+                await notifier.requestNotificationAuthorization()
+            }
+        }
+        if settings.restorePersistentContext {
+            let restored = settings.persistentContextIDs.filter(tree.contains)
+            if !restored.isEmpty {
+                activeContextIDs = restored
+                contextSource?.activeContextIDs = restored
+                log("Restored \(names(restored))")
+            }
+        }
+        registry.start(enabledSources: settings.enabledSources)
+        triggers.start { [weak self] _ in
+            await self?.tick()
+        }
+        startTimer()
+        await tick()
+    }
+
+    public func stop() {
+        guard isRunning else { return }
+        isRunning = false
+        triggers.stop()
+        timer.stop()
+        registry.stopAll()
+    }
+
+    /// Refreshes sources, recomputes confidences and switches contexts when the switching engine says so.
+    /// A tick requested while one is in progress runs once the current one finishes.
+    public func tick() async {
+        guard !isTicking else {
+            tickRequested = true
+            return
+        }
+        isTicking = true
+        defer { isTicking = false }
+        repeat {
+            tickRequested = false
+            await evaluate()
+        } while tickRequested
+    }
+
+    private func evaluate() async {
+        await registry.refresh(enabledSources: settings.enabledSources)
+        recomputeConfidences()
+        let decision = switching.evaluate(
+            guesses: confidences, currentActive: activeContextIDs, settings: settings, isSticky: isSticky)
+        guard decision.changed else { return }
+        forcedContextIDs = []
+        transition(to: decision.newActive, reason: "Switched to")
+    }
+
+    private func startTimer() {
+        timer.start(interval: settings.updateInterval) { [weak self] in
+            await self?.tick()
+        }
+    }
+
+    // MARK: - Manual control
+
+    /// Makes `contextID` the only active context, running departure and arrival actions.
+    public func forceContext(_ contextID: UUID) {
+        guard tree.contains(contextID) else {
+            log("Cannot force unknown context \(contextID.uuidString)", level: .warning)
+            return
+        }
+        forcedContextIDs = [contextID]
+        switching.reset()
+        if activeContextIDs != [contextID] {
+            transition(to: [contextID], reason: "Forced")
+        }
+    }
+
+    public func setSwitchingEnabled(_ enabled: Bool) {
+        guard settings.enableSwitching != enabled else { return }
+        settings.enableSwitching = enabled
+        switching.reset()
+        persist()
+        log(enabled ? "Switching enabled" : "Switching disabled")
+    }
+
+    /// Scans for nearby Wi-Fi networks so rule suggestions can offer them.
+    public func scanNearbyNetworks() async {
+        guard let wifi = registry.source(id: .wifi) as? WiFiSource else { return }
+        await wifi.scanNearby()
+    }
+
+    public func clearLog() {
+        eventLog.clear()
+    }
+
+    // MARK: - Settings
+
+    /// Replaces the preferences. `persistentContextIDs` is owned by the coordinator and kept as is.
+    public func updateSettings(_ newSettings: Settings) {
+        let old = settings
+        settings = newSettings
+        settings.persistentContextIDs = old.persistentContextIDs
+        if isRunning, settings.enabledSources != old.enabledSources {
+            registry.start(enabledSources: settings.enabledSources)
+        }
+        if isRunning, settings.updateInterval != old.updateInterval {
+            startTimer()
+        }
+        if settings.enableSwitching != old.enableSwitching
+            || settings.allowMultipleActiveContexts != old.allowMultipleActiveContexts {
+            switching.reset()
+        }
+        recomputeConfidences()
+        persist()
+    }
+
+    // MARK: - Contexts
+
+    public func addContext(_ item: ContextItem) throws {
+        try tree.add(item)
+        contextsDidChange()
+    }
+
+    /// Updates name, color and (cycle-checked) parent.
+    public func updateContext(_ item: ContextItem) throws {
+        try tree.update(item)
+        contextsDidChange()
+    }
+
+    public func reparentContext(_ contextID: UUID, to parentID: UUID?) throws {
+        try tree.reparent(contextID, to: parentID)
+        contextsDidChange()
+    }
+
+    /// Removes the context and its subtree, plus every rule and action referring to them, and clears
+    /// them from the default, persistent, active and forced sets. No actions run. Returns the removed IDs.
+    @discardableResult
+    public func removeContext(_ contextID: UUID) -> [UUID] {
+        let removed = tree.remove(contextID)
+        guard !removed.isEmpty else { return [] }
+        let removedSet = Set(removed)
+
+        rules.removeAll { rule in
+            if removedSet.contains(rule.contextID) { return true }
+            guard rule.type == .contextActive, let text = rule.parameter["context"],
+                  let referenced = UUID(uuidString: text) else { return false }
+            return removedSet.contains(referenced)
+        }
+        actions.removeAll { removedSet.contains($0.contextID) }
+        if let defaultID = settings.defaultContextID, removedSet.contains(defaultID) {
+            settings.defaultContextID = nil
+        }
+        settings.persistentContextIDs.subtract(removedSet)
+        forcedContextIDs.subtract(removedSet)
+        activeContextIDs.subtract(removedSet)
+        contextSource?.activeContextIDs = activeContextIDs
+        switching.reset()
+        registry.rulesDidChange(rules)
+        log("Removed \(removed.count) context(s)")
+        contextsDidChange()
+        return removed
+    }
+
+    private func contextsDidChange() {
+        syncContextSource()
+        recomputeConfidences()
+        persist()
+    }
+
+    // MARK: - Rules
+
+    public func addRule(_ rule: Rule) throws {
+        guard tree.contains(rule.contextID) else { throw CoordinatorError.unknownContext }
+        rules.append(rule)
+        rulesDidChange()
+    }
+
+    public func updateRule(_ rule: Rule) throws {
+        guard let index = rules.firstIndex(where: { $0.id == rule.id }) else { throw CoordinatorError.unknownRule }
+        guard tree.contains(rule.contextID) else { throw CoordinatorError.unknownContext }
+        rules[index] = rule
+        rulesDidChange()
+    }
+
+    public func removeRule(_ ruleID: UUID) {
+        guard rules.contains(where: { $0.id == ruleID }) else { return }
+        rules.removeAll { $0.id == ruleID }
+        rulesDidChange()
+    }
+
+    private func rulesDidChange() {
+        registry.rulesDidChange(rules)
+        recomputeConfidences()
+        persist()
+    }
+
+    // MARK: - Actions
+
+    public func addAction(_ action: ActionItem) throws {
+        guard tree.contains(action.contextID) else { throw CoordinatorError.unknownContext }
+        actions.append(action)
+        persist()
+    }
+
+    public func updateAction(_ action: ActionItem) throws {
+        guard let index = actions.firstIndex(where: { $0.id == action.id }) else {
+            throw CoordinatorError.unknownAction
+        }
+        guard tree.contains(action.contextID) else { throw CoordinatorError.unknownContext }
+        actions[index] = action
+        persist()
+    }
+
+    public func removeAction(_ actionID: UUID) {
+        guard actions.contains(where: { $0.id == actionID }) else { return }
+        actions.removeAll { $0.id == actionID }
+        persist()
+    }
+
+    // MARK: - Internals
+
+    /// Sets the active set, persists it and schedules the planned departure/arrival actions.
+    private func transition(to newActive: Set<UUID>, reason: String) {
+        let old = activeContextIDs
+        activeContextIDs = newActive
+        contextSource?.activeContextIDs = newActive
+        settings.persistentContextIDs = newActive
+        persist()
+        log("\(reason) \(names(newActive))")
+        schedule(TransitionPlanner.plan(fromActive: old, toActive: newActive, tree: tree, actions: actions))
+        notifySwitch(to: newActive)
+    }
+
+    /// Posts "Switched to <names>" when notifications are enabled; failures go to the event log.
+    private func notifySwitch(to newActive: Set<UUID>) {
+        guard settings.notificationsEnabled, let notifier else { return }
+        let body = "Switched to \(names(newActive))"
+        scheduler.schedule(after: 0) { [weak self] in
+            do {
+                try await notifier.postNotification(title: "ControlApp", body: body)
+            } catch {
+                self?.log("Could not post notification: \(error)", level: .warning)
+            }
+        }
+    }
+
+    /// Schedules one job per distinct fire time; a job performs its actions sequentially in planned order,
+    /// so simultaneous departures still finish before simultaneous arrivals start.
+    private func schedule(_ plan: [ScheduledAction]) {
+        var groups: [TimeInterval: [ScheduledAction]] = [:]
+        for item in plan {
+            groups[item.fireAfter, default: []].append(item)
+        }
+        let performer = performer
+        for delay in groups.keys.sorted() {
+            let items = groups[delay] ?? []
+            scheduler.schedule(after: delay) { [weak self] in
+                for item in items {
+                    let label = item.action.description.isEmpty ? item.action.type.rawValue : item.action.description
+                    let phase = item.phase == .arrival ? "Arrival" : "Departure"
+                    do {
+                        try await performer.perform(item.action)
+                        self?.log("\(phase) action \"\(label)\" performed")
+                    } catch {
+                        self?.log("\(phase) action \"\(label)\" failed: \(error)", level: .error)
+                    }
+                }
+            }
+        }
+    }
+
+    private func recomputeConfidences() {
+        confidences = ConfidenceEngine.guesses(
+            rules: rules, isMatch: registry.isMatch(enabledSources: settings.enabledSources), tree: tree)
+    }
+
+    private func syncContextSource() {
+        contextSource?.contexts = tree.contexts
+        contextSource?.activeContextIDs = activeContextIDs
+    }
+
+    private func persist() {
+        do {
+            try store.save(configuration)
+        } catch {
+            log("Could not save configuration: \(error.localizedDescription)", level: .error)
+        }
+    }
+
+    /// Appends an entry to the event log, stamped with the coordinator's clock.
+    public func log(_ message: String, level: LogLevel = .info) {
+        eventLog.append(message, level: level, date: now())
+    }
+
+    /// "Home, Work" in tree order; "no context" when empty.
+    private func names(_ ids: Set<UUID>) -> String {
+        let list = tree.contexts.filter { ids.contains($0.id) }.map(\.name)
+        return list.isEmpty ? "no context" : list.joined(separator: ", ")
+    }
+}
