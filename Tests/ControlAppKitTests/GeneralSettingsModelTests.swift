@@ -144,6 +144,35 @@ struct GeneralSettingsModelTests {
         #expect(harness.timer.interval == nil)
     }
 
+    @Test("the coordinator saves a staged interval when it commits pending edits at quit")
+    func stagedIntervalCommittedByCoordinator() async throws {
+        let (harness, model, _) = try makeModel()
+        await harness.coordinator.start()
+        model.stageUpdateInterval(42)
+        // What the app delegate does in applicationWillTerminate; no window (and no view) is involved.
+        harness.coordinator.commitPendingEdits()
+        harness.coordinator.stop()
+        #expect(model.displayedUpdateInterval == 42)
+        #expect(harness.store.load().configuration.settings.updateInterval == 42)
+    }
+
+    @Test("the coordinator does not keep released models and skips them when committing pending edits")
+    func pendingEditsRegistryHoldsModelsWeakly() throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [], rules: [], actions: [], settings: Settings()))
+        var released: GeneralSettingsModel? = GeneralSettingsModel(
+            coordinator: harness.coordinator, loginItems: FakeLoginItemService(), intervalCommitDelay: .seconds(60))
+        weak let weakReleased = released
+        released = nil
+        #expect(weakReleased == nil)
+
+        let model = GeneralSettingsModel(
+            coordinator: harness.coordinator, loginItems: FakeLoginItemService(), intervalCommitDelay: .seconds(60))
+        model.stageUpdateInterval(33)
+        harness.coordinator.commitPendingEdits()
+        #expect(harness.store.load().configuration.settings.updateInterval == 33)
+    }
+
     @Test("staged intervals are clamped and committing with nothing staged changes nothing")
     func stagedIntervalClamped() throws {
         let (harness, model, _) = try makeModel()

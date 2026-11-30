@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // An interval still within its commit delay; the window that staged it is usually closed by now.
+        coordinator.commitPendingEdits()
         coordinator.stop()
     }
 }

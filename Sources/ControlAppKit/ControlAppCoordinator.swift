@@ -41,6 +41,16 @@ public final class TaskActionScheduler: ActionScheduler {
     }
 }
 
+/// Holds edits that are not saved yet (e.g. a value waiting for its commit delay) and saves them on demand.
+@MainActor
+public protocol PendingEditsCommitting: AnyObject {
+    func commitPendingEdits()
+}
+
+private struct WeakPendingEdits {
+    weak var holder: (any PendingEditsCommitting)?
+}
+
 /// Owns the configuration and drives the evaluate → switch → act loop.
 ///
 /// Each `tick()` refreshes the enabled evidence sources, computes per-context confidences, asks the
@@ -89,6 +99,8 @@ public final class ControlAppCoordinator {
     @ObservationIgnored private var startedPhases: Set<ContextPhase> = []
     /// Tail of the action queue; each job waits for the one before it.
     @ObservationIgnored private var actionQueue: Task<Void, Never>?
+    /// View models with unsaved edits, held weakly; see `commitPendingEdits`.
+    @ObservationIgnored private var pendingEditHolders: [WeakPendingEdits] = []
     @ObservationIgnored private var isTicking = false
     @ObservationIgnored private var tickRequested = false
 
@@ -207,6 +219,20 @@ public final class ControlAppCoordinator {
         triggers.stop()
         timer.stop()
         registry.stopAll()
+    }
+
+    /// Registers `holder` for `commitPendingEdits`. It is not retained.
+    public func registerPendingEdits(_ holder: any PendingEditsCommitting) {
+        pendingEditHolders.removeAll { $0.holder == nil }
+        pendingEditHolders.append(WeakPendingEdits(holder: holder))
+    }
+
+    /// Saves every registered holder's unsaved edits now. Call it before the app quits: the window that
+    /// owns a view model is usually closed by then, so nothing else would save them.
+    public func commitPendingEdits() {
+        for entry in pendingEditHolders {
+            entry.holder?.commitPendingEdits()
+        }
     }
 
     /// Refreshes sources, recomputes confidences and switches contexts when the switching engine says so.

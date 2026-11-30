@@ -135,7 +135,9 @@ nothing was printed.
 request without waiting. Authorization is requested at coordinator start when notifications are enabled.
 
 **General pane interval**: stepper and field changes are staged in `GeneralSettingsModel.stageUpdateInterval` and
-saved after 300 ms without a further change (macOS reports no begin/end of a held stepper).
+saved after 300 ms without a further change (macOS reports no begin/end of a held stepper). The model registers
+with the coordinator (`registerPendingEdits`, held weakly) and `AppDelegate.applicationWillTerminate` calls
+`coordinator.commitPendingEdits()`, so a value staged right before quitting is saved even with the window closed.
 
 ## What Goes Where
 - **Implementation Steps**: code, tests, bundle script, docs in this repo.

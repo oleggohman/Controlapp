@@ -30,7 +30,7 @@ public struct ContextOption: Identifiable, Hashable, Sendable {
 /// Backs the General pane: reads the coordinator's settings and writes validated changes back.
 @MainActor
 @Observable
-public final class GeneralSettingsModel {
+public final class GeneralSettingsModel: PendingEditsCommitting {
     /// Allowed minimum confidence for switching.
     public static let thresholdRange: ClosedRange<Double> = Settings.minimumConfidenceRange
     /// Allowed seconds between periodic evaluations.
@@ -54,6 +54,7 @@ public final class GeneralSettingsModel {
         self.coordinator = coordinator
         self.loginItems = loginItems
         self.intervalCommitDelay = intervalCommitDelay
+        coordinator.registerPendingEdits(self)
     }
 
     private var settings: Settings { coordinator.settings }
@@ -109,6 +110,11 @@ public final class GeneralSettingsModel {
         guard let staged = stagedUpdateInterval else { return }
         stagedUpdateInterval = nil
         updateInterval = staged
+    }
+
+    /// Quitting while an interval is still staged (within its commit delay) must not drop it.
+    public func commitPendingEdits() {
+        commitStagedUpdateInterval()
     }
 
     // MARK: Default context

@@ -43,10 +43,6 @@ public struct MainWindow: View {
         }
         .background(Color.czBrandSurface)
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
-        // Quitting while an interval is still staged (within its commit delay) must not drop it.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            generalModel.commitStagedUpdateInterval()
-        }
     }
 
     @ViewBuilder
