@@ -74,7 +74,7 @@ public struct MenuBarLabel: View {
     }
 
     public var body: some View {
-        HStack(spacing: CZSpacing.xxs.value) {
+        HStack(spacing: CASpacing.xxs.value) {
             if model.showsIcon {
                 Image(nsImage: Self.icon(color: model.iconColor))
             }
@@ -86,7 +86,7 @@ public struct MenuBarLabel: View {
 
     /// The status-bar icon. The menu bar renders template images monochrome, so a coloured icon
     /// must be a non-template palette image.
-    static func icon(color: CZColorToken?) -> NSImage {
+    static func icon(color: CAColorToken?) -> NSImage {
         let name = MenuBarModel.iconSystemName
         let base = NSImage(systemSymbolName: name, accessibilityDescription: "ControlApp") ?? NSImage()
         guard let color else {
@@ -113,10 +113,10 @@ public struct MenuBarPreview: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             MenuBarLabel(model: model)
-                .padding(.horizontal, CZSpacing.s.value)
-                .padding(.vertical, CZSpacing.xxs.value)
+                .padding(.horizontal, CASpacing.s.value)
+                .padding(.vertical, CASpacing.xxs.value)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .background(Color.czBorder)
+                .background(Color.caBorder)
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(model.headerLines, id: \.self) { line in
                     row(line, enabled: false)
@@ -137,43 +137,43 @@ public struct MenuBarPreview: View {
                 row("Open ControlApp…", shortcut: "⌘,")
                 row("Quit ControlApp", shortcut: "⌘Q")
             }
-            .padding(CZSpacing.xxs.value)
+            .padding(CASpacing.xxs.value)
         }
         .frame(width: 300)
-        .background(Color.czSurface)
-        .clipShape(RoundedRectangle(cornerRadius: CZRadius.xs.value, style: .continuous))
-        .padding(CZSpacing.s.value)
+        .background(Color.caSurface)
+        .clipShape(RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous))
+        .padding(CASpacing.s.value)
     }
 
     private var separator: some View {
         Rectangle()
-            .fill(Color.czBorder)
+            .fill(Color.caBorder)
             .frame(height: 1)
-            .padding(.vertical, CZSpacing.xxs.value)
+            .padding(.vertical, CASpacing.xxs.value)
     }
 
     private func row(
         _ title: String, enabled: Bool = true, checked: Bool = false, inset: Bool = false,
         shortcut: String? = nil, trailing: String? = nil
     ) -> some View {
-        HStack(spacing: CZSpacing.xxs.value) {
+        HStack(spacing: CASpacing.xxs.value) {
             Image(systemName: "checkmark")
                 .font(.system(size: 11, weight: .semibold))
                 .opacity(checked ? 1 : 0)
                 .frame(width: 14)
             Text(title)
-                .padding(.leading, inset ? CZSpacing.s.value : 0)
-            Spacer(minLength: CZSpacing.s.value)
+                .padding(.leading, inset ? CASpacing.s.value : 0)
+            Spacer(minLength: CASpacing.s.value)
             if let shortcut {
-                Text(shortcut).foregroundStyle(Color.czSecondaryText)
+                Text(shortcut).foregroundStyle(Color.caSecondaryText)
             }
             if let trailing {
                 Image(systemName: trailing).font(.system(size: 10, weight: .semibold))
             }
         }
         .font(.system(size: 13))
-        .foregroundStyle(enabled ? Color.czText : Color.czSecondaryText)
-        .padding(.horizontal, CZSpacing.xxs.value)
+        .foregroundStyle(enabled ? Color.caText : Color.caSecondaryText)
+        .padding(.horizontal, CASpacing.xxs.value)
         .padding(.vertical, 3)
     }
 }

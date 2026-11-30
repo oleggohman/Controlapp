@@ -27,22 +27,22 @@ public struct EvidenceSourcesPaneContent: View {
 
     public var body: some View {
         let rows = model.rows
-        VStack(alignment: .leading, spacing: CZSpacing.m.value) {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             Text(model.summaryText)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.czSecondaryText)
-            CZCard {
+                .foregroundStyle(Color.caSecondaryText)
+            CACard {
                 VStack(alignment: .leading, spacing: 0) {
                     SourceTableHeader()
                     if rows.isEmpty {
                         Text("No evidence sources are available.")
-                            .foregroundStyle(Color.czSecondaryText)
+                            .foregroundStyle(Color.caSecondaryText)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, CZSpacing.xl.value)
+                            .padding(.vertical, CASpacing.xl.value)
                     }
                     ForEach(rows) { row in
                         Rectangle()
-                            .fill(Color.czBorder)
+                            .fill(Color.caBorder)
                             .frame(height: 1)
                         SourceRowView(
                             row: row,
@@ -65,7 +65,7 @@ private enum SourceColumn {
 
 private struct SourceTableHeader: View {
     var body: some View {
-        HStack(spacing: CZSpacing.s.value) {
+        HStack(spacing: CASpacing.s.value) {
             Color.clear.frame(width: SourceColumn.icon, height: 1)
             Text("SOURCE").frame(maxWidth: .infinity, alignment: .leading)
             Text("RULES").frame(width: SourceColumn.rules, alignment: .leading)
@@ -74,9 +74,9 @@ private struct SourceTableHeader: View {
         }
         .font(.system(size: 10, weight: .semibold))
         .tracking(0.6)
-        .foregroundStyle(Color.czSecondaryText)
-        .padding(.horizontal, CZSpacing.xs.value)
-        .padding(.vertical, CZSpacing.xs.value)
+        .foregroundStyle(Color.caSecondaryText)
+        .padding(.horizontal, CASpacing.xs.value)
+        .padding(.vertical, CASpacing.xs.value)
     }
 }
 
@@ -86,36 +86,36 @@ private struct SourceRowView: View {
     @Binding var enabled: Bool
 
     var body: some View {
-        HStack(alignment: .center, spacing: CZSpacing.s.value) {
+        HStack(alignment: .center, spacing: CASpacing.s.value) {
             Image(systemName: Self.symbol(for: row.id))
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color(row.enabled ? CZColorToken.blue : CZColorToken.lightGray))
+                .foregroundStyle(Color(row.enabled ? CAColorToken.blue : CAColorToken.lightGray))
                 .frame(width: SourceColumn.icon, height: SourceColumn.icon)
-                .background(Circle().fill(Color(CZColorToken.blue).opacity(row.enabled ? 0.12 : 0.05)))
+                .background(Circle().fill(Color(CAColorToken.blue).opacity(row.enabled ? 0.12 : 0.05)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(row.enabled ? Color.czText : Color.czSecondaryText)
+                    .foregroundStyle(row.enabled ? Color.caText : Color.caSecondaryText)
                     .lineLimit(1)
                 Text(row.ruleTypesText)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.czSecondaryText)
+                    .foregroundStyle(Color.caSecondaryText)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(row.ruleCountText)
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
-                .foregroundStyle(row.ruleCount > 0 ? Color.czText : Color.czCaption)
+                .foregroundStyle(row.ruleCount > 0 ? Color.caText : Color.caCaption)
                 .frame(width: SourceColumn.rules, alignment: .leading)
             status
                 .frame(width: SourceColumn.status, alignment: .leading)
             Toggle("Enabled", isOn: $enabled)
-                .toggleStyle(.czSwitch)
+                .toggleStyle(.caSwitch)
                 .labelsHidden()
                 .frame(width: SourceColumn.enabled)
         }
-        .padding(.horizontal, CZSpacing.xs.value)
-        .padding(.vertical, CZSpacing.xs.value)
+        .padding(.horizontal, CASpacing.xs.value)
+        .padding(.vertical, CASpacing.xs.value)
         .frame(minHeight: 52)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(row.name), \(row.ruleCountText), \(row.statusText)")
@@ -123,8 +123,8 @@ private struct SourceRowView: View {
 
     @ViewBuilder
     private var status: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
-            HStack(spacing: CZSpacing.xxs.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
+            HStack(spacing: CASpacing.xxs.value) {
                 Circle()
                     .fill(Color(Self.color(for: row.state)))
                     .frame(width: 8, height: 8)
@@ -135,7 +135,7 @@ private struct SourceRowView: View {
             if let detail = row.statusDetail {
                 Text(detail)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.czSecondaryText)
+                    .foregroundStyle(Color.caSecondaryText)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .help(detail)
@@ -144,12 +144,12 @@ private struct SourceRowView: View {
                 Button(EvidenceSourcesModel.grantAccessTitle) {
                     NSWorkspace.shared.open(EvidenceSourcesModel.locationServicesSettingsURL)
                 }
-                .buttonStyle(.cz(.secondary, size: .small))
+                .buttonStyle(.ca(.secondary, size: .small))
             }
         }
     }
 
-    static func color(for state: SourceRowState) -> CZColorToken {
+    static func color(for state: SourceRowState) -> CAColorToken {
         switch state {
         case .ok: .blue
         case .noData: .lightGray
@@ -160,9 +160,9 @@ private struct SourceRowView: View {
 
     static func textColor(for state: SourceRowState) -> Color {
         switch state {
-        case .ok: Color.czText
-        case .noData, .off: Color.czSecondaryText
-        case .unauthorized: Color(CZColorToken.orange)
+        case .ok: Color.caText
+        case .noData, .off: Color.caSecondaryText
+        case .unauthorized: Color(CAColorToken.orange)
         }
     }
 

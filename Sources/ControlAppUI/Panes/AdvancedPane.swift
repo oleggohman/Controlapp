@@ -26,20 +26,20 @@ public struct AdvancedPaneContent: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.m.value) {
-            CZCard("Contexts") {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
+            CACard("Contexts") {
                 SettingsRows {
                     Toggle(isOn: $model.allowMultipleActiveContexts) {
                         SettingLabel("Allow multiple active contexts",
                                      caption: "Activate every context that reaches the confidence threshold, not only the best one.")
                     }
-                    HStack(spacing: CZSpacing.s.value) {
+                    HStack(spacing: CASpacing.s.value) {
                         SettingLabel("Configuration folder", caption: (model.configurationDirectory.path as NSString).abbreviatingWithTildeInPath)
-                        Spacer(minLength: CZSpacing.s.value)
+                        Spacer(minLength: CASpacing.s.value)
                         Button("Reveal in Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([model.configurationDirectory])
                         }
-                        .buttonStyle(.cz(.secondary, size: .small))
+                        .buttonStyle(.ca(.secondary, size: .small))
                     }
                 }
             }
@@ -56,22 +56,22 @@ private struct EventLogCard: View {
 
     var body: some View {
         let rows = model.logRows
-        CZCard {
-            VStack(alignment: .leading, spacing: CZSpacing.s.value) {
+        CACard {
+            VStack(alignment: .leading, spacing: CASpacing.s.value) {
                 toolbar
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             if rows.isEmpty {
                                 Text("No events yet. Context switches, actions and errors appear here.")
-                                    .foregroundStyle(Color.czSecondaryText)
+                                    .foregroundStyle(Color.caSecondaryText)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, CZSpacing.xl.value)
+                                    .padding(.vertical, CASpacing.xl.value)
                             }
                             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                                 if index > 0 {
                                     Rectangle()
-                                        .fill(Color.czBorder)
+                                        .fill(Color.caBorder)
                                         .frame(height: 1)
                                 }
                                 LogRowView(row: row)
@@ -82,7 +82,7 @@ private struct EventLogCard: View {
                     .frame(height: Self.listHeight)
                     .onChange(of: rows.first?.id) { _, newest in
                         guard !model.isPaused, let newest else { return }
-                        withAnimation(.cz(.fast)) { proxy.scrollTo(newest, anchor: .top) }
+                        withAnimation(.ca(.fast)) { proxy.scrollTo(newest, anchor: .top) }
                     }
                 }
             }
@@ -90,30 +90,30 @@ private struct EventLogCard: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: CZSpacing.xs.value) {
+        HStack(spacing: CASpacing.xs.value) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Event log")
-                    .font(.system(size: CZCardSpec.titleSize, weight: .semibold))
-                    .foregroundStyle(Color.czText)
+                    .font(.system(size: CACardSpec.titleSize, weight: .semibold))
+                    .foregroundStyle(Color.caText)
                 Text(subtitle)
                     .font(.system(size: 12))
-                    .foregroundStyle(model.hiddenEntryCount > 0 ? Color(CZColorToken.orange) : Color.czSecondaryText)
+                    .foregroundStyle(model.hiddenEntryCount > 0 ? Color(CAColorToken.orange) : Color.caSecondaryText)
             }
-            Spacer(minLength: CZSpacing.s.value)
+            Spacer(minLength: CASpacing.s.value)
             Button {
                 model.isPaused.toggle()
             } label: {
                 Label(model.isPaused ? "Resume" : "Pause",
                       systemImage: model.isPaused ? "play.fill" : "pause.fill")
             }
-            .buttonStyle(.cz(.secondary, size: .small))
+            .buttonStyle(.ca(.secondary, size: .small))
             .help(model.isPaused ? "Show new events again" : "Freeze the list while you read it")
             Button {
                 model.clearLog()
             } label: {
                 Label("Clear", systemImage: "trash")
             }
-            .buttonStyle(.cz(.secondary, size: .small))
+            .buttonStyle(.ca(.secondary, size: .small))
             .disabled(model.logRows.isEmpty && model.hiddenEntryCount == 0)
         }
     }
@@ -133,27 +133,27 @@ private struct LogRowView: View {
 
     var body: some View {
         let tint = Color(AdvancedSettingsModel.color(for: row.level))
-        HStack(alignment: .firstTextBaseline, spacing: CZSpacing.s.value) {
+        HStack(alignment: .firstTextBaseline, spacing: CASpacing.s.value) {
             Text(row.timeText)
                 .font(.system(size: 12).monospacedDigit())
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
                 .frame(width: 64, alignment: .leading)
             Text(AdvancedSettingsModel.title(for: row.level).uppercased())
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.6)
                 .foregroundStyle(tint)
-                .padding(.horizontal, CZSpacing.xs.value)
+                .padding(.horizontal, CASpacing.xs.value)
                 .padding(.vertical, 2)
                 .background(Capsule().fill(tint.opacity(0.15)))
                 .frame(width: 80, alignment: .leading)
             Text(row.message)
                 .font(.system(size: 13))
-                .foregroundStyle(row.level == .error ? Color.czDangerText : Color.czText)
+                .foregroundStyle(row.level == .error ? Color.caDangerText : Color.caText)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, CZSpacing.xs.value)
-        .padding(.vertical, CZSpacing.xs.value)
+        .padding(.horizontal, CASpacing.xs.value)
+        .padding(.vertical, CASpacing.xs.value)
         .accessibilityElement(children: .combine)
     }
 }

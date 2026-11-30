@@ -1,7 +1,7 @@
 import Foundation
 
 /// 8-bit sRGB triple with convenience unit (0...1) accessors.
-public struct CZRGB: Hashable, Sendable {
+public struct CARGB: Hashable, Sendable {
     public let red: UInt8
     public let green: UInt8
     public let blue: UInt8
@@ -17,8 +17,8 @@ public struct CZRGB: Hashable, Sendable {
     public var blueUnit: Double { Double(blue) / 255 }
 }
 
-/// CloudZone color palette. Raw values are stable kebab-case names used for persistence.
-public enum CZColorToken: String, CaseIterable, Codable, Hashable, Sendable {
+/// ControlApp color palette. Raw values are stable kebab-case names used for persistence.
+public enum CAColorToken: String, CaseIterable, Codable, Hashable, Sendable {
     case blue = "blue"
     case purple = "purple"
     case pink = "pink"
@@ -65,9 +65,9 @@ public enum CZColorToken: String, CaseIterable, Codable, Hashable, Sendable {
     }
 
     /// RGB components parsed from `hex`.
-    public var rgb: CZRGB {
+    public var rgb: CARGB {
         let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
-        return CZRGB(
+        return CARGB(
             red: UInt8((value >> 16) & 0xff),
             green: UInt8((value >> 8) & 0xff),
             blue: UInt8(value & 0xff)
@@ -76,7 +76,7 @@ public enum CZColorToken: String, CaseIterable, Codable, Hashable, Sendable {
 }
 
 /// Spacing scale in points.
-public enum CZSpacing: CaseIterable, Sendable {
+public enum CASpacing: CaseIterable, Sendable {
     case xxs, xs, s, m, l, xl, xxl, xxxl, huge, giant
 
     public var value: Double {
@@ -96,7 +96,7 @@ public enum CZSpacing: CaseIterable, Sendable {
 }
 
 /// Corner radii in points.
-public enum CZRadius: CaseIterable, Sendable {
+public enum CARadius: CaseIterable, Sendable {
     case xs, s, m, l, xl
 
     public var value: Double {
@@ -111,7 +111,7 @@ public enum CZRadius: CaseIterable, Sendable {
 }
 
 /// Animation durations in seconds; all use ease-in-out.
-public enum CZDuration: CaseIterable, Sendable {
+public enum CADuration: CaseIterable, Sendable {
     case fastest, fast, normal, slow, slowest
 
     public var seconds: Double {

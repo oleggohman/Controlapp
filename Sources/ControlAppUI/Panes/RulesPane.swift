@@ -35,13 +35,13 @@ public struct RulesPaneContent: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.m.value) {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             toolbar
             ForEach(model.alerts, id: \.self) { alert in
                 SourceAlertBanner(alert: alert)
             }
             if let error = model.errorMessage {
-                CZAlertBanner(title: "Could not change the rule", message: error,
+                CAAlertBanner(title: "Could not change the rule", message: error,
                               actionTitle: "Dismiss") { model.errorMessage = nil }
             }
             tableCard
@@ -64,21 +64,21 @@ public struct RulesPaneContent: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
-        HStack(spacing: CZSpacing.xs.value) {
+        HStack(spacing: CASpacing.xs.value) {
             Button {
                 editorRequest = RuleEditorRequest(draft: model.newDraft(contextID: nil))
             } label: {
                 Label("Add rule", systemImage: "plus")
             }
-            .buttonStyle(.cz(.primary, size: .small))
+            .buttonStyle(.ca(.primary, size: .small))
             .disabled(model.contextOptions.isEmpty)
             Button("Edit") { edit(model.selectedID) }
-                .buttonStyle(.cz(.inverted, size: .small))
+                .buttonStyle(.ca(.inverted, size: .small))
                 .disabled(model.selectedID == nil)
             Button("Remove") { confirmRemoval(model.selectedID) }
-                .buttonStyle(.cz(.inverted, size: .small))
+                .buttonStyle(.ca(.inverted, size: .small))
                 .disabled(model.selectedID == nil)
-            Spacer(minLength: CZSpacing.s.value)
+            Spacer(minLength: CASpacing.s.value)
         }
     }
 
@@ -86,7 +86,7 @@ public struct RulesPaneContent: View {
 
     private var tableCard: some View {
         let rows = model.rows
-        return CZCard {
+        return CACard {
             VStack(alignment: .leading, spacing: 0) {
                 RuleTableHeader()
                 if rows.isEmpty {
@@ -94,7 +94,7 @@ public struct RulesPaneContent: View {
                 }
                 ForEach(rows) { row in
                     Rectangle()
-                        .fill(Color.czBorder)
+                        .fill(Color.caBorder)
                         .frame(height: 1)
                     RuleRowView(
                         row: row,
@@ -108,25 +108,25 @@ public struct RulesPaneContent: View {
                 }
                 if !rows.isEmpty {
                     StatusLegend()
-                        .padding(.top, CZSpacing.s.value)
+                        .padding(.top, CASpacing.s.value)
                 }
             }
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: CZSpacing.s.value) {
+        VStack(spacing: CASpacing.s.value) {
             Image(systemName: MainPane.rules.systemImage)
                 .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color(CZColorToken.mediumBlue))
+                .foregroundStyle(Color(CAColorToken.mediumBlue))
             Text(model.contextOptions.isEmpty
                  ? "Add a context first, then add rules that point to it."
                  : "No rules yet. Add one for each piece of evidence, such as a Wi-Fi network or a monitor.")
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, CZSpacing.xl.value)
+        .padding(.vertical, CASpacing.xl.value)
     }
 
     private func edit(_ ruleID: UUID?) {
@@ -151,7 +151,7 @@ private enum RuleColumn {
 
 private struct RuleTableHeader: View {
     var body: some View {
-        HStack(spacing: CZSpacing.s.value) {
+        HStack(spacing: CASpacing.s.value) {
             Color.clear.frame(width: RuleColumn.status, height: 1)
             Text("RULE").frame(maxWidth: .infinity, alignment: .leading)
             Text("CONTEXT").frame(width: RuleColumn.context, alignment: .leading)
@@ -161,9 +161,9 @@ private struct RuleTableHeader: View {
         }
         .font(.system(size: 10, weight: .semibold))
         .tracking(0.6)
-        .foregroundStyle(Color.czSecondaryText)
-        .padding(.horizontal, CZSpacing.xs.value)
-        .padding(.vertical, CZSpacing.xs.value)
+        .foregroundStyle(Color.caSecondaryText)
+        .padding(.horizontal, CASpacing.xs.value)
+        .padding(.vertical, CASpacing.xs.value)
     }
 }
 
@@ -178,38 +178,38 @@ private struct RuleRowView: View {
     @Binding var negate: Bool
 
     var body: some View {
-        HStack(spacing: CZSpacing.s.value) {
+        HStack(spacing: CASpacing.s.value) {
             MatchDot(state: row.matchState)
                 .frame(width: RuleColumn.status)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.description)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(row.enabled ? Color.czText : Color.czSecondaryText)
+                    .foregroundStyle(row.enabled ? Color.caText : Color.caSecondaryText)
                     .lineLimit(1)
-                HStack(spacing: CZSpacing.xxs.value) {
+                HStack(spacing: CASpacing.xxs.value) {
                     if row.alert != nil {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color(CZColorToken.orange))
+                            .foregroundStyle(Color(CAColorToken.orange))
                     }
                     Text(row.typeTitle)
                 }
                 .font(.system(size: 11))
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: CZSpacing.xs.value) {
+            HStack(spacing: CASpacing.xs.value) {
                 Circle()
-                    .fill(row.contextColor.map { Color($0) } ?? Color.czCaption)
+                    .fill(row.contextColor.map { Color($0) } ?? Color.caCaption)
                     .frame(width: 10, height: 10)
                 Text(row.contextName)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.czText)
+                    .foregroundStyle(Color.caText)
                     .lineLimit(1)
             }
             .frame(width: RuleColumn.context, alignment: .leading)
             Text(row.confidenceText)
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
                 .frame(width: RuleColumn.confidence, alignment: .trailing)
             Toggle("Negate", isOn: $negate)
                 .toggleStyle(.checkbox)
@@ -217,15 +217,15 @@ private struct RuleRowView: View {
                 .help("Match when the evidence is absent")
                 .frame(width: RuleColumn.negate)
             Toggle("Enabled", isOn: $enabled)
-                .toggleStyle(.czSwitch)
+                .toggleStyle(.caSwitch)
                 .labelsHidden()
                 .frame(width: RuleColumn.enabled)
         }
-        .padding(.horizontal, CZSpacing.xs.value)
+        .padding(.horizontal, CASpacing.xs.value)
         .frame(minHeight: 52)
         .background(
-            RoundedRectangle(cornerRadius: CZRadius.xs.value, style: .continuous)
-                .fill(isSelected ? Color.czSelection.opacity(0.7) : .clear)
+            RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
+                .fill(isSelected ? Color.caSelection.opacity(0.7) : .clear)
         )
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { onEdit() }
@@ -259,13 +259,13 @@ private struct MatchDot: View {
         ZStack {
             switch state {
             case .matching:
-                Circle().fill(Color(CZColorToken.blue))
+                Circle().fill(Color(CAColorToken.blue))
             case .notMatching:
-                Circle().strokeBorder(Color(CZColorToken.lightGray), lineWidth: 2)
+                Circle().strokeBorder(Color(CAColorToken.lightGray), lineWidth: 2)
             case .unknown:
-                Circle().fill(Color(CZColorToken.orange))
+                Circle().fill(Color(CAColorToken.orange))
             case .disabled:
-                Circle().strokeBorder(Color.czCaption, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
+                Circle().strokeBorder(Color.caCaption, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
             }
         }
         .frame(width: 10, height: 10)
@@ -275,9 +275,9 @@ private struct MatchDot: View {
 
 private struct StatusLegend: View {
     var body: some View {
-        HStack(spacing: CZSpacing.m.value) {
+        HStack(spacing: CASpacing.m.value) {
             ForEach([RuleMatchState.matching, .notMatching, .unknown, .disabled], id: \.self) { state in
-                HStack(spacing: CZSpacing.xxs.value) {
+                HStack(spacing: CASpacing.xxs.value) {
                     MatchDot(state: state)
                     Text(MatchDot.title(state))
                 }
@@ -285,7 +285,7 @@ private struct StatusLegend: View {
             Spacer(minLength: 0)
         }
         .font(.system(size: 12))
-        .foregroundStyle(Color.czCaption)
+        .foregroundStyle(Color.caCaption)
     }
 }
 
@@ -295,12 +295,12 @@ struct SourceAlertBanner: View {
 
     var body: some View {
         if case .unauthorized = alert {
-            CZAlertBanner(.warning, title: alert.title, message: alert.message,
+            CAAlertBanner(.warning, title: alert.title, message: alert.message,
                           actionTitle: "Open System Settings") {
                 NSWorkspace.shared.open(EvidenceSourcesModel.locationServicesSettingsURL)
             }
         } else {
-            CZAlertBanner(.warning, title: alert.title, message: alert.message)
+            CAAlertBanner(.warning, title: alert.title, message: alert.message)
         }
     }
 }

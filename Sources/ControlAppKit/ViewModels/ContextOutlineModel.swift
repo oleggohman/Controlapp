@@ -5,7 +5,7 @@ import Observation
 public struct ContextOutlineRow: Identifiable, Hashable, Sendable {
     public var id: UUID
     public var name: String
-    public var iconColor: CZColorToken
+    public var iconColor: CAColorToken
     public var parentID: UUID?
     /// 0 for roots.
     public var depth: Int
@@ -59,9 +59,9 @@ public struct ContextDraft: Hashable, Sendable {
     public var id: UUID?
     public var name: String
     public var parentID: UUID?
-    public var iconColor: CZColorToken
+    public var iconColor: CAColorToken
 
-    public init(id: UUID? = nil, name: String = "", parentID: UUID? = nil, iconColor: CZColorToken = .blue) {
+    public init(id: UUID? = nil, name: String = "", parentID: UUID? = nil, iconColor: CAColorToken = .blue) {
         self.id = id
         self.name = name
         self.parentID = parentID
@@ -82,7 +82,7 @@ public final class ContextOutlineModel {
     public static let indentStep: Double = 20
     /// Icon colours offered by the editor: palette tokens that stay visible on white, pale-blue and the
     /// dark-blue sidebar / dark appearance (so no white, light grays, dark-blue or muted-blue).
-    public static let iconColorOptions: [CZColorToken] = [
+    public static let iconColorOptions: [CAColorToken] = [
         .blue, .purple, .pink, .red, .orange, .mediumBlue, .lightBlue, .mediumGray, .darkMutedGray,
     ]
 
@@ -203,7 +203,7 @@ public final class ContextOutlineModel {
     }
 
     /// `iconColorOptions`, plus the draft's colour when it is another token.
-    public func colorOptions(for draft: ContextDraft) -> [CZColorToken] {
+    public func colorOptions(for draft: ContextDraft) -> [CAColorToken] {
         Self.iconColorOptions.contains(draft.iconColor)
             ? Self.iconColorOptions
             : Self.iconColorOptions + [draft.iconColor]

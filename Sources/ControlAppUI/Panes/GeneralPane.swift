@@ -39,7 +39,7 @@ public struct GeneralPaneContent: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.m.value) {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             switchingCard
             defaultContextCard
             applicationCard
@@ -50,7 +50,7 @@ public struct GeneralPaneContent: View {
     // MARK: Cards
 
     private var switchingCard: some View {
-        CZCard("Context switching") {
+        CACard("Context switching") {
             SettingsRows {
                 Toggle(isOn: $model.enableSwitching) {
                     SettingLabel("Switch contexts automatically",
@@ -68,15 +68,15 @@ public struct GeneralPaneContent: View {
     }
 
     private var defaultContextCard: some View {
-        CZCard("Default context") {
+        CACard("Default context") {
             SettingsRows {
                 Toggle(isOn: $model.useDefaultContext) {
                     SettingLabel("Use a default context",
                                  caption: "Activate it whenever no context reaches the confidence threshold.")
                 }
-                HStack(spacing: CZSpacing.s.value) {
+                HStack(spacing: CASpacing.s.value) {
                     SettingLabel("Default context", caption: nil)
-                    Spacer(minLength: CZSpacing.s.value)
+                    Spacer(minLength: CASpacing.s.value)
                     Picker("Default context", selection: $model.defaultContextID) {
                         if model.defaultContextID == nil {
                             Text("None").tag(UUID?.none)
@@ -99,22 +99,22 @@ public struct GeneralPaneContent: View {
     }
 
     private var applicationCard: some View {
-        CZCard("Application") {
+        CACard("Application") {
             SettingsRows {
-                VStack(alignment: .leading, spacing: CZSpacing.s.value) {
+                VStack(alignment: .leading, spacing: CASpacing.s.value) {
                     Toggle(isOn: $model.startAtLogin) {
                         SettingLabel("Start at login", caption: "Open ControlApp in the menu bar when you log in.")
                     }
                     if let error = model.loginItemError {
-                        CZAlertBanner(title: "Could not change the login item", message: error)
+                        CAAlertBanner(title: "Could not change the login item", message: error)
                     }
                 }
                 Toggle(isOn: $model.notificationsEnabled) {
                     SettingLabel("Notifications", caption: "Show a notification when the active context changes or an update is available.")
                 }
-                HStack(spacing: CZSpacing.s.value) {
+                HStack(spacing: CASpacing.s.value) {
                     SettingLabel("Menu bar shows", caption: nil)
-                    Spacer(minLength: CZSpacing.s.value)
+                    Spacer(minLength: CASpacing.s.value)
                     Picker("Menu bar shows", selection: $model.menuBarDisplay) {
                         ForEach(MenuBarDisplay.allCases, id: \.self) { display in
                             Text(GeneralSettingsModel.title(for: display)).tag(display)
@@ -129,7 +129,7 @@ public struct GeneralPaneContent: View {
     }
 
     private var updatesCard: some View {
-        CZCard("Updates") {
+        CACard("Updates") {
             SettingsRows {
                 Toggle(isOn: $updates.automaticallyChecksForUpdates) {
                     SettingLabel("Check for updates automatically",
@@ -140,13 +140,13 @@ public struct GeneralPaneContent: View {
                                  caption: "Download and install new versions without asking.")
                 }
                 .disabled(!updates.canChangeAutomaticDownloads)
-                HStack(spacing: CZSpacing.s.value) {
+                HStack(spacing: CASpacing.s.value) {
                     SettingLabel("Software update", caption: updates.lastCheckText)
-                    Spacer(minLength: CZSpacing.s.value)
+                    Spacer(minLength: CASpacing.s.value)
                     Button("Check Now") {
                         updates.checkForUpdates()
                     }
-                    .buttonStyle(.cz(.secondary, size: .small))
+                    .buttonStyle(.ca(.secondary, size: .small))
                     .disabled(!updates.canCheckForUpdates)
                 }
             }
@@ -156,14 +156,14 @@ public struct GeneralPaneContent: View {
     // MARK: Rows
 
     private var thresholdRow: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xs.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             HStack {
                 SettingLabel("Confidence threshold",
                              caption: "A context becomes active once its confidence reaches this value.")
-                Spacer(minLength: CZSpacing.s.value)
+                Spacer(minLength: CASpacing.s.value)
                 Text(thresholdDraft ?? model.minimumConfidence, format: .percent.precision(.fractionLength(0)))
                     .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color(CZColorToken.blue))
+                    .foregroundStyle(Color(CAColorToken.blue))
             }
             // No `step`: on macOS it draws a tick mark per step. Round to whole percents instead.
             Slider(value: roundedThreshold, in: GeneralSettingsModel.thresholdRange) {
@@ -181,8 +181,8 @@ public struct GeneralPaneContent: View {
             }
             .labelsHidden()
             .font(.system(size: 11))
-            .foregroundStyle(Color.czSecondaryText)
-            .tint(Color(CZColorToken.blue))
+            .foregroundStyle(Color.caSecondaryText)
+            .tint(Color(CAColorToken.blue))
         }
     }
 
@@ -209,21 +209,21 @@ public struct GeneralPaneContent: View {
     }
 
     private var intervalRow: some View {
-        HStack(spacing: CZSpacing.s.value) {
+        HStack(spacing: CASpacing.s.value) {
             SettingLabel("Check every",
                          caption: "Seconds between periodic evaluations (1–300). Wake and network changes check at once.")
-            Spacer(minLength: CZSpacing.s.value)
-            HStack(spacing: CZSpacing.xs.value) {
+            Spacer(minLength: CASpacing.s.value)
+            HStack(spacing: CASpacing.xs.value) {
                 TextField("Seconds", value: steppedInterval, format: .number.precision(.fractionLength(0)))
                     .labelsHidden()
                     .textFieldStyle(.plain)
                     .multilineTextAlignment(.trailing)
-                    .font(.system(size: CZInputSpec.fontSize).monospacedDigit())
-                    .foregroundStyle(Color.czText)
+                    .font(.system(size: CAInputSpec.fontSize).monospacedDigit())
+                    .foregroundStyle(Color.caText)
                     .frame(width: 44)
-                    .czInputChrome(focused: false)
+                    .caInputChrome(focused: false)
                 Text("s")
-                    .foregroundStyle(Color.czSecondaryText)
+                    .foregroundStyle(Color.caSecondaryText)
                 Stepper("Seconds", value: steppedInterval, in: GeneralSettingsModel.intervalRange, step: 1)
                     .labelsHidden()
             }
@@ -231,7 +231,7 @@ public struct GeneralPaneContent: View {
     }
 }
 
-/// Stacks setting rows with a separator between each pair; toggles render as CloudZone switches.
+/// Stacks setting rows with a separator between each pair; toggles render as ControlApp switches.
 /// Shared with the Advanced pane.
 struct SettingsRows<Content: View>: View {
     @ViewBuilder let content: Content
@@ -242,16 +242,16 @@ struct SettingsRows<Content: View>: View {
                 ForEach(Array(subviews.enumerated()), id: \.element.id) { index, subview in
                     if index > 0 {
                         Rectangle()
-                            .fill(Color.czBorder)
+                            .fill(Color.caBorder)
                             .frame(height: 1)
                     }
                     subview
-                        .padding(.top, index > 0 ? CZSpacing.s.value : CZSpacing.xs.value)
-                        .padding(.bottom, index < subviews.count - 1 ? CZSpacing.s.value : 0)
+                        .padding(.top, index > 0 ? CASpacing.s.value : CASpacing.xs.value)
+                        .padding(.bottom, index < subviews.count - 1 ? CASpacing.s.value : 0)
                 }
             }
         }
-        .toggleStyle(.czSwitch)
+        .toggleStyle(.caSwitch)
     }
 }
 
@@ -269,11 +269,11 @@ struct SettingLabel: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.czText)
+                .foregroundStyle(Color.caText)
             if let caption {
                 Text(caption)
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.czSecondaryText)
+                    .foregroundStyle(Color.caSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

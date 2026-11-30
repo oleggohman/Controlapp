@@ -23,10 +23,10 @@ public struct ActionEditor: View {
     private var info: ActionTypeInfo? { ActionTypeInfo.info(for: draft.type) }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.m.value) {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             Text(draft.isNew ? "New action" : "Edit action")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Color.czText)
+                .foregroundStyle(Color.caText)
 
             typePicker
 
@@ -41,14 +41,14 @@ public struct ActionEditor: View {
             Toggle(isOn: $draft.enabled) {
                 ToggleLabel("Enabled", caption: "Disabled actions are kept but never run.")
             }
-            .toggleStyle(.czSwitch)
+            .toggleStyle(.caSwitch)
 
-            CZTextField("Description (optional)", text: $draft.description)
+            CATextField("Description (optional)", text: $draft.description)
             if draft.description.isEmpty {
                 Text("Shown as “\(model.summary(type: draft.type, parameter: draft.parameter))”")
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.czCaption)
-                    .padding(.top, -CZSpacing.xs.value)
+                    .foregroundStyle(Color.caCaption)
+                    .padding(.top, -CASpacing.xs.value)
             }
 
             if let testResult {
@@ -56,21 +56,21 @@ public struct ActionEditor: View {
             }
 
             if let error = model.errorMessage {
-                CZAlertBanner(title: "Could not save the action", message: error)
+                CAAlertBanner(title: "Could not save the action", message: error)
             }
 
             buttons
         }
-        .padding(CZSpacing.l.value)
+        .padding(CASpacing.l.value)
         .frame(width: 560)
-        .background(Color.czSurface)
+        .background(Color.caSurface)
         .onChange(of: draft) { testResult = nil }
     }
 
     // MARK: Sections
 
     private var typePicker: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xs.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             FieldLabel("Action")
             Picker("Action", selection: Binding(get: { draft.type }, set: { draft.changeType(to: $0) })) {
                 ForEach(model.availableTypes) { info in
@@ -92,9 +92,9 @@ public struct ActionEditor: View {
     @ViewBuilder
     private var parameterFields: some View {
         if let info {
-            VStack(alignment: .leading, spacing: CZSpacing.s.value) {
+            VStack(alignment: .leading, spacing: CASpacing.s.value) {
                 ForEach(info.fields) { field in
-                    VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
+                    VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
                         fieldEditor(field)
                         if let message = visibleIssue(field.key) {
                             IssueText(message)
@@ -108,7 +108,7 @@ public struct ActionEditor: View {
         } else {
             Text("This action type has no editor; its parameters are kept as they are.")
                 .font(.system(size: 12))
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
         }
     }
 
@@ -116,23 +116,23 @@ public struct ActionEditor: View {
     private func fieldEditor(_ field: ActionField) -> some View {
         switch field.kind {
         case .text:
-            CZTextField(field.label, text: parameter(field.key))
+            CATextField(field.label, text: parameter(field.key))
         case .multiline(let placeholder):
-            VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
+            VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
                 FieldLabel(field.label)
                 TextField(field.label, text: parameter(field.key),
-                          prompt: Text(placeholder).foregroundStyle(Color.czCaption), axis: .vertical)
+                          prompt: Text(placeholder).foregroundStyle(Color.caCaption), axis: .vertical)
                     .labelsHidden()
                     .textFieldStyle(.plain)
                     .lineLimit(3...8)
                     .font(.system(size: 13, design: .monospaced))
-                    .foregroundStyle(Color.czText)
-                    .czInputChrome(focused: false)
+                    .foregroundStyle(Color.caText)
+                    .caInputChrome(focused: false)
             }
         case .choice(let choices):
-            HStack(spacing: CZSpacing.s.value) {
+            HStack(spacing: CASpacing.s.value) {
                 FieldLabel(field.label)
-                Spacer(minLength: CZSpacing.s.value)
+                Spacer(minLength: CASpacing.s.value)
                 Picker(field.label, selection: parameter(field.key)) {
                     if !choices.contains(where: { $0.value == draft.parameter[field.key] }) {
                         Text("Choose…").tag(draft.parameter[field.key] ?? "")
@@ -152,11 +152,11 @@ public struct ActionEditor: View {
     private func applicationSuggestions(for key: String) -> some View {
         let suggestions = model.applicationSuggestions
         if !suggestions.isEmpty {
-            VStack(alignment: .leading, spacing: CZSpacing.xs.value) {
+            VStack(alignment: .leading, spacing: CASpacing.xs.value) {
                 FieldLabel("Running applications")
-                    .padding(.top, CZSpacing.xxs.value)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: CZSpacing.xs.value)],
-                          alignment: .leading, spacing: CZSpacing.xs.value) {
+                    .padding(.top, CASpacing.xxs.value)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: CASpacing.xs.value)],
+                          alignment: .leading, spacing: CASpacing.xs.value) {
                     ForEach(suggestions.prefix(12)) { app in
                         AppChip(app: app, isSelected: draft.parameter[key] == app.bundleID) {
                             draft.parameter[key] = app.bundleID
@@ -168,10 +168,10 @@ public struct ActionEditor: View {
     }
 
     private var contextPicker: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
-            HStack(spacing: CZSpacing.s.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
+            HStack(spacing: CASpacing.s.value) {
                 FieldLabel("Context")
-                Spacer(minLength: CZSpacing.s.value)
+                Spacer(minLength: CASpacing.s.value)
                 Picker("Context", selection: $draft.contextID) {
                     if draft.contextID == nil {
                         Text("Choose…").tag(UUID?.none)
@@ -191,9 +191,9 @@ public struct ActionEditor: View {
     }
 
     private var whenPicker: some View {
-        HStack(spacing: CZSpacing.s.value) {
+        HStack(spacing: CASpacing.s.value) {
             FieldLabel("When")
-            Spacer(minLength: CZSpacing.s.value)
+            Spacer(minLength: CASpacing.s.value)
             Picker("When", selection: $draft.when) {
                 ForEach(ActionWhen.allCases, id: \.self) { when in
                     Text(ActionEditorModel.whenText(when)).tag(when)
@@ -206,10 +206,10 @@ public struct ActionEditor: View {
     }
 
     private var delayRow: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
-            HStack(spacing: CZSpacing.s.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
+            HStack(spacing: CASpacing.s.value) {
                 FieldLabel("Delay")
-                Spacer(minLength: CZSpacing.s.value)
+                Spacer(minLength: CASpacing.s.value)
                 TextField("Delay", value: $draft.delay, format: .number.precision(.fractionLength(0...1)))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
@@ -217,13 +217,13 @@ public struct ActionEditor: View {
                     .frame(width: 72)
                 Text("seconds")
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.czSecondaryText)
+                    .foregroundStyle(Color.caSecondaryText)
                 Stepper("Delay", value: $draft.delay, in: 0...ActionEditorModel.maximumDelay, step: 1)
                     .labelsHidden()
             }
             Text(delayCaption)
                 .font(.system(size: 11))
-                .foregroundStyle(Color.czCaption)
+                .foregroundStyle(Color.caCaption)
             if let message = model.issue(for: ActionValidationIssue.delayField, in: draft) {
                 IssueText(message)
             }
@@ -239,13 +239,13 @@ public struct ActionEditor: View {
     }
 
     private var buttons: some View {
-        HStack(spacing: CZSpacing.xs.value) {
+        HStack(spacing: CASpacing.xs.value) {
             Button {
                 Task { testResult = await model.test(draft) }
             } label: {
                 Label(model.isTesting ? "Testing…" : "Test action", systemImage: "play.fill")
             }
-            .buttonStyle(.cz(.secondary, size: .small))
+            .buttonStyle(.ca(.secondary, size: .small))
             .disabled(model.isTesting)
             .help("Run this action now with the values above")
             Spacer()
@@ -253,7 +253,7 @@ public struct ActionEditor: View {
                 model.errorMessage = nil
                 onDone()
             }
-            .buttonStyle(.cz(.secondary, size: .small))
+            .buttonStyle(.ca(.secondary, size: .small))
             .keyboardShortcut(.cancelAction)
             Button(draft.isNew ? "Add" : "Save") {
                 if model.save(draft) {
@@ -262,7 +262,7 @@ public struct ActionEditor: View {
                     showAllIssues = true
                 }
             }
-            .buttonStyle(.cz(.primary, size: .small))
+            .buttonStyle(.ca(.primary, size: .small))
             .keyboardShortcut(.defaultAction)
         }
     }
@@ -291,21 +291,21 @@ private struct AppChip: View {
     let action: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: CZRadius.xs.value, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
         Button(action: action) {
-            HStack(spacing: CZSpacing.xs.value) {
+            HStack(spacing: CASpacing.xs.value) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle")
-                    .foregroundStyle(Color(CZColorToken.blue))
+                    .foregroundStyle(Color(CAColorToken.blue))
                 Text(app.name)
                     .lineLimit(1)
-                    .foregroundStyle(Color.czText)
+                    .foregroundStyle(Color.caText)
                 Spacer(minLength: 0)
             }
             .font(.system(size: 12, weight: .medium))
-            .padding(.horizontal, CZSpacing.s.value)
-            .padding(.vertical, CZSpacing.xs.value)
-            .background(shape.fill(isSelected ? Color.czSelection : Color.czSurface))
-            .overlay(shape.strokeBorder(isSelected ? Color(CZColorToken.blue) : Color.czBorder, lineWidth: 1))
+            .padding(.horizontal, CASpacing.s.value)
+            .padding(.vertical, CASpacing.xs.value)
+            .background(shape.fill(isSelected ? Color.caSelection : Color.caSurface))
+            .overlay(shape.strokeBorder(isSelected ? Color(CAColorToken.blue) : Color.caBorder, lineWidth: 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)

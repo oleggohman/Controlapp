@@ -273,12 +273,12 @@ struct ContextOutlineModelTests {
         #expect(model.parentOptions(for: new).map(\.title) == ["Home", "Work", "Work › Office", "Work › Office › Desk"])
     }
 
-    @Test("color options are CloudZone tokens and include a draft's current color")
+    @Test("color options are ControlApp tokens and include a draft's current color")
     func colorOptions() throws {
         let (_, model) = try makeModel()
         #expect(ContextOutlineModel.iconColorOptions.contains(.blue))
         // Tokens that vanish on white or on the dark-blue sidebar are not offered.
-        for hidden: CZColorToken in [.white, .ghostGray, .paleBlue, .darkBlue, .mutedBlue] {
+        for hidden: CAColorToken in [.white, .ghostGray, .paleBlue, .darkBlue, .mutedBlue] {
             #expect(ContextOutlineModel.iconColorOptions.contains(hidden) == false)
         }
         var draft = model.newDraft(parentID: nil)

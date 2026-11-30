@@ -14,14 +14,14 @@ public struct ContextEditor: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.m.value) {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             Text(draft.isNew ? "New context" : "Edit context")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Color.czText)
+                .foregroundStyle(Color.caText)
 
-            CZTextField("Name", text: $draft.name)
+            CATextField("Name", text: $draft.name)
 
-            VStack(alignment: .leading, spacing: CZSpacing.xs.value) {
+            VStack(alignment: .leading, spacing: CASpacing.xs.value) {
                 FieldLabel("Parent")
                 Picker("Parent", selection: $draft.parentID) {
                     Text("None (top level)").tag(UUID?.none)
@@ -34,9 +34,9 @@ public struct ContextEditor: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            VStack(alignment: .leading, spacing: CZSpacing.xs.value) {
+            VStack(alignment: .leading, spacing: CASpacing.xs.value) {
                 FieldLabel("Icon colour")
-                HStack(spacing: CZSpacing.xs.value) {
+                HStack(spacing: CASpacing.xs.value) {
                     ForEach(model.colorOptions(for: draft), id: \.self) { token in
                         ColorSwatch(token: token, isSelected: draft.iconColor == token) {
                             draft.iconColor = token
@@ -46,34 +46,34 @@ public struct ContextEditor: View {
             }
 
             if let error = model.errorMessage {
-                CZAlertBanner(title: "Could not save the context", message: error)
+                CAAlertBanner(title: "Could not save the context", message: error)
             }
 
-            HStack(spacing: CZSpacing.xs.value) {
+            HStack(spacing: CASpacing.xs.value) {
                 Spacer()
                 Button("Cancel") {
                     model.errorMessage = nil
                     onDone()
                 }
-                .buttonStyle(.cz(.secondary, size: .small))
+                .buttonStyle(.ca(.secondary, size: .small))
                 .keyboardShortcut(.cancelAction)
                 Button(draft.isNew ? "Add" : "Save") {
                     if model.save(draft) { onDone() }
                 }
-                .buttonStyle(.cz(.primary, size: .small))
+                .buttonStyle(.ca(.primary, size: .small))
                 .keyboardShortcut(.defaultAction)
                 .disabled(!draft.isValid)
             }
         }
-        .padding(CZSpacing.l.value)
+        .padding(CASpacing.l.value)
         .frame(width: 480)
-        .background(Color.czSurface)
+        .background(Color.caSurface)
     }
 }
 
 /// Round colour button; the selected token gets a ring and a check mark.
 private struct ColorSwatch: View {
-    let token: CZColorToken
+    let token: CAColorToken
     let isSelected: Bool
     let action: () -> Void
 
@@ -82,12 +82,12 @@ private struct ColorSwatch: View {
             Circle()
                 .fill(Color(token))
                 .frame(width: 26, height: 26)
-                .overlay(Circle().strokeBorder(Color.czCaption, lineWidth: 1))
+                .overlay(Circle().strokeBorder(Color.caCaption, lineWidth: 1))
                 .overlay {
                     if isSelected {
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Color(CZColorToken.white))
+                            .foregroundStyle(Color(CAColorToken.white))
                     }
                 }
                 .padding(3)

@@ -12,7 +12,7 @@ import ControlAppUI
 /// Registered scenes. Later tasks add panes here.
 enum SceneRegistry {
     @MainActor static let all: [(name: String, view: () -> AnyView)] = [
-        ("gallery", { AnyView(CZComponentGallery()) }),
+        ("gallery", { AnyView(CAComponentGallery()) }),
         ("main-window", {
             AnyView(
                 MainWindow(
@@ -32,9 +32,9 @@ enum SceneRegistry {
             model.startAtLogin = true
             return AnyView(
                 GeneralPaneContent(model: model, updates: PreviewFixtures.makeUpdatesModel())
-                    .padding(CZSpacing.xl.value)
+                    .padding(CASpacing.xl.value)
                     .frame(width: 760)
-                    .background(Color.czSecondarySurface)
+                    .background(Color.caSecondarySurface)
             )
         }),
         ("contexts", {
@@ -42,9 +42,9 @@ enum SceneRegistry {
             model.selectedID = PreviewFixtures.homeID
             return AnyView(
                 ContextsPaneContent(model: model)
-                    .padding(CZSpacing.xl.value)
+                    .padding(CASpacing.xl.value)
                     .frame(width: 760)
-                    .background(Color.czSecondarySurface)
+                    .background(Color.caSecondarySurface)
             )
         }),
         ("context-editor", {
@@ -57,9 +57,9 @@ enum SceneRegistry {
             model.selectedID = model.rows.first(where: { $0.contextName == "Work" })?.id
             return AnyView(
                 RulesPaneContent(model: model)
-                    .padding(CZSpacing.xl.value)
+                    .padding(CASpacing.xl.value)
                     .frame(width: 860)
-                    .background(Color.czSecondarySurface)
+                    .background(Color.caSecondarySurface)
             )
         }),
         ("rule-editor", {
@@ -74,9 +74,9 @@ enum SceneRegistry {
             model.testResult = .success("“Open Slack” ran successfully.")
             return AnyView(
                 ActionsPaneContent(model: model)
-                    .padding(CZSpacing.xl.value)
+                    .padding(CASpacing.xl.value)
                     .frame(width: 860)
-                    .background(Color.czSecondarySurface)
+                    .background(Color.caSecondarySurface)
             )
         }),
         ("action-editor", {
@@ -97,25 +97,25 @@ enum SceneRegistry {
             let model = EvidenceSourcesModel(coordinator: PreviewFixtures.makeCoordinator())
             return AnyView(
                 EvidenceSourcesPaneContent(model: model)
-                    .padding(CZSpacing.xl.value)
+                    .padding(CASpacing.xl.value)
                     .frame(width: 860)
-                    .background(Color.czSecondarySurface)
+                    .background(Color.caSecondarySurface)
             )
         }),
         ("advanced", {
             let model = AdvancedSettingsModel(coordinator: PreviewFixtures.makeCoordinator())
             return AnyView(
                 AdvancedPaneContent(model: model)
-                    .padding(CZSpacing.xl.value)
+                    .padding(CASpacing.xl.value)
                     .frame(width: 860)
-                    .background(Color.czSecondarySurface)
+                    .background(Color.caSecondarySurface)
             )
         }),
         ("menu-bar", {
             let model = MenuBarModel(
                 coordinator: PreviewFixtures.makeCoordinator(), updates: PreviewFixtures.makeUpdatesModel())
             model.stickForcedContexts = true
-            return AnyView(MenuBarPreview(model: model).background(Color.czSecondarySurface))
+            return AnyView(MenuBarPreview(model: model).background(Color.caSecondarySurface))
         }),
     ]
 }

@@ -131,7 +131,7 @@
 **Files:** Create `Sources/ControlApp/SparkleUpdateController.swift`; Modify `ControlAppMain.swift`, `GeneralPane.swift`, `MenuBarContent.swift`, `MenuBarModel.swift`, `PreviewFixtures.swift`, `SnapshotTool/main.swift`, tests
 - [x] failing MenuBarModel test for "Check for Updates…" enablement (red first) (red: `extra argument 'updates' in call`, `no member 'canCheckForUpdates'`)
 - [x] SparkleUpdateController: SPUStandardUpdaterController, KVO → MainActor, gentle reminders delegate (one shared `UpdatesSettingsModel` in AppDelegate for the menu and the window, since `onChange` is a single slot)
-- [x] General pane "Updates" CZCard (two switches, last-checked caption, Check Now) — snapshot `general` rendered + viewed (light+dark; Check Now disabled because `NoUpdateController` never can check)
+- [x] General pane "Updates" CACard (two switches, last-checked caption, Check Now) — snapshot `general` rendered + viewed (light+dark; Check Now disabled because `NoUpdateController` never can check)
 - [x] menu "Check for Updates…" (NSApp.activate first) — snapshot `menu-bar` rendered + viewed (item above "Open ControlApp…", disabled in preview)
 - [x] build + tests pass (400 tests). Note: until Task 4 adds SUFeedURL/SUPublicEDKey, a bundle built now shows Sparkle's "updater failed to start" alert at launch — expected mid-plan.
 

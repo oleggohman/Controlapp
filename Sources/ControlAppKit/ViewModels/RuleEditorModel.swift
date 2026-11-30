@@ -178,7 +178,7 @@ public struct RuleRow: Identifiable, Hashable, Sendable {
     /// The rule's description, or a summary of its parameters when empty.
     public var description: String
     public var contextName: String
-    public var contextColor: CZColorToken?
+    public var contextColor: CAColorToken?
     public var confidence: Double
     public var confidenceText: String
     public var negate: Bool

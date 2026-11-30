@@ -1,90 +1,90 @@
 import SwiftUI
 import ControlAppKit
 
-/// Checkbox rendered as a CloudZone option card: dark-blue when checked, pale-blue on hover.
-public struct CZOptionCardToggleStyle: ToggleStyle {
+/// Checkbox rendered as a ControlApp option card: dark-blue when checked, pale-blue on hover.
+public struct CAOptionCardToggleStyle: ToggleStyle {
     public init() {}
 
     public func makeBody(configuration: ToggleStyleConfiguration) -> some View {
-        CZOptionCardBody(configuration: configuration)
+        CAOptionCardBody(configuration: configuration)
     }
 }
 
 /// Compact on/off switch: blue track when on, muted-gray when off.
-public struct CZSwitchToggleStyle: ToggleStyle {
+public struct CASwitchToggleStyle: ToggleStyle {
     public init() {}
 
     public func makeBody(configuration: ToggleStyleConfiguration) -> some View {
-        CZSwitchBody(configuration: configuration)
+        CASwitchBody(configuration: configuration)
     }
 }
 
-public extension ToggleStyle where Self == CZOptionCardToggleStyle {
-    static var czOptionCard: CZOptionCardToggleStyle { CZOptionCardToggleStyle() }
+public extension ToggleStyle where Self == CAOptionCardToggleStyle {
+    static var caOptionCard: CAOptionCardToggleStyle { CAOptionCardToggleStyle() }
 }
 
-public extension ToggleStyle where Self == CZSwitchToggleStyle {
-    static var czSwitch: CZSwitchToggleStyle { CZSwitchToggleStyle() }
+public extension ToggleStyle where Self == CASwitchToggleStyle {
+    static var caSwitch: CASwitchToggleStyle { CASwitchToggleStyle() }
 }
 
-private struct CZOptionCardBody: View {
+private struct CAOptionCardBody: View {
     let configuration: ToggleStyleConfiguration
 
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.czPreviewInteraction) private var previewInteraction
+    @Environment(\.caPreviewInteraction) private var previewInteraction
     @State private var isHovered = false
 
     private var hovered: Bool { isEnabled && (isHovered || previewInteraction) }
 
     private var fill: AnyShapeStyle {
-        if configuration.isOn { return CZOptionCardSpec.checkedBackground.shapeStyle }
-        if hovered { return CZOptionCardSpec.hoverBackground.shapeStyle }
-        return AnyShapeStyle(Color.czSurface)
+        if configuration.isOn { return CAOptionCardSpec.checkedBackground.shapeStyle }
+        if hovered { return CAOptionCardSpec.hoverBackground.shapeStyle }
+        return AnyShapeStyle(Color.caSurface)
     }
 
     private var border: AnyShapeStyle {
-        if configuration.isOn { return CZOptionCardSpec.checkedBackground.shapeStyle }
-        if hovered { return CZOptionCardSpec.hoverBackground.shapeStyle }
-        return AnyShapeStyle(Color.czBorder)
+        if configuration.isOn { return CAOptionCardSpec.checkedBackground.shapeStyle }
+        if hovered { return CAOptionCardSpec.hoverBackground.shapeStyle }
+        return AnyShapeStyle(Color.caBorder)
     }
 
     private var foreground: AnyShapeStyle {
-        if configuration.isOn { return CZOptionCardSpec.checkedForeground.shapeStyle }
+        if configuration.isOn { return CAOptionCardSpec.checkedForeground.shapeStyle }
         // Hover fill is pale-blue in both appearances, so keep text dark on it.
-        if hovered { return AnyShapeStyle(Color(CZColorToken.darkBlue)) }
-        return AnyShapeStyle(Color.czText)
+        if hovered { return AnyShapeStyle(Color(CAColorToken.darkBlue)) }
+        return AnyShapeStyle(Color.caText)
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: CZOptionCardSpec.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: CAOptionCardSpec.cornerRadius, style: .continuous)
         Button {
             configuration.isOn.toggle()
         } label: {
-            HStack(alignment: .top, spacing: CZSpacing.s.value) {
+            HStack(alignment: .top, spacing: CASpacing.s.value) {
                 configuration.label
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18))
-                    .foregroundStyle(configuration.isOn ? Color(CZColorToken.blue) : Color.czCaption)
+                    .foregroundStyle(configuration.isOn ? Color(CAColorToken.blue) : Color.caCaption)
             }
-            .font(.system(size: CZCardSpec.bodySize, weight: .medium))
+            .font(.system(size: CACardSpec.bodySize, weight: .medium))
             .foregroundStyle(foreground)
-            .padding(CZOptionCardSpec.padding)
-            .frame(maxWidth: .infinity, minHeight: CZOptionCardSpec.minHeight, alignment: .topLeading)
+            .padding(CAOptionCardSpec.padding)
+            .frame(maxWidth: .infinity, minHeight: CAOptionCardSpec.minHeight, alignment: .topLeading)
             .background(shape.fill(fill))
-            .overlay(shape.strokeBorder(border, lineWidth: CZOptionCardSpec.borderWidth))
+            .overlay(shape.strokeBorder(border, lineWidth: CAOptionCardSpec.borderWidth))
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.5)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .animation(.cz(.fast), value: hovered)
-        .animation(.cz(.fast), value: configuration.isOn)
+        .animation(.ca(.fast), value: hovered)
+        .animation(.ca(.fast), value: configuration.isOn)
         .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
     }
 }
 
-private struct CZSwitchBody: View {
+private struct CASwitchBody: View {
     let configuration: ToggleStyleConfiguration
 
     @Environment(\.isEnabled) private var isEnabled
@@ -95,12 +95,12 @@ private struct CZSwitchBody: View {
     private let knobInset: Double = 2
 
     var body: some View {
-        HStack(spacing: CZSpacing.s.value) {
+        HStack(spacing: CASpacing.s.value) {
             // `labelsHidden()` does not remove the label of a custom style; drop it here, otherwise a
             // narrow column squeezes the label text into one character per line and the row grows tall.
             if labelsVisibility != .hidden {
                 configuration.label
-                    .foregroundStyle(Color.czText)
+                    .foregroundStyle(Color.caText)
                 Spacer(minLength: 0)
             }
             // A button rather than a tap gesture, so the switch takes keyboard focus and Space toggles it.
@@ -111,15 +111,15 @@ private struct CZSwitchBody: View {
                     Capsule()
                         .fill(Color(configuration.isOn && isEnabled ? .blue : .mutedGray))
                     Circle()
-                        .fill(Color(CZColorToken.white))
+                        .fill(Color(CAColorToken.white))
                         .padding(knobInset)
-                        .shadow(color: Color(CZColorToken.black).opacity(0.15), radius: 1, y: 1)
+                        .shadow(color: Color(CAColorToken.black).opacity(0.15), radius: 1, y: 1)
                 }
                 .frame(width: trackWidth, height: trackHeight)
                 .contentShape(Capsule())
             }
-            .buttonStyle(CZSwitchTrackButtonStyle())
-            .animation(.cz(.fast), value: configuration.isOn)
+            .buttonStyle(CASwitchTrackButtonStyle())
+            .animation(.ca(.fast), value: configuration.isOn)
         }
         .opacity(isEnabled ? 1 : 0.6)
         .accessibilityElement(children: .combine)
@@ -137,7 +137,7 @@ private struct CZSwitchBody: View {
 }
 
 /// Shows the track as it is: the switch draws its own on, off and disabled states.
-private struct CZSwitchTrackButtonStyle: ButtonStyle {
+private struct CASwitchTrackButtonStyle: ButtonStyle {
     func makeBody(configuration: ButtonStyleConfiguration) -> some View {
         configuration.label
     }

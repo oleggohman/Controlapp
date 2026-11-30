@@ -37,11 +37,11 @@ public struct MainWindow: View {
             Sidebar(selection: $selection, coordinator: coordinator)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.czSecondarySurface)
-                .clipShape(RoundedRectangle(cornerRadius: CZRadius.xl.value, style: .continuous))
-                .padding([.top, .bottom, .trailing], CZSpacing.xs.value)
+                .background(Color.caSecondarySurface)
+                .clipShape(RoundedRectangle(cornerRadius: CARadius.xl.value, style: .continuous))
+                .padding([.top, .bottom, .trailing], CASpacing.xs.value)
         }
-        .background(Color.czBrandSurface)
+        .background(Color.caBrandSurface)
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
     }
 

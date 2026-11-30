@@ -5,7 +5,7 @@ import Observation
 public struct MenuBarForceEntry: Identifiable, Hashable, Sendable {
     public var id: UUID
     public var name: String
-    public var iconColor: CZColorToken
+    public var iconColor: CAColorToken
     /// 0 for roots.
     public var depth: Int
     /// Name indented by depth (menus offer no indentation level in SwiftUI).
@@ -57,7 +57,7 @@ public final class MenuBarModel {
     }
 
     /// Colour of the first active context (tree order); nil (template icon) when none is active.
-    public var iconColor: CZColorToken? {
+    public var iconColor: CAColorToken? {
         activeOptions.first.flatMap { tree.context($0.id)?.iconColor }
     }
 

@@ -50,72 +50,72 @@ struct Sidebar: View {
     static let width: Double = 240
 
     var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
             header
-                .padding(.bottom, CZSpacing.m.value)
+                .padding(.bottom, CASpacing.m.value)
             ForEach(MainPane.allCases) { pane in
                 SidebarItem(pane: pane, isSelected: pane == selection) {
-                    withAnimation(.cz(.fast)) { selection = pane }
+                    withAnimation(.ca(.fast)) { selection = pane }
                 }
             }
-            Spacer(minLength: CZSpacing.m.value)
+            Spacer(minLength: CASpacing.m.value)
             activeContexts
         }
-        .padding(.horizontal, CZSpacing.s.value)
-        .padding(.top, CZSpacing.xl.value)
-        .padding(.bottom, CZSpacing.m.value)
+        .padding(.horizontal, CASpacing.s.value)
+        .padding(.top, CASpacing.xl.value)
+        .padding(.bottom, CASpacing.m.value)
         .frame(width: Self.width, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.czBrandSurface)
+        .background(Color.caBrandSurface)
     }
 
     private var header: some View {
-        HStack(spacing: CZSpacing.xs.value) {
+        HStack(spacing: CASpacing.xs.value) {
             Image(systemName: "switch.2")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color(CZColorToken.white))
+                .foregroundStyle(Color(CAColorToken.white))
                 .frame(width: 32, height: 32)
-                .background(Circle().fill(Color(CZColorToken.blue)))
+                .background(Circle().fill(Color(CAColorToken.blue)))
             Text("ControlApp")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color(CZColorToken.white))
+                .foregroundStyle(Color(CAColorToken.white))
         }
-        .padding(.horizontal, CZSpacing.xs.value)
+        .padding(.horizontal, CASpacing.xs.value)
     }
 
     private var activeContexts: some View {
         let active = coordinator.tree.contexts.filter { coordinator.activeContextIDs.contains($0.id) }
-        return VStack(alignment: .leading, spacing: CZSpacing.xs.value) {
+        return VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             Text("ACTIVE CONTEXT")
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.6)
-                .foregroundStyle(Color(CZColorToken.mediumBlue))
+                .foregroundStyle(Color(CAColorToken.mediumBlue))
             if active.isEmpty {
                 Text("None")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color(CZColorToken.lightBlue))
+                    .foregroundStyle(Color(CAColorToken.lightBlue))
             }
             ForEach(active) { context in
-                HStack(spacing: CZSpacing.xs.value) {
+                HStack(spacing: CASpacing.xs.value) {
                     Circle()
                         .fill(Color(context.iconColor))
                         .frame(width: 8, height: 8)
                     Text(context.name)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color(CZColorToken.white))
+                        .foregroundStyle(Color(CAColorToken.white))
                 }
             }
             if !coordinator.settings.enableSwitching {
                 Text("Switching is off")
                     .font(.system(size: 11))
-                    .foregroundStyle(Color(CZColorToken.orange))
+                    .foregroundStyle(Color(CAColorToken.orange))
             }
         }
-        .padding(CZSpacing.s.value)
+        .padding(CASpacing.s.value)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: CZRadius.s.value, style: .continuous)
-                .fill(Color(CZColorToken.mutedBlue).opacity(0.5))
+            RoundedRectangle(cornerRadius: CARadius.s.value, style: .continuous)
+                .fill(Color(CAColorToken.mutedBlue).opacity(0.5))
         )
     }
 }
@@ -129,14 +129,14 @@ private struct SidebarItem: View {
     @State private var isHovered = false
 
     private var fill: Color {
-        if isSelected { return Color(CZColorToken.blue) }
-        if isHovered { return Color(CZColorToken.white).opacity(0.08) }
+        if isSelected { return Color(CAColorToken.blue) }
+        if isHovered { return Color(CAColorToken.white).opacity(0.08) }
         return .clear
     }
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: CZSpacing.xs.value) {
+            HStack(spacing: CASpacing.xs.value) {
                 Image(systemName: pane.systemImage)
                     .font(.system(size: 14, weight: .medium))
                     .frame(width: 20)
@@ -144,15 +144,15 @@ private struct SidebarItem: View {
                     .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(isSelected ? Color(CZColorToken.white) : Color(CZColorToken.lightBlue))
-            .padding(.horizontal, CZSpacing.s.value)
+            .foregroundStyle(isSelected ? Color(CAColorToken.white) : Color(CAColorToken.lightBlue))
+            .padding(.horizontal, CASpacing.s.value)
             .frame(height: 40)
             .background(Capsule().fill(fill))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .animation(.cz(.fast), value: isHovered)
+        .animation(.ca(.fast), value: isHovered)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

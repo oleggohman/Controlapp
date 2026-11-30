@@ -33,10 +33,10 @@ public struct ContextsPaneContent: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.m.value) {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             toolbar
             if let error = model.errorMessage {
-                CZAlertBanner(title: "Could not change the context", message: error,
+                CAAlertBanner(title: "Could not change the context", message: error,
                               actionTitle: "Dismiss") { model.errorMessage = nil }
             }
             outlineCard
@@ -59,27 +59,27 @@ public struct ContextsPaneContent: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
-        HStack(spacing: CZSpacing.xs.value) {
+        HStack(spacing: CASpacing.xs.value) {
             Button {
                 editorRequest = EditorRequest(draft: model.newDraft(parentID: nil))
             } label: {
                 Label("Add context", systemImage: "plus")
             }
-            .buttonStyle(.cz(.primary, size: .small))
+            .buttonStyle(.ca(.primary, size: .small))
             Button {
                 editorRequest = EditorRequest(draft: model.newDraft(parentID: model.selectedID))
             } label: {
                 Label("Add child", systemImage: "arrow.turn.down.right")
             }
-            .buttonStyle(.cz(.inverted, size: .small))
+            .buttonStyle(.ca(.inverted, size: .small))
             .disabled(model.selectedID == nil)
             Button("Edit") { edit(model.selectedID) }
-                .buttonStyle(.cz(.inverted, size: .small))
+                .buttonStyle(.ca(.inverted, size: .small))
                 .disabled(model.selectedID == nil)
             Button("Remove") { confirmRemoval(model.selectedID) }
-                .buttonStyle(.cz(.inverted, size: .small))
+                .buttonStyle(.ca(.inverted, size: .small))
                 .disabled(model.selectedID == nil)
-            Spacer(minLength: CZSpacing.s.value)
+            Spacer(minLength: CASpacing.s.value)
         }
     }
 
@@ -88,7 +88,7 @@ public struct ContextsPaneContent: View {
     private var outlineCard: some View {
         let rows = model.rows
         let threshold = model.coordinator.settings.minimumConfidence
-        return CZCard {
+        return CACard {
             VStack(alignment: .leading, spacing: 0) {
                 OutlineHeader(model: model)
                 if rows.isEmpty {
@@ -96,7 +96,7 @@ public struct ContextsPaneContent: View {
                 }
                 ForEach(rows) { row in
                     Rectangle()
-                        .fill(Color.czBorder)
+                        .fill(Color.caBorder)
                         .frame(height: 1)
                     ContextRowView(
                         row: row,
@@ -112,25 +112,25 @@ public struct ContextsPaneContent: View {
                     Text("Drag a context onto another to nest it, or onto the column header to move it to the top level. "
                         + "The mark on each bar is the confidence threshold.")
                         .font(.system(size: 12))
-                        .foregroundStyle(Color.czCaption)
+                        .foregroundStyle(Color.caCaption)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, CZSpacing.s.value)
+                        .padding(.top, CASpacing.s.value)
                 }
             }
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: CZSpacing.s.value) {
+        VStack(spacing: CASpacing.s.value) {
             Image(systemName: MainPane.contexts.systemImage)
                 .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color(CZColorToken.mediumBlue))
+                .foregroundStyle(Color(CAColorToken.mediumBlue))
             Text("No contexts yet. Add one for each place or situation, such as Home or Work.")
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, CZSpacing.xl.value)
+        .padding(.vertical, CASpacing.xl.value)
     }
 
     private func edit(_ contextID: UUID?) {
@@ -154,17 +154,17 @@ private struct OutlineHeader: View {
             Text("CONTEXT")
             Spacer()
             Text("CONFIDENCE")
-                .frame(width: ContextRowView.barWidth + ContextRowView.percentWidth + CZSpacing.xs.value,
+                .frame(width: ContextRowView.barWidth + ContextRowView.percentWidth + CASpacing.xs.value,
                        alignment: .leading)
         }
         .font(.system(size: 10, weight: .semibold))
         .tracking(0.6)
-        .foregroundStyle(Color.czSecondaryText)
-        .padding(.horizontal, CZSpacing.xs.value)
-        .padding(.vertical, CZSpacing.xs.value)
+        .foregroundStyle(Color.caSecondaryText)
+        .padding(.horizontal, CASpacing.xs.value)
+        .padding(.vertical, CASpacing.xs.value)
         .background(
-            RoundedRectangle(cornerRadius: CZRadius.xs.value, style: .continuous)
-                .fill(isTargeted ? Color.czSelection : .clear)
+            RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
+                .fill(isTargeted ? Color.caSelection : .clear)
         )
         .dropDestination(for: String.self) { items, _ in
             drop(items, onto: nil, model: model)
@@ -190,38 +190,38 @@ private struct ContextRowView: View {
     @State private var isTargeted = false
 
     var body: some View {
-        HStack(spacing: CZSpacing.xs.value) {
-            HStack(spacing: CZSpacing.xs.value) {
+        HStack(spacing: CASpacing.xs.value) {
+            HStack(spacing: CASpacing.xs.value) {
                 if row.depth > 0 {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.czCaption)
+                        .foregroundStyle(Color.caCaption)
                 }
                 Circle()
                     .fill(Color(row.iconColor))
                     .frame(width: 12, height: 12)
-                    .overlay(Circle().strokeBorder(Color.czBorder, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(Color.caBorder, lineWidth: 1))
                 Text(row.name)
                     .font(.system(size: 14, weight: row.isActive ? .semibold : .medium))
-                    .foregroundStyle(Color.czText)
+                    .foregroundStyle(Color.caText)
                     .lineLimit(1)
                 if row.isActive {
                     Badge(text: row.isForced ? "Active · forced" : "Active", tint: .blue)
                 }
             }
             .padding(.leading, row.indent)
-            Spacer(minLength: CZSpacing.s.value)
+            Spacer(minLength: CASpacing.s.value)
             ConfidenceBar(value: row.confidence, threshold: threshold, highlighted: row.isActive)
                 .frame(width: Self.barWidth, height: 8)
             Text(row.confidenceText)
                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(row.isActive ? Color(CZColorToken.blue) : Color.czSecondaryText)
+                .foregroundStyle(row.isActive ? Color(CAColorToken.blue) : Color.caSecondaryText)
                 .frame(width: Self.percentWidth, alignment: .trailing)
         }
-        .padding(.horizontal, CZSpacing.xs.value)
+        .padding(.horizontal, CASpacing.xs.value)
         .frame(minHeight: 44)
         .background(
-            RoundedRectangle(cornerRadius: CZRadius.xs.value, style: .continuous)
+            RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
                 .fill(background)
         )
         .contentShape(Rectangle())
@@ -230,9 +230,9 @@ private struct ContextRowView: View {
         .draggable(row.id.uuidString) {
             Text(row.name)
                 .font(.system(size: 13, weight: .medium))
-                .padding(.horizontal, CZSpacing.s.value)
-                .padding(.vertical, CZSpacing.xs.value)
-                .background(Capsule().fill(Color.czSurface))
+                .padding(.horizontal, CASpacing.s.value)
+                .padding(.vertical, CASpacing.xs.value)
+                .background(Capsule().fill(Color.caSurface))
         }
         .dropDestination(for: String.self) { items, _ in
             drop(items, onto: row.id, model: model)
@@ -251,9 +251,9 @@ private struct ContextRowView: View {
     }
 
     private var background: Color {
-        if isTargeted { return .czSelection }
-        if isSelected { return .czSelection.opacity(0.7) }
-        if row.isActive { return Color(CZColorToken.blue).opacity(0.08) }
+        if isTargeted { return .caSelection }
+        if isSelected { return .caSelection.opacity(0.7) }
+        if row.isActive { return Color(CAColorToken.blue).opacity(0.08) }
         return .clear
     }
 }
@@ -277,19 +277,19 @@ private struct ConfidenceBar: View {
             let width = proxy.size.width
             let fraction = value.isFinite ? min(max(value, 0), 1) : 0
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.czBorder)
+                Capsule().fill(Color.caBorder)
                 Capsule()
-                    .fill(Color(fraction >= threshold ? CZColorToken.blue : CZColorToken.mediumBlue))
+                    .fill(Color(fraction >= threshold ? CAColorToken.blue : CAColorToken.mediumBlue))
                     .frame(width: width * fraction)
                     .opacity(fraction > 0 ? 1 : 0)
                 Rectangle()
-                    .fill(highlighted ? Color(CZColorToken.darkBlue) : Color(CZColorToken.mediumGray))
+                    .fill(highlighted ? Color(CAColorToken.darkBlue) : Color(CAColorToken.mediumGray))
                     .frame(width: 2, height: proxy.size.height + 6)
                     .offset(x: width * min(max(threshold, 0), 1) - 1)
             }
             .frame(height: proxy.size.height)
         }
-        .animation(.cz(.normal), value: value)
+        .animation(.ca(.normal), value: value)
         .accessibilityHidden(true)
     }
 }
@@ -297,13 +297,13 @@ private struct ConfidenceBar: View {
 /// Small rounded label, e.g. "Active".
 private struct Badge: View {
     let text: String
-    let tint: CZColorToken
+    let tint: CAColorToken
 
     var body: some View {
         Text(text)
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(Color(tint))
-            .padding(.horizontal, CZSpacing.xs.value)
+            .padding(.horizontal, CASpacing.xs.value)
             .padding(.vertical, 2)
             .background(Capsule().fill(Color(tint).opacity(0.15)))
     }
@@ -311,5 +311,5 @@ private struct Badge: View {
 
 extension Color {
     /// Selected / drop-target row fill.
-    static let czSelection = Color.cz(light: .lightestBlue, dark: .mutedBlue)
+    static let caSelection = Color.ca(light: .lightestBlue, dark: .mutedBlue)
 }

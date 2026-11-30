@@ -1,7 +1,7 @@
 # ControlApp
 
 ControlApp is a standalone, context-aware menu-bar automation app for macOS, written in Swift and
-SwiftUI. It uses the CloudZone design system for its visual language, with the system font throughout.
+SwiftUI. It uses the ControlApp design system for its visual language, with the system font throughout.
 
 ControlApp watches the system through **evidence sources**. **Rules** add confidence to **contexts**,
 which are arranged in a tree. When a context wins, ControlApp switches to it and runs the departure
@@ -63,7 +63,7 @@ SwiftPM package with four targets:
 | Target | Kind | Contents |
 |---|---|---|
 | `ControlAppKit` | library | models, context tree, engines, config store, evidence sources, actions, coordinator, view models, design tokens |
-| `ControlAppUI` | library | CloudZone SwiftUI components, main window, sidebar, panes, editors, menu-bar content |
+| `ControlAppUI` | library | ControlApp SwiftUI components, main window, sidebar, panes, editors, menu-bar content |
 | `ControlApp` | executable | `@main` app: `MenuBarExtra` + `Window(id: "main")`, `AppDelegate` owning the coordinator |
 | `SnapshotTool` | executable | headless PNG renderer for the UI (offscreen `NSHostingView` + `cacheDisplay`) |
 

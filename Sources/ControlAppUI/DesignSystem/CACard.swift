@@ -1,8 +1,8 @@
 import SwiftUI
 import ControlAppKit
 
-/// CloudZone card: 2 pt border, radius 20, padding 32, optional title.
-public struct CZCard<Content: View>: View {
+/// ControlApp card: 2 pt border, radius 20, padding 32, optional title.
+public struct CACard<Content: View>: View {
     private let title: String?
     private let content: Content
 
@@ -12,28 +12,28 @@ public struct CZCard<Content: View>: View {
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: CZCardSpec.cornerRadius, style: .continuous)
-        VStack(alignment: .leading, spacing: CZSpacing.s.value) {
+        let shape = RoundedRectangle(cornerRadius: CACardSpec.cornerRadius, style: .continuous)
+        VStack(alignment: .leading, spacing: CASpacing.s.value) {
             if let title {
                 Text(title)
-                    .font(.system(size: CZCardSpec.titleSize, weight: .semibold))
-                    .foregroundStyle(Color.czText)
+                    .font(.system(size: CACardSpec.titleSize, weight: .semibold))
+                    .foregroundStyle(Color.caText)
             }
             content
-                .font(.system(size: CZCardSpec.bodySize, weight: .medium))
+                .font(.system(size: CACardSpec.bodySize, weight: .medium))
         }
-        .padding(CZCardSpec.padding)
+        .padding(CACardSpec.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(shape.fill(Color.czSurface))
-        .overlay(shape.strokeBorder(Color.czBorder, lineWidth: CZCardSpec.borderWidth))
+        .background(shape.fill(Color.caSurface))
+        .overlay(shape.strokeBorder(Color.caBorder, lineWidth: CACardSpec.borderWidth))
     }
 }
 
-/// Severity of a `CZAlertBanner`.
-public enum CZAlertKind: Sendable {
+/// Severity of a `CAAlertBanner`.
+public enum CAAlertKind: Sendable {
     case error, warning, success
 
-    var tint: CZColorToken {
+    var tint: CAColorToken {
         switch self {
         case .error: .red
         case .warning: .orange
@@ -50,17 +50,17 @@ public enum CZAlertKind: Sendable {
     }
 }
 
-/// CloudZone error / alert banner: red tint at 20 %, radius 16, padding 24, 12 pt text,
+/// ControlApp error / alert banner: red tint at 20 %, radius 16, padding 24, 12 pt text,
 /// with an optional action (e.g. "Grant access").
-public struct CZAlertBanner: View {
-    private let kind: CZAlertKind
+public struct CAAlertBanner: View {
+    private let kind: CAAlertKind
     private let title: String
     private let message: String?
     private let actionTitle: String?
     private let action: (() -> Void)?
 
     public init(
-        _ kind: CZAlertKind = .error,
+        _ kind: CAAlertKind = .error,
         title: String,
         message: String? = nil,
         actionTitle: String? = nil,
@@ -74,29 +74,29 @@ public struct CZAlertBanner: View {
     }
 
     public var body: some View {
-        let background: CZPaint = kind == .error ? CZAlertSpec.background : .tinted(kind.tint, opacity: 0.2)
-        HStack(alignment: .top, spacing: CZSpacing.s.value) {
+        let background: CAPaint = kind == .error ? CAAlertSpec.background : .tinted(kind.tint, opacity: 0.2)
+        HStack(alignment: .top, spacing: CASpacing.s.value) {
             Image(systemName: kind.symbol)
-                .font(.system(size: CZAlertSpec.fontSize + 4))
+                .font(.system(size: CAAlertSpec.fontSize + 4))
                 .foregroundStyle(Color(kind.tint))
-            VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
+            VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
                 Text(title).fontWeight(.semibold)
                 if let message {
-                    Text(message).foregroundStyle(Color.czSecondaryText)
+                    Text(message).foregroundStyle(Color.caSecondaryText)
                 }
             }
-            .font(.system(size: CZAlertSpec.fontSize))
-            .foregroundStyle(Color.czText)
+            .font(.system(size: CAAlertSpec.fontSize))
+            .foregroundStyle(Color.caText)
             .frame(maxWidth: .infinity, alignment: .leading)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.cz(.secondary, size: .small))
+                    .buttonStyle(.ca(.secondary, size: .small))
             }
         }
-        .padding(CZAlertSpec.padding)
+        .padding(CAAlertSpec.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: CZAlertSpec.cornerRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: CAAlertSpec.cornerRadius, style: .continuous)
                 .fill(background.shapeStyle)
         )
         .accessibilityElement(children: .combine)

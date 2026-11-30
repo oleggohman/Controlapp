@@ -1,10 +1,10 @@
-# Native ControlApp (SwiftUI, CloudZone design)
+# Native ControlApp (SwiftUI, ControlApp design)
 
 ## Overview
 - Build ControlApp, a context-aware menu-bar automation app, as a native Swift/SwiftUI macOS app.
 - Behaviour (see Technical Details): context tree, rules → noisy-OR confidence with depth decay, smoothing,
   sticky/forced contexts, default context, multiple active contexts, departure/arrival actions along the tree walk.
-- Visual language: CloudZone design system. **Token source:** `/Users/oleggohman/.claude/skills/cloudzone-design-system/SKILL.md`.
+- Visual language: ControlApp design system. **Token source:** an external design-system skill (outside the repo).
   **Fonts overridden by user: system font only** (ignore Landour / Wix Madefor rules).
 - Greenfield project.
 
@@ -51,7 +51,7 @@ sizes SMALL 24/16, NORMAL 38/40, LARGE 50/48, HUGE 60/24; disabled bg muted-gray
 Input: 1px muted-gray border, radius 16, min-height 46. Layout: dark-blue sidebar, pale-blue content radius 40.
 
 **Models**
-- `ContextItem { id: UUID, parentID: UUID?, name, iconColor: CZColorToken }`
+- `ContextItem { id: UUID, parentID: UUID?, name, iconColor: CAColorToken }`
 - `Rule { id, type: RuleType, parameter: [String:String], contextID, confidence 0...1, description, negate, enabled }`
 - `ActionItem { id, type: ActionType, parameter: [String:String], contextID, when: .arrival|.departure|.both, delay: TimeInterval, enabled, description }`
 - `Settings { enableSwitching=true, switchSmoothing=true, minimumConfidence=0.75, useDefaultContext=false, defaultContextID?,
@@ -150,12 +150,12 @@ with the coordinator (`registerPendingEdits`, held weakly) and `AppDelegate.appl
 **Files:**
 - Create: `Package.swift`, `.gitignore`
 - Create: `Sources/ControlApp/ControlAppMain.swift` (placeholder `@main` MenuBarExtra with Quit)
-- Create: `Sources/ControlAppKit/Design/CZTokens.swift`
-- Create: `Tests/ControlAppKitTests/CZTokensTests.swift`
+- Create: `Sources/ControlAppKit/Design/CATokens.swift`
+- Create: `Tests/ControlAppKitTests/CATokensTests.swift`
 
 - [x] Package.swift: tools 6.x, macOS 15, Swift 6 mode, targets ControlAppKit / ControlApp / ControlAppKitTests
 - [x] write tests: each color token hex exactly as in Technical Details; spacing scale; radii; durations
-- [x] implement `CZColorToken` (hex + RGB), `CZSpacing`, `CZRadius`, `CZDuration`
+- [x] implement `CAColorToken` (hex + RGB), `CASpacing`, `CARadius`, `CADuration`
 - [x] `swift build` + `swift test --no-parallel` pass
 
 ### Task 2: App bundle script and Info.plist
@@ -295,17 +295,17 @@ with the coordinator (`registerPendingEdits`, held weakly) and `AppDelegate.appl
 - [x] implement `@MainActor @Observable ControlAppCoordinator`
 - [x] tests pass
 
-### Task 12: CloudZone SwiftUI components + snapshot tool
+### Task 12: ControlApp SwiftUI components + snapshot tool
 
 **Files:**
 - Modify: `Package.swift` (add `ControlAppUI` library and `SnapshotTool` executable targets; `ControlApp` depends on `ControlAppUI`)
-- Create: `Sources/ControlAppKit/Design/CZButtonSpec.swift`, `Sources/ControlAppUI/DesignSystem/{Color+CZ,CZButtonStyle,CZCard,CZTextFieldStyle,CZToggleStyle}.swift`
+- Create: `Sources/ControlAppKit/Design/CAButtonSpec.swift`, `Sources/ControlAppUI/DesignSystem/{Color+CA,CAButtonStyle,CACard,CATextFieldStyle,CAToggleStyle}.swift`
 - Create: `Sources/SnapshotTool/main.swift`
-- Create: `Tests/ControlAppKitTests/CZButtonSpecTests.swift`
+- Create: `Tests/ControlAppKitTests/CAButtonSpecTests.swift`
 
 - [x] write tests: variant → bg/fg/hover tokens; size → min-height/radius; disabled → muted-gray
 - [x] implement spec + SwiftUI styles; SnapshotTool renders a component gallery PNG
-      (➕ also `CZAlertBanner` error/warning, `CZComponentGallery`, switch toggle; `swift run SnapshotTool [scene…] [--appearance light|dark|both] [--out DIR]`)
+      (➕ also `CAAlertBanner` error/warning, `CAComponentGallery`, switch toggle; `swift run SnapshotTool [scene…] [--appearance light|dark|both] [--out DIR]`)
 - [x] tests pass, snapshot generated (`build/snapshots/gallery-{light,dark}.png`)
 
 ### Task 13a: Window shell + General pane
@@ -329,7 +329,7 @@ with the coordinator (`registerPendingEdits`, held weakly) and `AppDelegate.appl
       (➕ also source alerts unauthorized/disabled/unavailable, live match state rows, save/update/remove/toggle)
 - [x] implement table (match status dot, description, context, confidence, negate) + editor sheet
       (➕ `RuleTypeInfo.catalog` with per-type fields; card-based table with inline negate checkbox + enable switch and
-      status legend; warning `CZAlertBanner` per unauthorized/disabled source; editor offers source suggestions and
+      status legend; warning `CAAlertBanner` per unauthorized/disabled source; editor offers source suggestions and
       "Scan for networks" for Wi-Fi types; empty description saved as a parameter summary;
       `PreviewFixtures` gained an unauthorized Wi-Fi source, preview suggestions and a disabled rule)
 - [x] tests pass, snapshot (`build/snapshots/{rules,rule-editor}-{light,dark}.png`)
@@ -340,8 +340,8 @@ with the coordinator (`registerPendingEdits`, held weakly) and `AppDelegate.appl
       (➕ validation delegates to each handler's `validate()`; delay 0–3600 s; running-app bundle ID suggestions; save/update/remove/toggle; row texts)
 - [x] implement table + editor sheet
       (➕ `ActionTypeInfo.catalog` with per-type fields; card table: icon + description/type, context, when badge, delay, enable switch;
-      "Test action" in toolbar, row menu and editor with `CZAlertBanner` (new `.success` kind); running-app chips for bundle IDs;
-      shared `CZSwitchToggleStyle` now honours `labelsHidden()` (fixes tall rows), RulesPane height workaround removed;
+      "Test action" in toolbar, row menu and editor with `CAAlertBanner` (new `.success` kind); running-app chips for bundle IDs;
+      shared `CASwitchToggleStyle` now honours `labelsHidden()` (fixes tall rows), RulesPane height workaround removed;
       `PreviewFixtures` uses `.standard` performer with no-op actuators)
 - [x] tests pass, snapshot (`build/snapshots/{actions,action-editor,action-editor-script}-{light,dark}.png`)
 

@@ -14,13 +14,13 @@ struct PaneContainer<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PaneHeader(pane: pane)
-                .padding(.horizontal, CZSpacing.xl.value)
-                .padding(.top, CZSpacing.xl.value)
-                .padding(.bottom, CZSpacing.m.value)
+                .padding(.horizontal, CASpacing.xl.value)
+                .padding(.top, CASpacing.xl.value)
+                .padding(.bottom, CASpacing.m.value)
             ScrollView {
                 content
-                    .padding(.horizontal, CZSpacing.xl.value)
-                    .padding(.bottom, CZSpacing.xl.value)
+                    .padding(.horizontal, CASpacing.xl.value)
+                    .padding(.bottom, CASpacing.xl.value)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .scrollContentBackground(.hidden)
@@ -33,13 +33,13 @@ struct PaneHeader: View {
     let pane: MainPane
 
     var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
             Text(pane.title)
                 .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(Color.czText)
+                .foregroundStyle(Color.caText)
             Text(pane.subtitle)
                 .font(.system(size: 14))
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
         }
     }
 }

@@ -21,10 +21,10 @@ public struct RuleEditor: View {
     private var isWiFi: Bool { draft.type == .wifiSSID || draft.type == .wifiBSSID }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.m.value) {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             Text(draft.isNew ? "New rule" : "Edit rule")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Color.czText)
+                .foregroundStyle(Color.caText)
 
             typePicker
 
@@ -40,7 +40,7 @@ public struct RuleEditor: View {
 
             confidenceRow
 
-            VStack(alignment: .leading, spacing: CZSpacing.s.value) {
+            VStack(alignment: .leading, spacing: CASpacing.s.value) {
                 Toggle(isOn: $draft.negate) {
                     ToggleLabel("Negate", caption: "Match when this evidence is absent.")
                 }
@@ -48,31 +48,31 @@ public struct RuleEditor: View {
                     ToggleLabel("Enabled", caption: "Disabled rules are kept but never evaluated.")
                 }
             }
-            .toggleStyle(.czSwitch)
+            .toggleStyle(.caSwitch)
 
-            CZTextField("Description (optional)", text: $draft.description)
+            CATextField("Description (optional)", text: $draft.description)
             if draft.description.isEmpty {
                 Text("Shown as “\(model.summary(type: draft.type, parameter: draft.parameter))”")
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.czCaption)
-                    .padding(.top, -CZSpacing.xs.value)
+                    .foregroundStyle(Color.caCaption)
+                    .padding(.top, -CASpacing.xs.value)
             }
 
             if let error = model.errorMessage {
-                CZAlertBanner(title: "Could not save the rule", message: error)
+                CAAlertBanner(title: "Could not save the rule", message: error)
             }
 
             buttons
         }
-        .padding(CZSpacing.l.value)
+        .padding(CASpacing.l.value)
         .frame(width: 560)
-        .background(Color.czSurface)
+        .background(Color.caSurface)
     }
 
     // MARK: Sections
 
     private var typePicker: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xs.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             FieldLabel("Evidence")
             Picker("Evidence", selection: Binding(get: { draft.type }, set: { draft.changeType(to: $0) })) {
                 ForEach(RuleTypeInfo.catalog) { info in
@@ -92,7 +92,7 @@ public struct RuleEditor: View {
     private var suggestionsSection: some View {
         let suggestions = model.suggestions(for: draft.type)
         if !suggestions.isEmpty || isWiFi {
-            VStack(alignment: .leading, spacing: CZSpacing.xs.value) {
+            VStack(alignment: .leading, spacing: CASpacing.xs.value) {
                 HStack {
                     FieldLabel("Suggestions")
                     Spacer()
@@ -107,17 +107,17 @@ public struct RuleEditor: View {
                             Label(isScanning ? "Scanning…" : "Scan for networks",
                                   systemImage: "antenna.radiowaves.left.and.right")
                         }
-                        .buttonStyle(.cz(.link, size: .small))
+                        .buttonStyle(.ca(.link, size: .small))
                         .disabled(isScanning || model.sourceAlert(for: draft.type) != nil)
                     }
                 }
                 if suggestions.isEmpty {
                     Text("Nothing seen yet.")
                         .font(.system(size: 12))
-                        .foregroundStyle(Color.czCaption)
+                        .foregroundStyle(Color.caCaption)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: CZSpacing.xs.value)],
-                              alignment: .leading, spacing: CZSpacing.xs.value) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: CASpacing.xs.value)],
+                              alignment: .leading, spacing: CASpacing.xs.value) {
                         ForEach(suggestions.prefix(12), id: \.self) { suggestion in
                             SuggestionChip(
                                 suggestion: suggestion,
@@ -135,9 +135,9 @@ public struct RuleEditor: View {
     @ViewBuilder
     private var parameterFields: some View {
         if let info {
-            VStack(alignment: .leading, spacing: CZSpacing.s.value) {
+            VStack(alignment: .leading, spacing: CASpacing.s.value) {
                 ForEach(info.fields) { field in
-                    VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
+                    VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
                         fieldEditor(field)
                         if let message = visibleIssue(field.key) {
                             IssueText(message)
@@ -148,7 +148,7 @@ public struct RuleEditor: View {
         } else {
             Text("This rule type has no editor; its parameters are kept as they are.")
                 .font(.system(size: 12))
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
         }
     }
 
@@ -156,11 +156,11 @@ public struct RuleEditor: View {
     private func fieldEditor(_ field: RuleField) -> some View {
         switch field.kind {
         case .text:
-            CZTextField(field.label, text: parameter(field.key))
+            CATextField(field.label, text: parameter(field.key))
         case .choice(let choices):
-            HStack(spacing: CZSpacing.s.value) {
+            HStack(spacing: CASpacing.s.value) {
                 FieldLabel(field.label)
-                Spacer(minLength: CZSpacing.s.value)
+                Spacer(minLength: CASpacing.s.value)
                 Picker(field.label, selection: parameter(field.key)) {
                     if !choices.contains(where: { $0.value == draft.parameter[field.key] }) {
                         Text("Choose…").tag(draft.parameter[field.key] ?? "")
@@ -174,9 +174,9 @@ public struct RuleEditor: View {
                 .frame(width: 220)
             }
         case .context:
-            HStack(spacing: CZSpacing.s.value) {
+            HStack(spacing: CASpacing.s.value) {
                 FieldLabel(field.label)
-                Spacer(minLength: CZSpacing.s.value)
+                Spacer(minLength: CASpacing.s.value)
                 Picker(field.label, selection: parameter(field.key)) {
                     if UUID(uuidString: draft.parameter[field.key] ?? "") == nil {
                         Text("Choose…").tag(draft.parameter[field.key] ?? "")
@@ -193,10 +193,10 @@ public struct RuleEditor: View {
     }
 
     private var contextPicker: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xxs.value) {
-            HStack(spacing: CZSpacing.s.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
+            HStack(spacing: CASpacing.s.value) {
                 FieldLabel("Points to context")
-                Spacer(minLength: CZSpacing.s.value)
+                Spacer(minLength: CASpacing.s.value)
                 Picker("Points to context", selection: $draft.contextID) {
                     if draft.contextID == nil {
                         Text("Choose…").tag(UUID?.none)
@@ -216,13 +216,13 @@ public struct RuleEditor: View {
     }
 
     private var confidenceRow: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.xs.value) {
+        VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             HStack {
                 FieldLabel("Confidence")
                 Spacer()
                 Text(draft.confidence, format: .percent.precision(.fractionLength(0)))
                     .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color(CZColorToken.blue))
+                    .foregroundStyle(Color(CAColorToken.blue))
             }
             // No `step`: on macOS it draws a tick mark per step. Round to whole percents instead.
             Slider(value: Binding(get: { draft.confidence },
@@ -236,19 +236,19 @@ public struct RuleEditor: View {
             }
             .labelsHidden()
             .font(.system(size: 11))
-            .foregroundStyle(Color.czSecondaryText)
-            .tint(Color(CZColorToken.blue))
+            .foregroundStyle(Color.caSecondaryText)
+            .tint(Color(CAColorToken.blue))
         }
     }
 
     private var buttons: some View {
-        HStack(spacing: CZSpacing.xs.value) {
+        HStack(spacing: CASpacing.xs.value) {
             Spacer()
             Button("Cancel") {
                 model.errorMessage = nil
                 onDone()
             }
-            .buttonStyle(.cz(.secondary, size: .small))
+            .buttonStyle(.ca(.secondary, size: .small))
             .keyboardShortcut(.cancelAction)
             Button(draft.isNew ? "Add" : "Save") {
                 if model.save(draft) {
@@ -257,7 +257,7 @@ public struct RuleEditor: View {
                     showAllIssues = true
                 }
             }
-            .buttonStyle(.cz(.primary, size: .small))
+            .buttonStyle(.ca(.primary, size: .small))
             .keyboardShortcut(.defaultAction)
         }
     }
@@ -289,7 +289,7 @@ struct FieldLabel: View {
     var body: some View {
         Text(text)
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Color.czSecondaryText)
+            .foregroundStyle(Color.caSecondaryText)
     }
 }
 
@@ -303,7 +303,7 @@ struct IssueText: View {
     var body: some View {
         Label(text, systemImage: "exclamationmark.circle.fill")
             .font(.system(size: 11))
-            .foregroundStyle(Color.czDangerText)
+            .foregroundStyle(Color.caDangerText)
     }
 }
 
@@ -320,10 +320,10 @@ struct ToggleLabel: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.czText)
+                .foregroundStyle(Color.caText)
             Text(caption)
                 .font(.system(size: 11))
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
         }
     }
 }
@@ -335,22 +335,22 @@ private struct SuggestionChip: View {
     let action: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: CZRadius.xs.value, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
         Button(action: action) {
-            HStack(spacing: CZSpacing.xs.value) {
+            HStack(spacing: CASpacing.xs.value) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle")
-                    .foregroundStyle(Color(CZColorToken.blue))
+                    .foregroundStyle(Color(CAColorToken.blue))
                 Text(suggestion.description)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .foregroundStyle(Color.czText)
+                    .foregroundStyle(Color.caText)
                 Spacer(minLength: 0)
             }
             .font(.system(size: 12, weight: .medium))
-            .padding(.horizontal, CZSpacing.s.value)
-            .padding(.vertical, CZSpacing.xs.value)
-            .background(shape.fill(isSelected ? Color.czSelection : Color.czSurface))
-            .overlay(shape.strokeBorder(isSelected ? Color(CZColorToken.blue) : Color.czBorder, lineWidth: 1))
+            .padding(.horizontal, CASpacing.s.value)
+            .padding(.vertical, CASpacing.xs.value)
+            .background(shape.fill(isSelected ? Color.caSelection : Color.caSurface))
+            .overlay(shape.strokeBorder(isSelected ? Color(CAColorToken.blue) : Color.caBorder, lineWidth: 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)

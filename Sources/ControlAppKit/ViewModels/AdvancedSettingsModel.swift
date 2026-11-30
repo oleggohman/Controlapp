@@ -88,7 +88,7 @@ public final class AdvancedSettingsModel {
         }
     }
 
-    public static func color(for level: LogLevel) -> CZColorToken {
+    public static func color(for level: LogLevel) -> CAColorToken {
         switch level {
         case .info: .blue
         case .warning: .orange

@@ -7,9 +7,9 @@ public struct ContextItem: Identifiable, Codable, Hashable, Sendable {
     public var parentID: UUID?
     public var name: String
     /// Tint used for the menu-bar icon and context lists.
-    public var iconColor: CZColorToken
+    public var iconColor: CAColorToken
 
-    public init(id: UUID = UUID(), parentID: UUID? = nil, name: String, iconColor: CZColorToken = .blue) {
+    public init(id: UUID = UUID(), parentID: UUID? = nil, name: String, iconColor: CAColorToken = .blue) {
         self.id = id
         self.parentID = parentID
         self.name = name

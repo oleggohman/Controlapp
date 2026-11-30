@@ -34,13 +34,13 @@ public struct ActionsPaneContent: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: CZSpacing.m.value) {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             toolbar
             if let result = model.testResult {
                 ActionTestBanner(result: result) { model.testResult = nil }
             }
             if let error = model.errorMessage {
-                CZAlertBanner(title: "Could not change the action", message: error,
+                CAAlertBanner(title: "Could not change the action", message: error,
                               actionTitle: "Dismiss") { model.errorMessage = nil }
             }
             tableCard
@@ -63,27 +63,27 @@ public struct ActionsPaneContent: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
-        HStack(spacing: CZSpacing.xs.value) {
+        HStack(spacing: CASpacing.xs.value) {
             Button {
                 editorRequest = ActionEditorRequest(draft: model.newDraft(contextID: nil))
             } label: {
                 Label("Add action", systemImage: "plus")
             }
-            .buttonStyle(.cz(.primary, size: .small))
+            .buttonStyle(.ca(.primary, size: .small))
             .disabled(model.contextOptions.isEmpty)
             Button("Edit") { edit(model.selectedID) }
-                .buttonStyle(.cz(.inverted, size: .small))
+                .buttonStyle(.ca(.inverted, size: .small))
                 .disabled(model.selectedID == nil)
             Button("Remove") { confirmRemoval(model.selectedID) }
-                .buttonStyle(.cz(.inverted, size: .small))
+                .buttonStyle(.ca(.inverted, size: .small))
                 .disabled(model.selectedID == nil)
-            Spacer(minLength: CZSpacing.s.value)
+            Spacer(minLength: CASpacing.s.value)
             Button {
                 test(model.selectedID)
             } label: {
                 Label(model.isTesting ? "Testing…" : "Test action", systemImage: "play.fill")
             }
-            .buttonStyle(.cz(.secondary, size: .small))
+            .buttonStyle(.ca(.secondary, size: .small))
             .disabled(model.selectedID == nil || model.isTesting)
             .help("Run the selected action now")
         }
@@ -93,7 +93,7 @@ public struct ActionsPaneContent: View {
 
     private var tableCard: some View {
         let rows = model.rows
-        return CZCard {
+        return CACard {
             VStack(alignment: .leading, spacing: 0) {
                 ActionTableHeader()
                 if rows.isEmpty {
@@ -101,7 +101,7 @@ public struct ActionsPaneContent: View {
                 }
                 ForEach(rows) { row in
                     Rectangle()
-                        .fill(Color.czBorder)
+                        .fill(Color.caBorder)
                         .frame(height: 1)
                     ActionRowView(
                         row: row,
@@ -118,18 +118,18 @@ public struct ActionsPaneContent: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: CZSpacing.s.value) {
+        VStack(spacing: CASpacing.s.value) {
             Image(systemName: MainPane.actions.systemImage)
                 .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color(CZColorToken.mediumBlue))
+                .foregroundStyle(Color(CAColorToken.mediumBlue))
             Text(model.contextOptions.isEmpty
                  ? "Add a context first, then add actions that run when you arrive or leave."
                  : "No actions yet. Add one to open apps, run scripts or change settings when a context changes.")
-                .foregroundStyle(Color.czSecondaryText)
+                .foregroundStyle(Color.caSecondaryText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, CZSpacing.xl.value)
+        .padding(.vertical, CASpacing.xl.value)
     }
 
     private func edit(_ actionID: UUID?) {
@@ -155,10 +155,10 @@ struct ActionTestBanner: View {
 
     var body: some View {
         if let onDismiss {
-            CZAlertBanner(result.isSuccess ? .success : .error, title: title, message: result.message,
+            CAAlertBanner(result.isSuccess ? .success : .error, title: title, message: result.message,
                           actionTitle: "Dismiss", action: onDismiss)
         } else {
-            CZAlertBanner(result.isSuccess ? .success : .error, title: title, message: result.message)
+            CAAlertBanner(result.isSuccess ? .success : .error, title: title, message: result.message)
         }
     }
 
@@ -178,7 +178,7 @@ private enum ActionColumn {
 
 private struct ActionTableHeader: View {
     var body: some View {
-        HStack(spacing: CZSpacing.s.value) {
+        HStack(spacing: CASpacing.s.value) {
             Color.clear.frame(width: ActionColumn.icon, height: 1)
             Text("ACTION").frame(maxWidth: .infinity, alignment: .leading)
             Text("CONTEXT").frame(width: ActionColumn.context, alignment: .leading)
@@ -188,9 +188,9 @@ private struct ActionTableHeader: View {
         }
         .font(.system(size: 10, weight: .semibold))
         .tracking(0.6)
-        .foregroundStyle(Color.czSecondaryText)
-        .padding(.horizontal, CZSpacing.xs.value)
-        .padding(.vertical, CZSpacing.xs.value)
+        .foregroundStyle(Color.caSecondaryText)
+        .padding(.horizontal, CASpacing.xs.value)
+        .padding(.vertical, CASpacing.xs.value)
     }
 }
 
@@ -205,33 +205,33 @@ private struct ActionRowView: View {
     @Binding var enabled: Bool
 
     var body: some View {
-        HStack(spacing: CZSpacing.s.value) {
+        HStack(spacing: CASpacing.s.value) {
             Image(systemName: row.systemImage)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color(row.enabled ? CZColorToken.blue : .lightGray))
+                .foregroundStyle(Color(row.enabled ? CAColorToken.blue : .lightGray))
                 .frame(width: ActionColumn.icon, height: ActionColumn.icon)
                 .background(
-                    RoundedRectangle(cornerRadius: CZRadius.xs.value, style: .continuous)
-                        .fill(Color(CZColorToken.blue).opacity(0.12))
+                    RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
+                        .fill(Color(CAColorToken.blue).opacity(0.12))
                 )
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.description)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(row.enabled ? Color.czText : Color.czSecondaryText)
+                    .foregroundStyle(row.enabled ? Color.caText : Color.caSecondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(row.typeTitle)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.czSecondaryText)
+                    .foregroundStyle(Color.caSecondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: CZSpacing.xs.value) {
+            HStack(spacing: CASpacing.xs.value) {
                 Circle()
-                    .fill(row.contextColor.map { Color($0) } ?? Color.czCaption)
+                    .fill(row.contextColor.map { Color($0) } ?? Color.caCaption)
                     .frame(width: 10, height: 10)
                 Text(row.contextName)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.czText)
+                    .foregroundStyle(Color.caText)
                     .lineLimit(1)
             }
             .frame(width: ActionColumn.context, alignment: .leading)
@@ -239,18 +239,18 @@ private struct ActionRowView: View {
                 .frame(width: ActionColumn.when, alignment: .leading)
             Text(row.delayText)
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(row.delay > 0 ? Color.czText : Color.czCaption)
+                .foregroundStyle(row.delay > 0 ? Color.caText : Color.caCaption)
                 .frame(width: ActionColumn.delay, alignment: .trailing)
             Toggle("Enabled", isOn: $enabled)
-                .toggleStyle(.czSwitch)
+                .toggleStyle(.caSwitch)
                 .labelsHidden()
                 .frame(width: ActionColumn.enabled)
         }
-        .padding(.horizontal, CZSpacing.xs.value)
+        .padding(.horizontal, CASpacing.xs.value)
         .frame(minHeight: 52)
         .background(
-            RoundedRectangle(cornerRadius: CZRadius.xs.value, style: .continuous)
-                .fill(isSelected ? Color.czSelection.opacity(0.7) : .clear)
+            RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
+                .fill(isSelected ? Color.caSelection.opacity(0.7) : .clear)
         )
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { onEdit() }
@@ -273,7 +273,7 @@ private struct WhenBadge: View {
     let when: ActionWhen
     let text: String
 
-    private var tint: CZColorToken {
+    private var tint: CAColorToken {
         switch when {
         case .arrival: .blue
         case .departure: .purple
@@ -294,7 +294,7 @@ private struct WhenBadge: View {
             .labelStyle(.titleAndIcon)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(Color(tint))
-            .padding(.horizontal, CZSpacing.xs.value)
+            .padding(.horizontal, CASpacing.xs.value)
             .padding(.vertical, 3)
             .background(Capsule().fill(Color(tint).opacity(0.14)))
             .lineLimit(1)

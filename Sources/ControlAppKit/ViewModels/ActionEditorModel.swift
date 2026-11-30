@@ -143,7 +143,7 @@ public struct ActionRow: Identifiable, Hashable, Sendable {
     /// The action's description, or a summary of its parameters when empty.
     public var description: String
     public var contextName: String
-    public var contextColor: CZColorToken?
+    public var contextColor: CAColorToken?
     public var when: ActionWhen
     public var whenText: String
     public var delay: TimeInterval
