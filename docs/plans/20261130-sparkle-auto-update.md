@@ -1,0 +1,158 @@
+# Sparkle auto-update, signed + notarized GitHub releases
+
+## Overview
+- Add in-app auto-update to ControlApp with Sparkle 2 (SPM).
+- Behaviour (user decision): check daily in the background, show Sparkle's standard dialog and ask before installing;
+  "Check for Updates…" in the menu bar; General pane toggles "Check for updates automatically" and
+  "Install updates automatically" plus "Check Now".
+- Distribution (user decision): each version = GitHub Release `vX.Y.Z` with `ControlApp-X.Y.Z.zip`;
+  feed `https://oleggohman.github.io/Controlapp/appcast.xml` on GitHub Pages (`gh-pages` branch).
+- Signing (user decision): Developer ID Application (team 6QYNDF2363) + hardened runtime + notarization + stapling;
+  Sparkle EdDSA signature on every archive.
+- Then: sign, notarize and release v1.0.0 to GitHub (user request).
+
+## Context (from discovery)
+- SwiftPM package `ControlApp` (macOS 15, Swift 6): ControlAppKit, ControlAppUI, ControlApp (exe), SnapshotTool, tests.
+- `scripts/build-app.sh` assembles `build/ControlApp.app`, ad-hoc signed, no Frameworks dir.
+- `Resources/Info.plist`: `me.ohlz.ControlApp`, version 2.0.0 (1), LSUIElement. Version is reset to **1.0.0 (1)**
+  intentionally: nothing has been released yet. Update any README/test mentioning 2.0.0.
+- The app needs hardened-runtime entitlements: AppleScript actions run `osascript` (Apple Events attributed to ControlApp),
+  Wi-Fi SSID needs Location (CoreWLAN + CLLocationManager).
+- Keychain: one "Developer ID Application: Oleg Gohman (6QYNDF2363)". Env vars AppleIDENTITY, ApplePrivateKey,
+  AppleStoreAPIKey, AppleIssuerID set (values never printed/committed/logged). notarytool 1.1.4.
+- GitHub repo oleggohman/Controlapp (public): `main` = 34285b3; no Pages, no releases.
+
+## Branch / worktree
+- Tasks 1–6 in a git worktree `.claude/worktrees/sparkle` (gitignored path) on branch `feat/sparkle-auto-update`
+  forked from `feat/native-controlapp` (= origin/main 34285b3). `git worktree add` runs outside the sandbox.
+- After Tasks 1–6: code review → fix → re-review (user's loop), then merge = push the branch to `origin/main`,
+  then Trivy. Task 7 releases only from that pushed `main` commit (`gh release create --target <sha>`).
+
+## Development Approach
+- TDD for all Swift logic (Swift Testing, `swift test --no-parallel`, never parallel).
+- Sparkle is a thin adapter (not unit-tested); app logic sits behind a fakeable protocol in ControlAppKit.
+- Secrets: the EdDSA private key lives only in the login Keychain (Sparkle `generate_keys`). Only the public key goes
+  into Info.plist. The notary API key is used via a keychain profile; if `ApplePrivateKey` holds key contents, it is
+  written to a `mktemp` file (mode 600) and deleted in a `trap`.
+- Keychain access by `codesign`, `generate_keys`, `notarytool` may need GUI "Allow" clicks and must run outside the
+  sandbox — user-interaction point; agents report it instead of looping.
+- Build/test need `dangerouslyDisableSandbox: true` (SwiftPM manifest sandbox).
+
+## Testing Strategy
+- Unit tests: updater settings model, menu item enablement, Info.plist Sparkle keys, entitlements file keys,
+  version/build-number helper.
+- Script self-checks: bundle layout (rpath, framework present, `codesign --verify --deep --strict`).
+- `scripts/release.sh X.Y.Z --dry-run`: Developer ID signing + appcast generation without notarization/upload; verified
+  with `codesign -dv` (runtime flag, team), `codesign --verify --deep --strict`, `sign_update --verify`.
+- Snapshots: General pane Updates card; menu bar preview with "Check for Updates…".
+
+## Solution Overview
+- `Package.swift`: `.package(url: "https://github.com/sparkle-project/Sparkle", exact: <latest stable 2.x>)`, ControlApp target only.
+- Bundle (`build-app.sh`, shared by release.sh): copy `$(swift build -c release --show-bin-path)/Sparkle.framework`
+  (fallback `.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework`) with `ditto`
+  into `Contents/Frameworks`; **delete `Sparkle.framework/Versions/B/XPCServices`** (not needed for a non-sandboxed app);
+  `install_name_tool -add_rpath @executable_path/../Frameworks` on the binary before signing.
+- Signing order (never `--deep`), each with `codesign -f -s "$IDENTITY" -o runtime --timestamp`:
+  1. `Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate`
+  2. `Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app`
+  3. `Contents/Frameworks/Sparkle.framework`
+  4. the app with `--entitlements Resources/ControlApp.entitlements`
+  Dev path (`build-app.sh` default) signs ad-hoc (`-`) in the same order but WITHOUT `-o runtime` and with `--timestamp=none`
+  (hardened runtime + ad-hoc trips library validation); only the Developer ID path adds `-o runtime --timestamp`.
+- Entitlements `Resources/ControlApp.entitlements`: `com.apple.security.automation.apple-events` = true,
+  `com.apple.security.personal-information.location` = true. Only the main app gets them.
+- Kit: `UpdateController` protocol + `UpdatesSettingsModel` (@Observable); `NoUpdateController` for previews.
+- App: `SparkleUpdateController` wrapping `SPUStandardUpdaterController(startingUpdater: true, updaterDelegate:, userDriverDelegate:)`;
+  KVO callbacks hop to MainActor (`Task { @MainActor }` / `MainActor.assumeIsolated`); user driver delegate sets
+  `supportsGentleScheduledUpdateReminders = true` (LSUIElement app).
+- Sparkle tools: use `.build/artifacts/sparkle/Sparkle/bin/{generate_keys,sign_update,generate_appcast}` from the SPM
+  artifact (version-matched). Only if absent: download the matching release tarball with pinned SHA-256 to `.tools/`.
+- Versioning helper (pure, unit-tested, in ControlAppKit + a tiny CLI entry in SnapshotTool or a `ReleaseTool` exe):
+  given published appcast items and requested X.Y.Z → CFBundleVersion = max(sparkle:version)+1 (1 if none);
+  abort if X.Y.Z ≤ latest shortVersionString. Missing/empty feed → next build 1. The feed is read from git
+  (`git fetch origin gh-pages && git show origin/gh-pages:appcast.xml`; absent branch/file = empty feed), never over HTTP.
+  The tag-exists check (`git ls-remote --tags origin vX.Y.Z`) lives in release.sh, keeping the helper pure.
+- `scripts/release.sh X.Y.Z [--dry-run] [--reuse-bundle]` (`--reuse-bundle` notarizes/releases the exact bundle produced by the
+  preceding dry-run after re-verifying its signature and version, so the manually tested build is the shipped one):
+  1. refuse on dirty tree; require HEAD == origin/main (unless --dry-run); require Info.plist version == X.Y.Z and
+     build == helper's next build (the bump is a separate committed step: `scripts/bump-version.sh X.Y.Z`, which uses the helper).
+     Dry-run never modifies tracked files.
+  2. build bundle (Developer ID, order above); `codesign --verify --deep --strict --verbose=2`.
+  3. `ditto -c -k --sequesterRsrc --keepParent` zip → `notarytool submit --wait --keychain-profile ControlApp`
+     (profile created if missing: `notarytool store-credentials ControlApp --key <p8> --key-id "$AppleStoreAPIKey" --issuer "$AppleIssuerID"`)
+     → `stapler staple` → `stapler validate` → re-zip final `ControlApp-X.Y.Z.zip`. (dry-run: skip notarize/staple.)
+  4. appcast: staging dir `build/release/archives/` = current `appcast.xml` from gh-pages + only the new zip
+     (+ optional `ControlApp-X.Y.Z.md` release notes); `generate_appcast --download-url-prefix
+     "https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/" build/release/archives` (signs with Keychain key);
+     `sign_update --verify` as a check; copy back only `appcast.xml`.
+  5. (not dry-run) `gh release create vX.Y.Z --target <sha> <zip> --notes …` → verify asset URL returns 200 after
+     redirect → then commit + push `appcast.xml` to gh-pages. Feed never points at a 404.
+
+## Implementation Steps
+
+### Task 1: Sparkle embedded in the bundle
+**Files:** Modify `Package.swift`, `scripts/build-app.sh`, `.gitignore` (`.claude/worktrees/`, `.tools/`, `build/`)
+- [x] add Sparkle 2 (latest stable, exact) to the ControlApp target (pinned `exact: "2.10.1"`, latest stable on 2026-11-30; Package.resolved committed)
+- [x] build-app.sh: copy framework (named source path + fallback), delete XPCServices, add rpath, sign inside-out (ad-hoc default; identity via env/arg), self-checks: `otool -l` rpath grep, `otool -L` shows `@rpath/Sparkle.framework`, `codesign --verify --deep --strict`
+- [x] record whether `.build/artifacts/sparkle/Sparkle/bin/` exists (decides Task 4 tooling) — YES: `generate_appcast`, `generate_keys`, `sign_update`, `BinaryDelta` present → no `scripts/sparkle-tools.sh` needed
+- [x] `swift build`, `swift test --no-parallel` pass; `scripts/build-app.sh` passes its self-checks (387 tests). ⚠️ Verified in an rsync copy (`$TMPDIR/ControlAppCheck`): the worktree dir name `sparkle` gives the root package the SwiftPM identity `sparkle`, colliding with the Sparkle dependency (`product 'Sparkle' ... not found in package 'Sparkle'`); symlinks don't help (realpath). Fix: `git worktree move .claude/worktrees/sparkle .claude/worktrees/sparkle-auto-update` (outside sandbox) before Task 2.
+
+### Task 2: Update settings model (Kit, fakeable)
+**Files:** Create `Sources/ControlAppKit/Updates/UpdateController.swift`, `Sources/ControlAppKit/ViewModels/UpdatesSettingsModel.swift`, `Tests/ControlAppKitTests/UpdatesSettingsModelTests.swift`
+- [ ] failing tests first (show red): toggles read/write through controller; "install automatically" disabled while auto-check off; Check Now enabled only when `canCheckForUpdates`; last-check text incl. never
+- [ ] implement protocol, model, `NoUpdateController`
+- [ ] tests pass
+
+### Task 3: Sparkle adapter + UI
+**Files:** Create `Sources/ControlApp/SparkleUpdateController.swift`; Modify `ControlAppMain.swift`, `GeneralPane.swift`, `MenuBarContent.swift`, `MenuBarModel.swift`, `PreviewFixtures.swift`, `SnapshotTool/main.swift`, tests
+- [ ] failing MenuBarModel test for "Check for Updates…" enablement (red first)
+- [ ] SparkleUpdateController: SPUStandardUpdaterController, KVO → MainActor, gentle reminders delegate
+- [ ] General pane "Updates" CZCard (two switches, last-checked caption, Check Now) — snapshot `general` rendered + viewed
+- [ ] menu "Check for Updates…" (NSApp.activate first) — snapshot `menu-bar` rendered + viewed
+- [ ] build + tests pass
+
+### Task 4: Info.plist Sparkle keys, entitlements, EdDSA key
+**Files:** Modify `Resources/Info.plist`, `Tests/ControlAppKitTests/InfoPlistTests.swift`; Create `Resources/ControlApp.entitlements`, `Tests/ControlAppKitTests/EntitlementsTests.swift`; Create `scripts/sparkle-tools.sh` only if SPM `bin/` is absent
+- [ ] failing tests first: plist has SUFeedURL, SUPublicEDKey (non-empty base64, 32 bytes), SUEnableAutomaticChecks=true, SUScheduledCheckInterval=86400, SUAutomaticallyUpdate=false, version 1.0.0 (1); entitlements file parses with both keys
+- [ ] `generate_keys` (reuse existing Keychain key if present; `-p` to print public) → public key into SUPublicEDKey; private key never leaves the Keychain
+- [ ] update Info.plist (1.0.0/1) + README/tests mentioning 2.0.0; build-app.sh signs app with entitlements
+- [ ] tests pass
+
+### Task 5a: Version helper + ReleaseTool CLI
+**Files:** Create `Sources/ControlAppKit/Release/ReleaseVersioning.swift`, `Tests/ControlAppKitTests/ReleaseVersioningTests.swift`, `Sources/ReleaseTool/main.swift` (exe target); Modify `Package.swift`
+- [ ] failing tests first: next build = max+1; 1 for missing/empty appcast; reject X.Y.Z ≤ latest; reject malformed versions; parse appcast items (sparkle:version, shortVersionString)
+- [ ] implement helper + ReleaseTool CLI (`next-build --appcast <file|-> --version X.Y.Z`, empty input = empty feed)
+- [ ] tests pass
+
+### Task 5b: Release scripts (dry-run verified)
+**Files:** Create `scripts/bump-version.sh`, `scripts/release.sh`, `docs/RELEASING.md`
+- [ ] bump-version.sh (edits Info.plist via plutil using the helper); release.sh per Solution Overview (dirty-tree / HEAD==origin/main / version guards; dry-run modifies nothing tracked)
+- [ ] notary profile creation per Solution Overview (temp p8 with trap if needed; never echo values)
+- [ ] run `scripts/release.sh 1.0.0 --dry-run`: verify Developer ID + runtime flag (`codesign -dv`), `codesign --verify --deep --strict --verbose=2`, entitlements present (`codesign -d --entitlements -`), appcast item has `sparkle:edSignature`, `sparkle:version`=1, length, url prefix; `sign_update --verify` ok
+- [ ] confirm `generate_appcast` keeps items whose archives are not in the staging dir: run it on a fixture appcast with one fake older item + new zip, check the old item survives (pass `--maximum-versions` explicitly if needed)
+- [ ] `--reuse-bundle` path verified on the dry-run output (signature + version re-check, no rebuild)
+- [ ] RELEASING.md (incl. per-run download-url-prefix note, Keychain prompts, key backup)
+- [ ] tests pass
+
+### Task 6: GitHub Pages feed
+- [ ] create `gh-pages` orphan branch in a worktree at `build/gh-pages` (outside sandbox; `git worktree add --orphan` if git ≥ 2.42 else `--detach` + `checkout --orphan`) with a valid empty RSS `appcast.xml` (Sparkle namespace) + `index.html`; push
+- [ ] enable Pages: `gh api -X POST repos/oleggohman/Controlapp/pages -f 'source[branch]=gh-pages' -f 'source[path]=/'`; wait until the feed URL returns 200 and parses
+- [ ] remove the gh-pages worktree when done (release.sh recreates it as needed)
+
+### Task 7: Review, merge, release v1.0.0
+- [ ] code-reviewer → review-fixer → re-review (max 3 rounds) on `feat/sparkle-auto-update`
+- [ ] merge: CONFIRM WITH USER, then push branch to `origin/main`; Trivy
+- [ ] `scripts/release.sh 1.0.0 --dry-run` on main → launch that hardened-runtime Developer ID bundle → STOP for user manual test (menu bar, Location/SSID rule, an AppleScript action + Automation prompt, Check for Updates → "up to date" from the live feed)
+- [ ] after approval: `scripts/release.sh 1.0.0 --reuse-bundle` (notarize, staple, appcast, GitHub release `v1.0.0` --target main sha, gh-pages push)
+- [ ] verify: `spctl -a -vv -t exec` → "Notarized Developer ID"; `xcrun stapler validate`; asset URL 200; feed contains 1.0.0 item; downloaded zip passes `sign_update --verify`
+
+### Task 8: Verify + docs
+- [ ] full tests, build, snapshots; Trivy
+- [ ] README: Updates section + link to docs/RELEASING.md
+- [ ] move plan to docs/plans/completed/
+
+## Post-Completion
+- End-to-end update test needs a second release (1.0.1): install 1.0.0, release 1.0.1, confirm Sparkle offers and installs it.
+- Back up the Sparkle EdDSA private key (`generate_keys -x <file>`) somewhere safe outside the repo — losing it means existing
+  installs can't verify future updates.
+- Remove the worktree `.claude/worktrees/sparkle` after merge.

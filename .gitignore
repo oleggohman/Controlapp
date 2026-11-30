@@ -6,3 +6,5 @@
 xcuserdata/
 DerivedData/
 *.xcodeproj
+/.tools/
+/.claude/worktrees/

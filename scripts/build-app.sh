@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Builds ControlApp in release mode and assembles an ad-hoc signed
-# build/ControlApp.app bundle. Prints the bundle path on success.
+# Builds ControlApp in release mode and assembles build/ControlApp.app with the
+# Sparkle framework embedded. Prints the bundle path on success.
+#
+# Usage: scripts/build-app.sh [--identity <codesign identity>]
+# The identity may also come from $CODESIGN_IDENTITY. Default "-" signs ad-hoc
+# (no hardened runtime, no timestamp); any other identity signs with the
+# hardened runtime and a secure timestamp.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -8,6 +13,24 @@ APP_NAME="ControlApp"
 PRODUCT="ControlApp"
 APP_DIR="$ROOT/build/$APP_NAME.app"
 PLIST="$ROOT/Resources/Info.plist"
+IDENTITY="${CODESIGN_IDENTITY:--}"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --identity)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "error: --identity needs a value" >&2
+                exit 2
+            fi
+            IDENTITY="$2"
+            shift 2
+            ;;
+        *)
+            echo "usage: $0 [--identity <codesign identity>]" >&2
+            exit 2
+            ;;
+    esac
+done
 
 cd "$ROOT"
 
@@ -21,15 +44,62 @@ if [[ ! -x "$BIN" ]]; then
     exit 1
 fi
 
+# Sparkle.framework: SwiftPM copies it next to the binary; fall back to the
+# resolved binary artifact.
+SPARKLE_SRC="$BIN_DIR/Sparkle.framework"
+if [[ ! -d "$SPARKLE_SRC" ]]; then
+    SPARKLE_SRC="$ROOT/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+fi
+if [[ ! -d "$SPARKLE_SRC" ]]; then
+    echo "error: Sparkle.framework not found (looked in $BIN_DIR and .build/artifacts)" >&2
+    exit 1
+fi
+
 # Assemble a fresh bundle (no .icns: the app uses an SF Symbol menu-bar icon).
 rm -rf "$APP_DIR"
-mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$APP_DIR/Contents/Frameworks"
 cp "$BIN" "$APP_DIR/Contents/MacOS/$PRODUCT"
 cp "$PLIST" "$APP_DIR/Contents/Info.plist"
 printf 'APPL????' > "$APP_DIR/Contents/PkgInfo"
 
-# Ad-hoc signature; identity changes per build, so TCC grants may re-prompt.
-codesign --force --sign - --timestamp=none "$APP_DIR"
-codesign --verify --strict "$APP_DIR"
+FRAMEWORK="$APP_DIR/Contents/Frameworks/Sparkle.framework"
+ditto "$SPARKLE_SRC" "$FRAMEWORK"
+# The XPC services are only needed by sandboxed apps; drop them and their
+# top-level symlink so no dangling link is left in the bundle.
+rm -rf "$FRAMEWORK/Versions/B/XPCServices" "$FRAMEWORK/XPCServices"
+
+# Let the executable find the embedded framework.
+EXE="$APP_DIR/Contents/MacOS/$PRODUCT"
+RPATH="@executable_path/../Frameworks"
+if ! otool -l "$EXE" | grep -q "path $RPATH "; then
+    install_name_tool -add_rpath "$RPATH" "$EXE"
+fi
+
+# Sign inside-out (never --deep). Ad-hoc signing skips the hardened runtime:
+# combined with ad-hoc it trips library validation.
+if [[ "$IDENTITY" == "-" ]]; then
+    SIGN_FLAGS=(--force --sign - --timestamp=none)
+else
+    SIGN_FLAGS=(--force --sign "$IDENTITY" -o runtime --timestamp)
+fi
+codesign "${SIGN_FLAGS[@]}" "$FRAMEWORK/Versions/B/Autoupdate"
+codesign "${SIGN_FLAGS[@]}" "$FRAMEWORK/Versions/B/Updater.app"
+codesign "${SIGN_FLAGS[@]}" "$FRAMEWORK"
+codesign "${SIGN_FLAGS[@]}" "$APP_DIR"
+
+# Self-checks.
+if ! otool -l "$EXE" | grep -q "path $RPATH "; then
+    echo "error: rpath $RPATH missing from $EXE" >&2
+    exit 1
+fi
+if ! otool -L "$EXE" | grep -q "@rpath/Sparkle.framework/"; then
+    echo "error: $EXE does not link @rpath/Sparkle.framework" >&2
+    exit 1
+fi
+if [[ -e "$FRAMEWORK/Versions/B/XPCServices" || -L "$FRAMEWORK/XPCServices" ]]; then
+    echo "error: Sparkle XPCServices still present" >&2
+    exit 1
+fi
+codesign --verify --deep --strict "$APP_DIR"
 
 echo "$APP_DIR"
