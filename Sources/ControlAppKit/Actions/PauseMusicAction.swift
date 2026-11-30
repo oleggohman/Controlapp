@@ -40,7 +40,7 @@ public struct PauseMusicAction: ActionHandler {
                 try await actuator.runAppleScript(Self.pauseScript(bundleID: player.bundleID),
                                                   timeout: Self.scriptTimeout)
             } catch {
-                failures.append("\(player.name): \(Self.reason(error))")
+                failures.append("\(player.name): \(Self.namingPlayers(Self.reason(error)))")
             }
         }
         if !failures.isEmpty {
@@ -51,6 +51,14 @@ public struct PauseMusicAction: ActionHandler {
     /// AppleScript that pauses `bundleID` only while it runs (never launches it).
     static func pauseScript(bundleID: String) -> String {
         "if application id \"\(bundleID)\" is running then tell application id \"\(bundleID)\" to pause"
+    }
+
+    /// `text` with every player's bundle ID (any letter case) replaced by its name: script errors can name apps
+    /// by bundle ID.
+    static func namingPlayers(_ text: String) -> String {
+        players.reduce(text) {
+            $0.replacingOccurrences(of: $1.bundleID, with: $1.name, options: .caseInsensitive)
+        }
     }
 
     private static func reason(_ error: any Error) -> String {

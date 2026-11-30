@@ -40,11 +40,21 @@ public struct NSWorkspaceProbe: WorkspaceProbe {
         }
     }
 
+    /// The name to show for a running app: its localized name, else its bundle's file name, else "Unknown
+    /// application" — never its bundle ID.
+    static func displayName(localizedName: String?, bundleURL: URL?) -> String {
+        let candidates = [localizedName, bundleURL?.deletingPathExtension().lastPathComponent]
+        return candidates.lazy
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? ApplicationCatalog.unknownName
+    }
+
     @MainActor
     private static func app(_ application: NSRunningApplication) -> RunningApp? {
         guard let bundleID = application.bundleIdentifier, !bundleID.isEmpty else { return nil }
         return RunningApp(bundleID: bundleID,
-                          name: application.localizedName ?? bundleID,
+                          name: displayName(localizedName: application.localizedName,
+                                            bundleURL: application.bundleURL),
                           isRegular: application.activationPolicy == .regular)
     }
 }

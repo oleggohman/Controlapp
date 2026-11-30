@@ -1013,8 +1013,8 @@ struct CoordinatorWatchdogTests {
         #expect(harness.handler.performed == ["next"])
         let messages = harness.coordinator.eventLog.entries.map(\.message)
         #expect(harness.coordinator.eventLog.entries.contains {
-            $0.level == .error && $0.message.contains("action \"openApplication\" failed:")
-                && $0.message.contains("Could not open Zoom, Slack")
+            $0.message == "Arrival action \"Open Zoom, Slack +1\" failed: Could not open Zoom, Slack"
+                && $0.level == .error
         })
         #expect(!messages.contains { $0.contains("did not finish within") })
         BundleIDVisibility.assertNone(in: messages)

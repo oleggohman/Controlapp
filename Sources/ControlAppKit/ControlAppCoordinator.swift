@@ -142,7 +142,7 @@ public final class ControlAppCoordinator {
             log("Could not read \(error.file.fileName), using defaults\(backup): \(error.message)", level: .error)
         }
         for action in actions where !action.hasValidDelay {
-            log("Action \"\(Self.label(for: action))\" has an invalid delay and will not run", level: .warning)
+            log("Action \"\(label(for: action))\" has an invalid delay and will not run", level: .warning)
         }
         if !settingsExisted || result.errors.contains(where: { $0.file == .settings }) {
             settings.enabledSources = registry.allSourceIDs
@@ -558,11 +558,11 @@ public final class ControlAppCoordinator {
             let phase = item.phase == .arrival ? "Arrival" : "Departure"
             guard let action = actions.first(where: { $0.id == item.action.id }),
                   action.contextID == item.action.contextID, action.fires(in: item.phase) else {
-                log("\(phase) action \"\(Self.label(for: item.action))\" skipped: "
+                log("\(phase) action \"\(label(for: item.action))\" skipped: "
                     + "it was removed, disabled or changed after it was planned")
                 continue
             }
-            let label = Self.label(for: action)
+            let label = self.label(for: action)
             do {
                 try await performWithWatchdog(action)
                 log("\(phase) action \"\(label)\" performed")
@@ -570,7 +570,7 @@ public final class ControlAppCoordinator {
                 log("\(phase) action \"\(label)\" did not finish within \(Self.seconds(expiry.limit)) s; "
                     + "continuing without it", level: .error)
             } catch {
-                log("\(phase) action \"\(label)\" failed: \(error)", level: .error)
+                log("\(phase) action \"\(label)\" failed: \(ActionDisplayText.message(for: error))", level: .error)
             }
         }
         pendingActions[jobID] = nil
@@ -634,9 +634,9 @@ public final class ControlAppCoordinator {
         value == value.rounded() && value < 1e15 ? String(Int(value)) : String(value)
     }
 
-    /// The action's description, or its type when it has none.
-    private static func label(for action: ActionItem) -> String {
-        action.description.isEmpty ? action.type.rawValue : action.description
+    /// The action as the actions table names it: its description, else its generated summary (apps by name).
+    private func label(for action: ActionItem) -> String {
+        ActionDisplayText(applications: applications).label(for: action)
     }
 
     private func recomputeConfidences() {
