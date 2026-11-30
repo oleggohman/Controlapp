@@ -134,8 +134,8 @@ and it is skipped (with a line in the event log) when it was removed, disabled, 
 context or phase in the meantime.
 
 An action that does not return is given up on after 60 s, with an error in the event log, and the next
-action starts; the action itself is not stopped. Script and speak actions stop themselves at their own
-limit; for them the wait is that limit plus 5 s when this is longer than 60 s.
+action starts; the action itself is not stopped. Script, pause music and speak actions stop themselves at
+their own limit; for them the wait is that limit plus 5 s when this is longer than 60 s.
 
 Moving a context in the tree while it (or a descendant) is active is a transition too: the departure
 actions of the ancestors it leaves and the arrival actions of the ancestors it enters run; the active
