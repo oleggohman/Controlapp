@@ -30,8 +30,9 @@ public final class MountedVolumeSource: EvidenceSource {
     }
 
     public func matches(_ rule: Rule) -> Bool? {
+        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
         guard rule.type == .mountedVolume, let volumes,
-              let name = HardwareRule.normalized(rule.parameter["name"])
+              let name = HardwareRule.normalized(rule.objects.first?["name"])
         else { return nil }
         return volumes.contains { HardwareRule.normalized($0.name) == name }
     }

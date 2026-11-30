@@ -20,18 +20,19 @@ public protocol ActionHandler: Sendable {
     var type: ActionType { get }
     /// Display name.
     var name: String { get }
-    /// Throws `ActionError.invalidParameter` when `parameter` cannot be performed. Never touches the system.
-    func validate(_ parameter: [String: String]) throws
+    /// Throws `ActionError.invalidParameter` when `objects` (the action's parameter sets, see
+    /// `ActionItem.objects`) cannot be performed. Never touches the system.
+    func validate(_ objects: [[String: String]]) throws
     /// Performs the action. Implementations validate first and throw `ActionError` on failure.
-    func perform(_ parameter: [String: String]) async throws
-    /// Longest time `perform` can take for `parameter` when the handler stops itself (script timeout,
+    func perform(_ objects: [[String: String]]) async throws
+    /// Longest time `perform` can take for `objects` when the handler stops itself (script timeout,
     /// speech allowance); nil when it sets no limit.
-    func timeLimit(_ parameter: [String: String]) -> TimeInterval?
+    func timeLimit(_ objects: [[String: String]]) -> TimeInterval?
 }
 
 public extension ActionHandler {
     /// Default: no limit of its own.
-    func timeLimit(_ parameter: [String: String]) -> TimeInterval? { nil }
+    func timeLimit(_ objects: [[String: String]]) -> TimeInterval? { nil }
 }
 
 /// Registry of action handlers keyed by type; the coordinator calls `perform(_:)` for each scheduled action.
@@ -61,18 +62,18 @@ public struct ActionPerformer: Sendable {
     /// Checks `item`'s type and parameters without performing it.
     public func validate(_ item: ActionItem) throws {
         guard let handler = handlers[item.type] else { throw ActionError.unknownType(item.type) }
-        try handler.validate(item.parameter)
+        try handler.validate(item.objects)
     }
 
     /// Performs `item` now; delays and `enabled` are the caller's concern.
     public func perform(_ item: ActionItem) async throws {
         guard let handler = handlers[item.type] else { throw ActionError.unknownType(item.type) }
-        try await handler.perform(item.parameter)
+        try await handler.perform(item.objects)
     }
 
     /// The limit `item`'s handler sets itself, if any (see `ActionHandler.timeLimit`).
     public func timeLimit(for item: ActionItem) -> TimeInterval? {
-        handlers[item.type]?.timeLimit(item.parameter)
+        handlers[item.type]?.timeLimit(item.objects)
     }
 
     /// Handlers for opening/quitting apps, opening URLs, running scripts and pausing music. Dependencies default to the
@@ -142,6 +143,11 @@ public extension ActionType {
     static let desktopBackground: ActionType = "desktopBackground"
     /// Parameter `state`: `on` or `off`.
     static let wifiPower: ActionType = "wifiPower"
+}
+
+extension Array where Element == [String: String] {
+    /// The parameters of a single-object action: its first object, empty when there is none.
+    var singleObject: [String: String] { first ?? [:] }
 }
 
 extension Dictionary where Key == String, Value == String {

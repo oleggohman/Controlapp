@@ -76,7 +76,7 @@ struct TimeOfDaySourceTests {
     }
 
     private func rule(_ day: String, _ start: String, _ end: String) -> Rule {
-        Rule(type: .timeOfDay, parameter: ["day": day, "start": start, "end": end], contextID: UUID())
+        Rule(type: .timeOfDay, objects: [["day": day, "start": start, "end": end]], contextID: UUID())
     }
 
     @Test("Daytime range matches inside, not outside; end is exclusive")
@@ -157,8 +157,8 @@ struct ContextEvidenceSourceTests {
         source.contexts = [home, work]
         source.activeContextIDs = [home.id]
 
-        let homeRule = Rule(type: .contextActive, parameter: ["context": home.id.uuidString], contextID: work.id)
-        let workRule = Rule(type: .contextActive, parameter: ["context": work.id.uuidString], contextID: home.id)
+        let homeRule = Rule(type: .contextActive, objects: [["context": home.id.uuidString]], contextID: work.id)
+        let workRule = Rule(type: .contextActive, objects: [["context": work.id.uuidString]], contextID: home.id)
         #expect(source.matches(homeRule) == true)
         #expect(source.matches(workRule) == false)
     }
@@ -166,7 +166,7 @@ struct ContextEvidenceSourceTests {
     @Test("Bad or missing context ID cannot be evaluated")
     func badParameter() {
         let source = ContextEvidenceSource()
-        #expect(source.matches(Rule(type: .contextActive, parameter: ["context": "nope"], contextID: UUID())) == nil)
+        #expect(source.matches(Rule(type: .contextActive, objects: [["context": "nope"]], contextID: UUID())) == nil)
         #expect(source.matches(Rule(type: .contextActive, contextID: UUID())) == nil)
     }
 
@@ -188,7 +188,7 @@ struct ContextEvidenceSourceTests {
 @MainActor
 struct ShellScriptSourceTests {
     private func rule(_ command: String) -> Rule {
-        Rule(type: .shellScript, parameter: ["command": command], contextID: UUID())
+        Rule(type: .shellScript, objects: [["command": command]], contextID: UUID())
     }
 
     @Test("Exit 0 matches, non-zero does not, timeout does not, launch failure has no data")
@@ -214,7 +214,7 @@ struct ShellScriptSourceTests {
     func untrackedHasNoData() async {
         let runner = FakeCommandRunner(results: ["ok": .exited(0)])
         let source = ShellScriptSource(runner: runner)
-        let other = Rule(type: .timeOfDay, parameter: ["command": "ignored"], contextID: UUID())
+        let other = Rule(type: .timeOfDay, objects: [["command": "ignored"]], contextID: UUID())
         source.rulesDidChange([rule("ok"), other])
 
         #expect(source.matches(rule("ok")) == nil)
@@ -335,7 +335,7 @@ struct ProcessCommandRunnerTests {
 @MainActor
 struct HostAvailabilitySourceTests {
     private func rule(_ host: String) -> Rule {
-        Rule(type: .hostAvailability, parameter: ["host": host], contextID: UUID())
+        Rule(type: .hostAvailability, objects: [["host": host]], contextID: UUID())
     }
 
     @Test("Reachable host matches, unreachable does not, unknown has no data")

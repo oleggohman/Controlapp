@@ -72,7 +72,7 @@ final class FakeAudioProbe: AudioOutputProbe, @unchecked Sendable {
 }
 
 private func rule(_ type: RuleType, _ parameter: [String: String]) -> Rule {
-    Rule(type: type, parameter: parameter, contextID: UUID())
+    Rule(type: type, objects: [parameter], contextID: UUID())
 }
 
 // MARK: - Power
@@ -386,7 +386,9 @@ struct HardwareSourcesFactoryTests {
         #expect(registry.match(rule(.mountedVolume, ["name": "Backup"]), enabledSources: enabled) == true)
         #expect(registry.match(rule(.usbDevice, ["vendorID": "0x05ac"]), enabledSources: enabled) == true)
         #expect(registry.match(rule(.audioOutput, ["name": "AirPods Pro"]), enabledSources: enabled) == true)
-        #expect(registry.match(rule(.microphoneInUse, ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"]),
-                               enabledSources: enabled) == true)
+        let microphone = Rule(type: .microphoneInUse,
+                              objects: [["bundleID": "us.zoom.xos"], ["bundleID": "com.tinyspeck.slackmacgap"]],
+                              contextID: UUID())
+        #expect(registry.match(microphone, enabledSources: enabled) == true)
     }
 }

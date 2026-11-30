@@ -61,7 +61,8 @@ public final class ShellScriptSource: EvidenceSource {
     }
 
     private static func command(of rule: Rule) -> String? {
-        guard let command = rule.parameter["command"], !command.trimmingCharacters(in: .whitespaces).isEmpty
+        // TODO(task 5): track and evaluate every object's command; today only the first object is used.
+        guard let command = rule.objects.first?["command"], !command.trimmingCharacters(in: .whitespaces).isEmpty
         else { return nil }
         return command
     }

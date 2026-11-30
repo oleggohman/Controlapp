@@ -21,11 +21,11 @@ struct ContextOutlineModelTests {
     }
 
     private func keyed(_ key: String, _ contextID: UUID, confidence: Double = 0.9) -> Rule {
-        Rule(type: KeyedSource.ruleType, parameter: ["key": key], contextID: contextID, confidence: confidence)
+        Rule(type: KeyedSource.ruleType, objects: [["key": key]], contextID: contextID, confidence: confidence)
     }
 
     private func action(_ contextID: UUID) -> ActionItem {
-        ActionItem(type: RecordingActionHandler.type, parameter: ["name": "a"], contextID: contextID)
+        ActionItem(type: RecordingActionHandler.type, objects: [["name": "a"]], contextID: contextID)
     }
 
     // MARK: Outline
@@ -135,7 +135,7 @@ struct ContextOutlineModelTests {
 
     @Test("remove confirmation lists all descendants and counts rules and actions removed")
     func removalSummary() throws {
-        let contextRule = Rule(type: .contextActive, parameter: ["context": deskID.uuidString], contextID: home.id)
+        let contextRule = Rule(type: .contextActive, objects: [["context": deskID.uuidString]], contextID: home.id)
         let (_, model) = try makeModel(
             rules: [keyed("a", work.id), keyed("b", officeID), keyed("c", home.id), contextRule],
             actions: [action(work.id), action(deskID), action(home.id)]

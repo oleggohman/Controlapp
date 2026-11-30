@@ -26,14 +26,14 @@ public struct PauseMusicAction: ActionHandler {
         self.actuator = actuator
     }
 
-    public func validate(_ parameter: [String: String]) throws {}
+    public func validate(_ objects: [[String: String]]) throws {}
 
     /// Worst case: every player runs and each script uses its whole timeout.
-    public func timeLimit(_ parameter: [String: String]) -> TimeInterval? {
+    public func timeLimit(_ objects: [[String: String]]) -> TimeInterval? {
         Self.scriptTimeout * Double(Self.players.count)
     }
 
-    public func perform(_ parameter: [String: String]) async throws {
+    public func perform(_ objects: [[String: String]]) async throws {
         var failures: [String] = []
         for player in Self.players where await actuator.isApplicationRunning(bundleID: player.bundleID) {
             do {

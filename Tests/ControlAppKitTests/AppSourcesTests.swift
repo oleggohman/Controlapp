@@ -39,11 +39,11 @@ private let mail = RunningApp(bundleID: "com.apple.mail", name: "Mail")
 private let agent = RunningApp(bundleID: "com.example.agent", name: "Agent", isRegular: false)
 
 private func runningRule(_ bundleID: String?) -> Rule {
-    Rule(type: .runningApplication, parameter: bundleID.map { ["bundleID": $0] } ?? [:], contextID: UUID())
+    Rule(type: .runningApplication, objects: [bundleID.map { ["bundleID": $0] } ?? [:]], contextID: UUID())
 }
 
 private func activeRule(_ bundleID: String?) -> Rule {
-    Rule(type: .activeApplication, parameter: bundleID.map { ["bundleID": $0] } ?? [:], contextID: UUID())
+    Rule(type: .activeApplication, objects: [bundleID.map { ["bundleID": $0] } ?? [:]], contextID: UUID())
 }
 
 // MARK: - Running application

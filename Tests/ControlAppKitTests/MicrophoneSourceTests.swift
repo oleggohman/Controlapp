@@ -110,8 +110,10 @@ private final class CountingWorkspaceProbe: WorkspaceProbe, @unchecked Sendable 
 private let zoomID = "us.zoom.xos"
 private let slackID = "com.tinyspeck.slackmacgap"
 
+/// A rule with one `bundleID` object per comma-separated entry (untrimmed); `nil` gives one empty object.
 private func micRule(_ bundleIDs: String?, type: RuleType = .microphoneInUse) -> Rule {
-    Rule(type: type, parameter: bundleIDs.map { ["bundleIDs": $0] } ?? [:], contextID: UUID())
+    let objects = bundleIDs.map { $0.components(separatedBy: ",").map { ["bundleID": $0] } } ?? [[:]]
+    return Rule(type: type, objects: objects, contextID: UUID())
 }
 
 // MARK: - Microphone source

@@ -53,7 +53,7 @@ final class FakeSystemActuator: SystemActuator, @unchecked Sendable {
 }
 
 private func item(_ type: ActionType, _ parameter: [String: String] = [:]) -> ActionItem {
-    ActionItem(type: type, parameter: parameter, contextID: UUID())
+    ActionItem(type: type, objects: [parameter], contextID: UUID())
 }
 
 private func performer(
@@ -275,8 +275,8 @@ struct PauseMusicActionTests {
     func metadata() throws {
         let handler = try #require(performer().handler(for: .pauseMusic))
         #expect(handler.name == "Pause Music")
-        try handler.validate([:])
-        #expect(handler.timeLimit([:]) == 20)
+        try handler.validate([[:]])
+        #expect(handler.timeLimit([[:]]) == 20)
         #expect(PauseMusicAction.scriptTimeout <= ActionItem.maximumTimeout)
     }
 }

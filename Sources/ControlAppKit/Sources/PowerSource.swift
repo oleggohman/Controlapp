@@ -30,8 +30,9 @@ public final class PowerSource: EvidenceSource {
     }
 
     public func matches(_ rule: Rule) -> Bool? {
+        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
         guard rule.type == .power, let state,
-              let text = HardwareRule.normalized(rule.parameter["source"]),
+              let text = HardwareRule.normalized(rule.objects.first?["source"]),
               let wanted = PowerSourceState(rawValue: text)
         else { return nil }
         return state == wanted

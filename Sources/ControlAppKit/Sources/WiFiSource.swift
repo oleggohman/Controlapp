@@ -63,10 +63,11 @@ public final class WiFiSource: EvidenceSource {
         guard status == .ok, let current else { return nil }
         switch rule.type {
         case .wifiSSID:
-            guard let ssid = rule.parameter["ssid"], !ssid.isEmpty else { return nil }
+            // TODO(task 5): evaluate every object (ANY); today only the first object is used.
+            guard let ssid = rule.objects.first?["ssid"], !ssid.isEmpty else { return nil }
             return current.contains { $0.ssid == ssid }
         case .wifiBSSID:
-            guard let bssid = Self.normalizedBSSID(rule.parameter["bssid"]) else { return nil }
+            guard let bssid = Self.normalizedBSSID(rule.objects.first?["bssid"]) else { return nil }
             return current.contains { Self.normalizedBSSID($0.bssid) == bssid }
         default:
             return nil

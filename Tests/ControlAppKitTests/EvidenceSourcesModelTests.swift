@@ -41,7 +41,7 @@ struct EvidenceSourcesModelTests {
     let usb = StubSource(id: .usb, ruleTypes: [.usbDevice])
 
     private func rule(_ type: RuleType) -> Rule {
-        Rule(type: type, parameter: [:], contextID: Self.home.id)
+        Rule(type: type, objects: [[:]], contextID: Self.home.id)
     }
 
     private func makeModel(

@@ -262,8 +262,8 @@ public final class RuleEditorModel {
             return RuleRow(
                 id: rule.id,
                 typeTitle: RuleTypeInfo.info(for: rule.type)?.title ?? rule.type.rawValue,
-                description: rule.description.isEmpty ? summary(type: rule.type, parameter: rule.parameter)
-                                                      : rule.description,
+                description: rule.description.isEmpty
+                    ? summary(type: rule.type, parameter: Self.editorParameter(for: rule)) : rule.description,
                 contextName: context?.name ?? "Unknown context",
                 contextColor: context?.iconColor,
                 confidence: rule.confidence,
@@ -319,9 +319,9 @@ public final class RuleEditorModel {
 
     public func draft(for ruleID: UUID) -> RuleDraft? {
         guard let rule = coordinator.rules.first(where: { $0.id == ruleID }) else { return nil }
-        return RuleDraft(id: rule.id, type: rule.type, parameter: rule.parameter, contextID: rule.contextID,
-                         confidence: rule.confidence, description: rule.description, negate: rule.negate,
-                         enabled: rule.enabled)
+        return RuleDraft(id: rule.id, type: rule.type, parameter: Self.editorParameter(for: rule),
+                         contextID: rule.contextID, confidence: rule.confidence, description: rule.description,
+                         negate: rule.negate, enabled: rule.enabled)
     }
 
     /// Suggestions of the source evaluating `type`, limited to that type.
@@ -454,6 +454,25 @@ public final class RuleEditorModel {
         return issues
     }
 
+    // MARK: Draft conversion
+
+    // TODO(task 7a): the editor edits one row per object. Until then a draft holds a single parameter set —
+    // the rule's first object, or for `microphoneInUse` every bundle ID as one `bundleIDs` field — and is
+    // converted at this boundary; further objects of other types are not shown and are dropped on save.
+
+    /// The rule's objects as the editor's single parameter set.
+    static func editorParameter(for rule: Rule) -> [String: String] {
+        guard rule.type == .microphoneInUse else { return rule.objects.first ?? [:] }
+        return [MicrophoneRule.legacyBundleIDsKey: MicrophoneRule.bundleIDs(of: rule).joined(separator: ", ")]
+    }
+
+    /// The editor's parameter set as rule objects: one per bundle ID for `microphoneInUse`, otherwise one.
+    static func objects(fromEditor parameter: [String: String], type: RuleType) -> [[String: String]] {
+        guard type == .microphoneInUse else { return [parameter] }
+        return MicrophoneRule.bundleIDs(from: parameter[MicrophoneRule.legacyBundleIDsKey])
+            .map { [MicrophoneRule.bundleIDKey: $0] }
+    }
+
     // MARK: Save / remove
 
     /// Adds or updates the rule (trimmed parameters, empty optional ones dropped, empty description
@@ -471,7 +490,8 @@ public final class RuleEditorModel {
         if description.isEmpty {
             description = summary(type: draft.type, parameter: parameter)
         }
-        let rule = Rule(id: draft.id ?? UUID(), type: draft.type, parameter: parameter, contextID: contextID,
+        let rule = Rule(id: draft.id ?? UUID(), type: draft.type,
+                        objects: Self.objects(fromEditor: parameter, type: draft.type), contextID: contextID,
                         confidence: draft.confidence, description: description, negate: draft.negate,
                         enabled: draft.enabled)
         do {

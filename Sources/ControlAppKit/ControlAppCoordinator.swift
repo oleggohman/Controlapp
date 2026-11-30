@@ -356,7 +356,8 @@ public final class ControlAppCoordinator {
 
         rules.removeAll { rule in
             if removedSet.contains(rule.contextID) { return true }
-            guard rule.type == .contextActive, let text = rule.parameter["context"],
+            // TODO(task 5): drop only the objects referencing a removed context; today the first object decides.
+            guard rule.type == .contextActive, let text = rule.objects.first?["context"],
                   let referenced = UUID(uuidString: text) else { return false }
             return removedSet.contains(referenced)
         }

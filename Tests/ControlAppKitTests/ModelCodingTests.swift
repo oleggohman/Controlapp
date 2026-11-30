@@ -26,7 +26,7 @@ struct ModelCodingTests {
     func rule() throws {
         let rule = Rule(
             type: RuleType("wifi"),
-            parameter: ["ssid": "HomeNet"],
+            objects: [["ssid": "HomeNet"], ["ssid": "HomeNet-5G"]],
             contextID: UUID(),
             confidence: 0.6,
             description: "Home WiFi",
@@ -42,7 +42,7 @@ struct ModelCodingTests {
         #expect(rule.confidence == 0.75)
         #expect(rule.negate == false)
         #expect(rule.enabled)
-        #expect(rule.parameter.isEmpty)
+        #expect(rule.objects == [[:]])
         #expect(Rule(type: RuleType("time"), contextID: UUID(), confidence: 1.5).confidence == 1)
         #expect(Rule(type: RuleType("time"), contextID: UUID(), confidence: -0.2).confidence == 0)
     }
@@ -51,7 +51,7 @@ struct ModelCodingTests {
     func actionItem() throws {
         let action = ActionItem(
             type: ActionType("openURL"),
-            parameter: ["url": "https://example.com"],
+            objects: [["url": "https://example.com"]],
             contextID: UUID(),
             when: .departure,
             delay: 2.5,
@@ -67,6 +67,7 @@ struct ModelCodingTests {
         #expect(action.when == .arrival)
         #expect(action.delay == 0)
         #expect(action.enabled)
+        #expect(action.objects == [[:]])
     }
 
     @Test("a delay is valid from 0 to one day")
@@ -165,4 +166,261 @@ struct ModelCodingTests {
         expected.menuBarDisplay = .nameOnly
         #expect(s == expected)
     }
+}
+
+/// The 1.1.0 persisted schema: `objects` plus a legacy `parameter` that ControlApp 1.0.0 can read.
+@Suite("Rule and action schema (objects + legacy parameter)")
+struct PersistedSchemaTests {
+    private let contextID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+
+    /// Repository fixtures written in the 1.0.0 shape (outside the test target, so SwiftPM ignores them).
+    static let fixturesDirectory = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Fixtures/v1.0.0", isDirectory: true)
+
+    private func ruleJSON(_ fields: String) -> Data {
+        Data("""
+        {"id":"A0000000-0000-0000-0000-000000000001","type":"wifiSSID",\(fields)
+         "contextID":"\(contextID.uuidString)","confidence":0.5,"description":"","negate":false,"enabled":true}
+        """.utf8)
+    }
+
+    private func actionJSON(_ type: String, _ fields: String) -> Data {
+        Data("""
+        {"id":"B0000000-0000-0000-0000-000000000001","type":"\(type)",\(fields)
+         "contextID":"\(contextID.uuidString)","when":"arrival","delay":0,"enabled":true,"description":""}
+        """.utf8)
+    }
+
+    /// Top-level JSON dictionary of an encoded value.
+    private func encodedDictionary<T: Encodable>(_ value: T) throws -> [String: Any] {
+        let data = try JSONEncoder().encode(value)
+        return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    // MARK: Decoding
+
+    @Test("a 1.0.0 rule's parameter becomes its only object")
+    func legacyRuleDecodes() throws {
+        let rule = try JSONDecoder().decode(Rule.self, from: ruleJSON(#""parameter":{"ssid":"HomeNet"},"#))
+        #expect(rule.objects == [["ssid": "HomeNet"]])
+    }
+
+    @Test("a 1.0.0 rule with an empty parameter decodes to one empty object")
+    func legacyEmptyParameterDecodes() throws {
+        let rule = try JSONDecoder().decode(Rule.self, from: ruleJSON(#""parameter":{},"#))
+        #expect(rule.objects == [[:]])
+    }
+
+    @Test("a 1.0.0 microphone CSV becomes one object per bundle ID, in order")
+    func legacyMicrophoneDecodes() throws {
+        let json = Data("""
+        {"id":"A0000000-0000-0000-0000-000000000001","type":"microphoneInUse",
+         "parameter":{"bundleIDs":"us.zoom.xos, com.tinyspeck.slackmacgap\\ncom.apple.FaceTime,US.ZOOM.XOS"},
+         "contextID":"\(contextID.uuidString)","confidence":0.5,"description":"","negate":false,"enabled":true}
+        """.utf8)
+        let rule = try JSONDecoder().decode(Rule.self, from: json)
+        #expect(rule.objects == [
+            ["bundleID": "us.zoom.xos"], ["bundleID": "com.tinyspeck.slackmacgap"], ["bundleID": "com.apple.FaceTime"],
+        ])
+    }
+
+    @Test("objects win over a conflicting legacy parameter")
+    func objectsTakePrecedence() throws {
+        let rule = try JSONDecoder().decode(Rule.self, from: ruleJSON(
+            #""objects":[{"ssid":"A"},{"ssid":"B"}],"parameter":{"ssid":"Other"},"#))
+        #expect(rule.objects == [["ssid": "A"], ["ssid": "B"]])
+        let action = try JSONDecoder().decode(ActionItem.self, from: actionJSON("openURL",
+            #""objects":[{"url":"https://a.example"}],"parameter":{"url":"https://other.example"},"#))
+        #expect(action.objects == [["url": "https://a.example"]])
+    }
+
+    @Test("a rule or action without objects and parameter fails to decode, as in 1.0.0")
+    func missingBothKeysThrows() {
+        #expect(throws: (any Error).self) { try JSONDecoder().decode(Rule.self, from: ruleJSON("")) }
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(ActionItem.self, from: actionJSON("mute", ""))
+        }
+    }
+
+    @Test("a 1.0.0 action's parameter becomes its only object")
+    func legacyActionDecodes() throws {
+        let json = actionJSON("openApplication", #""parameter":{"bundleID":"com.apple.Safari"},"#)
+        let action = try JSONDecoder().decode(ActionItem.self, from: json)
+        #expect(action.objects == [["bundleID": "com.apple.Safari"]])
+    }
+
+    // MARK: Encoding
+
+    @Test("objects are encoded in row order and the legacy parameter is the first object incl. name")
+    func encodesObjectsAndLegacyParameter() throws {
+        let rule = Rule(type: .runningApplication,
+                        objects: [["bundleID": "com.apple.mail", "name": "Mail"],
+                                  ["bundleID": "com.apple.Safari", "name": "Safari"]],
+                        contextID: contextID)
+        let dictionary = try encodedDictionary(rule)
+        #expect(dictionary["objects"] as? [[String: String]] == rule.objects)
+        #expect(dictionary["parameter"] as? [String: String] == ["bundleID": "com.apple.mail", "name": "Mail"])
+
+        let action = ActionItem(type: .openApplication,
+                                objects: [["bundleID": "com.apple.Safari", "name": "Safari"],
+                                          ["bundleID": "com.apple.mail", "name": "Mail"]],
+                                contextID: contextID)
+        let actionDictionary = try encodedDictionary(action)
+        #expect(actionDictionary["objects"] as? [[String: String]] == action.objects)
+        #expect(actionDictionary["parameter"] as? [String: String]
+                == ["bundleID": "com.apple.Safari", "name": "Safari"])
+    }
+
+    @Test("a microphone rule's legacy parameter lists every bundle ID as CSV")
+    func encodesMicrophoneLegacyCSV() throws {
+        let rule = Rule(type: .microphoneInUse,
+                        objects: [["bundleID": "us.zoom.xos", "name": "zoom.us"],
+                                  ["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"]],
+                        contextID: contextID)
+        let dictionary = try encodedDictionary(rule)
+        #expect(dictionary["parameter"] as? [String: String] == ["bundleIDs": "us.zoom.xos,com.tinyspeck.slackmacgap"])
+        #expect(dictionary["objects"] as? [[String: String]] == rule.objects)
+    }
+
+    @Test("an item without parameters still encodes an empty legacy parameter (required by 1.0.0)")
+    func encodesEmptyLegacyParameter() throws {
+        let dictionary = try encodedDictionary(ActionItem(type: .pauseMusic, contextID: contextID))
+        #expect(dictionary["parameter"] as? [String: String] == [:])
+        #expect(dictionary["objects"] as? [[String: String]] == [[:]])
+        let ruleDictionary = try encodedDictionary(Rule(type: .power, objects: [], contextID: contextID))
+        #expect(ruleDictionary["parameter"] as? [String: String] == [:])
+    }
+
+    @Test("multi-object rules and actions round-trip")
+    func multiObjectRoundTrip() throws {
+        let rules = [
+            Rule(type: .timeOfDay,
+                 objects: [["day": "weekday", "start": "09:00", "end": "12:00"],
+                           ["day": "weekday", "start": "13:00", "end": "18:00"]],
+                 contextID: contextID, negate: true),
+            Rule(type: .microphoneInUse,
+                 objects: [["bundleID": "us.zoom.xos", "name": "zoom.us"], ["bundleID": "com.apple.FaceTime"]],
+                 contextID: contextID),
+        ]
+        let actions = [ActionItem(type: .quitApplication,
+                                  objects: [["bundleID": "com.apple.mail", "name": "Mail"],
+                                            ["bundleID": "com.apple.Music"]],
+                                  contextID: contextID, when: .both, delay: 3)]
+        #expect(try JSONDecoder().decode([Rule].self, from: JSONEncoder().encode(rules)) == rules)
+        #expect(try JSONDecoder().decode([ActionItem].self, from: JSONEncoder().encode(actions)) == actions)
+    }
+
+    // MARK: Compatibility with 1.0.0
+
+    @Test("1.1.0 files decode with the 1.0.0 model, keeping the first object of every item")
+    func downgradeDecodes() throws {
+        let rules = [
+            Rule(type: .wifiSSID, objects: [["ssid": "Home"], ["ssid": "Home-5G"]], contextID: contextID,
+                 confidence: 0.9, description: "Home", negate: true, enabled: false),
+            Rule(type: .microphoneInUse,
+                 objects: [["bundleID": "us.zoom.xos", "name": "zoom.us"],
+                           ["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"]],
+                 contextID: contextID),
+            Rule(type: .power, contextID: contextID),
+        ]
+        let actions = [
+            ActionItem(type: .openApplication,
+                       objects: [["bundleID": "com.apple.Safari", "name": "Safari"], ["bundleID": "com.apple.mail"]],
+                       contextID: contextID, when: .departure, delay: 1.5, enabled: false, description: "Apps"),
+            ActionItem(type: .pauseMusic, contextID: contextID),
+        ]
+        let legacyRules = try JSONDecoder().decode([Rule100].self, from: JSONEncoder().encode(rules))
+        let legacyActions = try JSONDecoder().decode([ActionItem100].self, from: JSONEncoder().encode(actions))
+
+        #expect(legacyRules.map(\.parameter) == [
+            ["ssid": "Home"],
+            ["bundleIDs": "us.zoom.xos,com.tinyspeck.slackmacgap"],
+            [:],
+        ])
+        #expect(legacyRules[0].id == rules[0].id && legacyRules[0].type == .wifiSSID)
+        #expect(legacyRules[0].confidence == 0.9 && legacyRules[0].description == "Home")
+        #expect(legacyRules[0].negate && !legacyRules[0].enabled && legacyRules[0].contextID == contextID)
+        #expect(legacyActions.map(\.parameter) == [["bundleID": "com.apple.Safari", "name": "Safari"], [:]])
+        #expect(legacyActions[0].when == .departure && legacyActions[0].delay == 1.5)
+        #expect(!legacyActions[0].enabled && legacyActions[0].description == "Apps")
+    }
+
+    @Test("the 1.0.0 fixture files really are in the 1.0.0 shape")
+    func fixturesMatchLegacyModel() throws {
+        let rules = try Data(contentsOf: Self.fixturesDirectory.appendingPathComponent("rules.json"))
+        let actions = try Data(contentsOf: Self.fixturesDirectory.appendingPathComponent("actions.json"))
+        #expect(try JSONDecoder().decode([Rule100].self, from: rules).count == 4)
+        #expect(try JSONDecoder().decode([ActionItem100].self, from: actions).count == 3)
+    }
+
+    @Test("1.0.0 rules.json and actions.json load through ConfigStore")
+    func fixturesLoadThroughConfigStore() throws {
+        // Load a copy: a decode failure would rename the file to .bak.
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PersistedSchemaTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for name in ["rules.json", "actions.json"] {
+            try FileManager.default.copyItem(at: Self.fixturesDirectory.appendingPathComponent(name),
+                                             to: directory.appendingPathComponent(name))
+        }
+
+        let result = ConfigStore(directory: directory).load()
+
+        #expect(result.errors.isEmpty)
+        let rules = result.configuration.rules
+        #expect(rules.map(\.type) == [.wifiSSID, .microphoneInUse, .runningApplication, .timeOfDay])
+        #expect(rules.map(\.objects) == [
+            [["ssid": "HomeNet"]],
+            [["bundleID": "us.zoom.xos"], ["bundleID": "com.tinyspeck.slackmacgap"],
+             ["bundleID": "com.apple.FaceTime"]],
+            [["bundleID": "com.apple.Safari"]],
+            [["day": "weekday", "start": "09:00", "end": "18:00"]],
+        ])
+        #expect(rules[2].negate && !rules[2].enabled && rules[2].confidence == 0.6)
+        let actions = result.configuration.actions
+        #expect(actions.map(\.type) == [.openApplication, .pauseMusic, .mute])
+        #expect(actions.map(\.objects) == [[["bundleID": "com.tinyspeck.slackmacgap"]], [[:]], [["state": "on"]]])
+        #expect(actions[1].delay == 2.5 && actions[1].when == .departure)
+    }
+}
+
+// MARK: - ControlApp 1.0.0 model (copied from 183a544, renamed), used to prove downgrade compatibility
+
+private struct Rule100: Identifiable, Codable, Hashable, Sendable {
+    public static let defaultConfidence = 0.75
+
+    public var id: UUID
+    public var type: RuleType
+    /// Type-specific parameters (e.g. ["ssid": "HomeNet"]).
+    public var parameter: [String: String]
+    public var contextID: UUID
+    /// Always within 0...1.
+    public var confidence: Double {
+        didSet { confidence = Self.clamp(confidence) }
+    }
+    public var description: String
+    /// Inverts the match result.
+    public var negate: Bool
+    public var enabled: Bool
+
+    private static func clamp(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(max(value, 0), 1)
+    }
+}
+
+private struct ActionItem100: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var type: ActionType
+    /// Type-specific parameters (e.g. ["url": "https://..."]).
+    public var parameter: [String: String]
+    public var contextID: UUID
+    public var when: ActionWhen
+    /// Seconds to wait before firing, relative to its phase.
+    public var delay: TimeInterval
+    public var enabled: Bool
+    public var description: String
 }

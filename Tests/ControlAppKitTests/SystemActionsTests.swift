@@ -57,7 +57,7 @@ final class FakeSystemControlActuator: SystemControlActuator, @unchecked Sendabl
 }
 
 private func item(_ type: ActionType, _ parameter: [String: String] = [:]) -> ActionItem {
-    ActionItem(type: type, parameter: parameter, contextID: UUID())
+    ActionItem(type: type, objects: [parameter], contextID: UUID())
 }
 
 private func performer(_ actuator: FakeSystemControlActuator) -> ActionPerformer {

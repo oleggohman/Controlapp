@@ -11,7 +11,8 @@ public struct SpeakAction: ActionHandler {
         self.actuator = actuator
     }
 
-    public func validate(_ parameter: [String: String]) throws {
+    public func validate(_ objects: [[String: String]]) throws {
+        let parameter = objects.singleObject
         _ = try parameter.requiredParameter("text")
     }
 
@@ -22,11 +23,12 @@ public struct SpeakAction: ActionHandler {
         max(30, Double(text.count) * 0.5)
     }
 
-    public func timeLimit(_ parameter: [String: String]) -> TimeInterval? {
-        Self.speechTimeout(for: (try? parameter.requiredParameter("text")) ?? "")
+    public func timeLimit(_ objects: [[String: String]]) -> TimeInterval? {
+        Self.speechTimeout(for: (try? objects.singleObject.requiredParameter("text")) ?? "")
     }
 
-    public func perform(_ parameter: [String: String]) async throws {
+    public func perform(_ objects: [[String: String]]) async throws {
+        let parameter = objects.singleObject
         try await actuator.speak(parameter.requiredParameter("text"))
     }
 }

@@ -163,7 +163,8 @@ public final class ContextOutlineModel {
         // Mirrors ControlAppCoordinator.removeContext.
         let ruleCount = coordinator.rules.filter { rule in
             if removedSet.contains(rule.contextID) { return true }
-            guard rule.type == .contextActive, let text = rule.parameter["context"],
+            // TODO(task 5): count like removeContext once it drops objects; today the first object decides.
+            guard rule.type == .contextActive, let text = rule.objects.first?["context"],
                   let referenced = UUID(uuidString: text) else { return false }
             return removedSet.contains(referenced)
         }.count

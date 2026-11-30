@@ -12,11 +12,13 @@ public struct MuteAction: ActionHandler {
         self.actuator = actuator
     }
 
-    public func validate(_ parameter: [String: String]) throws {
+    public func validate(_ objects: [[String: String]]) throws {
+        let parameter = objects.singleObject
         _ = try Self.state(parameter)
     }
 
-    public func perform(_ parameter: [String: String]) async throws {
+    public func perform(_ objects: [[String: String]]) async throws {
+        let parameter = objects.singleObject
         switch try Self.state(parameter) {
         case "on": try await actuator.setOutputMuted(true)
         case "off": try await actuator.setOutputMuted(false)

@@ -19,8 +19,8 @@ struct ConfigStoreTests {
         settings.enabledSources = [SourceID("wifi")]
         return Configuration(
             contexts: [home, office],
-            rules: [Rule(type: RuleType("wifi"), parameter: ["ssid": "HomeNet"], contextID: home.id, confidence: 0.9)],
-            actions: [ActionItem(type: ActionType("openURL"), parameter: ["url": "https://example.com"],
+            rules: [Rule(type: RuleType("wifi"), objects: [["ssid": "HomeNet"]], contextID: home.id, confidence: 0.9)],
+            actions: [ActionItem(type: ActionType("openURL"), objects: [["url": "https://example.com"]],
                                  contextID: office.id, when: .both, delay: 3)],
             settings: settings
         )

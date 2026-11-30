@@ -103,7 +103,9 @@ public final class IPAddressSource: EvidenceSource {
     }
 
     public func matches(_ rule: Rule) -> Bool? {
-        guard let addresses, let text = rule.parameter["network"], let network = IPNetwork(text) else { return nil }
+        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
+        guard let addresses, let text = rule.objects.first?["network"], let network = IPNetwork(text)
+        else { return nil }
         return addresses.contains { network.contains($0.address) }
     }
 

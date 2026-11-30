@@ -76,11 +76,11 @@ struct WiFiSourceTests {
     let office = WiFiNetwork(ssid: "Office", bssid: "aa:bb:cc:dd:ee:02")
 
     private func ssidRule(_ ssid: String) -> Rule {
-        Rule(type: .wifiSSID, parameter: ["ssid": ssid], contextID: UUID())
+        Rule(type: .wifiSSID, objects: [["ssid": ssid]], contextID: UUID())
     }
 
     private func bssidRule(_ bssid: String) -> Rule {
-        Rule(type: .wifiBSSID, parameter: ["bssid": bssid], contextID: UUID())
+        Rule(type: .wifiBSSID, objects: [["bssid": bssid]], contextID: UUID())
     }
 
     private func source(current: [WiFiNetwork]?, nearby: [WiFiNetwork] = [],
@@ -216,7 +216,7 @@ struct WiFiSourceTests {
 @MainActor
 struct IPAddressSourceTests {
     private func rule(_ network: String) -> Rule {
-        Rule(type: .ipAddress, parameter: ["network": network], contextID: UUID())
+        Rule(type: .ipAddress, objects: [["network": network]], contextID: UUID())
     }
 
     private func source(_ addresses: [InterfaceAddress]) async -> IPAddressSource {
@@ -345,8 +345,8 @@ struct SystemSourcesFactoryTests {
         #expect(registry.source(for: .ipAddress)?.id == .ipAddress)
 
         await registry.refresh(enabledSources: registry.allSourceIDs)
-        let ssid = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: UUID())
-        let ip = Rule(type: .ipAddress, parameter: ["network": "10.0.0.0/8"], contextID: UUID())
+        let ssid = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: UUID())
+        let ip = Rule(type: .ipAddress, objects: [["network": "10.0.0.0/8"]], contextID: UUID())
         #expect(registry.match(ssid, enabledSources: registry.allSourceIDs) == true)
         #expect(registry.match(ip, enabledSources: registry.allSourceIDs) == true)
     }

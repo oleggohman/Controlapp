@@ -82,7 +82,7 @@ struct RuleEditorModelTests {
 
     @Test("editing copies every rule field")
     func draftForExistingRule() throws {
-        let rule = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: work.id, confidence: 0.6,
+        let rule = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: work.id, confidence: 0.6,
                         description: "Home Wi-Fi", negate: true, enabled: false)
         let (_, model) = try makeModel(rules: [rule])
         let draft = try #require(model.draft(for: rule.id))
@@ -294,6 +294,24 @@ struct RuleEditorModelTests {
         #expect(text == "Microphone in use by com.apple.FaceTime, us.zoom.xos")
     }
 
+    // TODO(task 7a): replace with row-based editor tests once the draft holds one row per object.
+    @Test("a microphone rule's objects edit as one bundle ID list and save back as one object per ID")
+    func microphoneDraftConversion() throws {
+        let rule = Rule(type: .microphoneInUse,
+                        objects: [["bundleID": "us.zoom.xos", "name": "zoom.us"], ["bundleID": "com.apple.FaceTime"]],
+                        contextID: home.id)
+        let (harness, model) = try makeModel(rules: [rule])
+        #expect(model.rows.first?.description == "Microphone in use by us.zoom.xos, com.apple.FaceTime")
+        var draft = try #require(model.draft(for: rule.id))
+        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.apple.FaceTime"])
+
+        draft.parameter["bundleIDs"] = "com.apple.FaceTime, com.tinyspeck.slackmacgap\nCOM.APPLE.FACETIME"
+        #expect(model.save(draft))
+        #expect(harness.coordinator.rules.first?.objects == [
+            ["bundleID": "com.apple.FaceTime"], ["bundleID": "com.tinyspeck.slackmacgap"],
+        ])
+    }
+
     @Test("applying the video-call preset to an empty microphone draft fills the list and description")
     func applyPresetToEmptyMicrophoneDraft() throws {
         let (_, model) = try makeModel()
@@ -414,13 +432,13 @@ struct RuleEditorModelTests {
     func rows() async throws {
         let keyed = KeyedSource()
         keyed.matchingKeys = ["a"]
-        let matching = Rule(type: KeyedSource.ruleType, parameter: ["key": "a"], contextID: home.id,
+        let matching = Rule(type: KeyedSource.ruleType, objects: [["key": "a"]], contextID: home.id,
                             confidence: 0.9, description: "Key A")
-        let notMatching = Rule(type: KeyedSource.ruleType, parameter: ["key": "b"], contextID: work.id,
+        let notMatching = Rule(type: KeyedSource.ruleType, objects: [["key": "b"]], contextID: work.id,
                                confidence: 0.5, description: "Key B")
-        let negated = Rule(type: KeyedSource.ruleType, parameter: ["key": "b"], contextID: work.id, negate: true)
-        let disabled = Rule(type: KeyedSource.ruleType, parameter: ["key": "a"], contextID: home.id, enabled: false)
-        let noData = Rule(type: KeyedSource.ruleType, parameter: [:], contextID: home.id)
+        let negated = Rule(type: KeyedSource.ruleType, objects: [["key": "b"]], contextID: work.id, negate: true)
+        let disabled = Rule(type: KeyedSource.ruleType, objects: [["key": "a"]], contextID: home.id, enabled: false)
+        let noData = Rule(type: KeyedSource.ruleType, objects: [[:]], contextID: home.id)
         let (_, model) = try makeModel(rules: [matching, notMatching, negated, disabled, noData],
                                        sources: [keyed, ContextEvidenceSource()])
 
@@ -441,7 +459,7 @@ struct RuleEditorModelTests {
     @Test("rows of a disabled or unauthorized source are unknown and carry the alert")
     func rowAlerts() throws {
         let wifi = WiFiSource(probe: FakeWiFiProbe(current: nil), authorizer: FakeLocationAuthorizer(.denied))
-        let rule = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: home.id)
+        let rule = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id)
         let (_, model) = try makeModel(rules: [rule], sources: [wifi])
         let row = try #require(model.rows.first)
         #expect(row.matchState == .unknown)
@@ -450,8 +468,8 @@ struct RuleEditorModelTests {
 
     @Test("rows without a description fall back to a summary of the parameters")
     func rowSummary() throws {
-        let rule = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: home.id)
-        let other = Rule(type: .contextActive, parameter: ["context": work.id.uuidString], contextID: home.id)
+        let rule = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id)
+        let other = Rule(type: .contextActive, objects: [["context": work.id.uuidString]], contextID: home.id)
         let (_, model) = try makeModel(rules: [rule, other])
         #expect(model.rows.map(\.description) == ["Wi-Fi network is HomeNet", "Context Work is active"])
         #expect(model.rows.first?.typeTitle == "Wi-Fi network")
@@ -461,9 +479,9 @@ struct RuleEditorModelTests {
     func alertsSummary() throws {
         let wifi = WiFiSource(probe: FakeWiFiProbe(current: nil), authorizer: FakeLocationAuthorizer(.denied))
         let rules = [
-            Rule(type: .wifiSSID, parameter: ["ssid": "A"], contextID: home.id),
-            Rule(type: .wifiBSSID, parameter: ["bssid": "aa:bb:cc:dd:ee:ff"], contextID: home.id),
-            Rule(type: .timeOfDay, parameter: ["day": "any", "start": "09:00", "end": "10:00"], contextID: home.id),
+            Rule(type: .wifiSSID, objects: [["ssid": "A"]], contextID: home.id),
+            Rule(type: .wifiBSSID, objects: [["bssid": "aa:bb:cc:dd:ee:ff"]], contextID: home.id),
+            Rule(type: .timeOfDay, objects: [["day": "any", "start": "09:00", "end": "10:00"]], contextID: home.id),
         ]
         let (_, model) = try makeModel(rules: rules, sources: [wifi, TimeOfDaySource()], enabled: [.wifi])
         #expect(model.alerts == [
@@ -487,7 +505,7 @@ struct RuleEditorModelTests {
         let rule = try #require(harness.coordinator.rules.first)
         #expect(harness.coordinator.rules.count == 1)
         #expect(rule.type == .usbDevice)
-        #expect(rule.parameter == ["vendorID": "0x05ac"])
+        #expect(rule.objects == [["vendorID": "0x05ac"]])
         #expect(rule.contextID == work.id)
         #expect(rule.confidence == 0.6)
         #expect(rule.description == "Apple keyboard")
@@ -519,7 +537,7 @@ struct RuleEditorModelTests {
 
     @Test("saving an existing draft updates the rule in place")
     func saveExisting() throws {
-        let rule = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: home.id, description: "Home")
+        let rule = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id, description: "Home")
         let (harness, model) = try makeModel(rules: [rule])
         var draft = try #require(model.draft(for: rule.id))
         draft.parameter["ssid"] = "Office"
@@ -528,14 +546,14 @@ struct RuleEditorModelTests {
         #expect(model.save(draft))
         #expect(harness.coordinator.rules.count == 1)
         #expect(harness.coordinator.rules.first?.id == rule.id)
-        #expect(harness.coordinator.rules.first?.parameter == ["ssid": "Office"])
+        #expect(harness.coordinator.rules.first?.objects == [["ssid": "Office"]])
         #expect(harness.coordinator.rules.first?.contextID == work.id)
         #expect(harness.coordinator.rules.first?.confidence == 0.95)
     }
 
     @Test("saving a rule that vanished reports an error")
     func saveVanished() throws {
-        let rule = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: home.id)
+        let rule = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id)
         let (harness, model) = try makeModel(rules: [rule])
         let draft = try #require(model.draft(for: rule.id))
         harness.coordinator.removeRule(rule.id)
@@ -545,7 +563,7 @@ struct RuleEditorModelTests {
 
     @Test("the selection is cleared when the selected rule is removed with its context")
     func selectionClearedByCascadeRemoval() throws {
-        let rule = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: home.id)
+        let rule = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id)
         let (harness, model) = try makeModel(rules: [rule])
         model.selectedID = rule.id
         #expect(model.selectedID == rule.id)
@@ -555,7 +573,7 @@ struct RuleEditorModelTests {
 
     @Test("toggling enabled and removing go through the coordinator")
     func toggleAndRemove() throws {
-        let rule = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: home.id)
+        let rule = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id)
         let (harness, model) = try makeModel(rules: [rule])
         model.selectedID = rule.id
         model.setEnabled(false, for: rule.id)

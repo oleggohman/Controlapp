@@ -76,6 +76,7 @@ public extension SourceID {
     static let microphone: SourceID = "microphone"
 }
 
+// The "Parameters" below are the keys of each object in `Rule.objects`.
 public extension RuleType {
     /// Parameters: `day` (any|weekday|weekend|monday…sunday), `start`, `end` ("HH:mm").
     static let timeOfDay: RuleType = "timeOfDay"
@@ -105,7 +106,7 @@ public extension RuleType {
     static let usbDevice: RuleType = "usbDevice"
     /// Parameters: `name` (device name, case-insensitive; default output = match).
     static let audioOutput: RuleType = "audioOutput"
-    /// Parameters: `bundleIDs` (comma-separated application bundle identifiers, case-insensitive; match when any
-    /// of them, or one of its helper processes `<id>.*`, is capturing microphone input).
+    /// Per object: `bundleID` (application bundle identifier, case-insensitive), optional `name`; match when any
+    /// of the apps, or one of its helper processes `<id>.*`, is capturing microphone input.
     static let microphoneInUse: RuleType = "microphoneInUse"
 }

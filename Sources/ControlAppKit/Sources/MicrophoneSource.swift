@@ -2,8 +2,9 @@ import Foundation
 
 /// Matches when any of a list of applications is capturing microphone input.
 ///
-/// Rule type `microphoneInUse`, parameter `bundleIDs` (comma- or whitespace-separated). A listed app matches when
-/// a capturing process belongs to it: same bundle ID or a helper (`<id>.<suffix>`), case-insensitive.
+/// Rule type `microphoneInUse`, one object per app with key `bundleID` (1.0.0 files stored them as one
+/// comma-separated `bundleIDs` parameter; `Rule` decoding converts it). A listed app matches when a capturing
+/// process belongs to it: same bundle ID or a helper (`<id>.<suffix>`), case-insensitive.
 @MainActor
 public final class MicrophoneSource: EvidenceSource {
     public let id: SourceID = .microphone
@@ -54,7 +55,7 @@ public final class MicrophoneSource: EvidenceSource {
 
     public func matches(_ rule: Rule) -> Bool? {
         guard rule.type == .microphoneInUse, let capturing else { return nil }
-        let apps = MicrophoneRule.bundleIDs(from: rule.parameter["bundleIDs"])
+        let apps = MicrophoneRule.bundleIDs(of: rule)
         guard !apps.isEmpty else { return nil }
         return apps.contains { app in
             capturing.contains { AppRule.owns(processBundleID: $0, appBundleID: app) }
@@ -79,6 +80,17 @@ public final class MicrophoneSource: EvidenceSource {
 
 /// Helpers for the `microphoneInUse` rule.
 enum MicrophoneRule {
+    /// Per-object key of the app's bundle ID.
+    static let bundleIDKey = "bundleID"
+    /// Key of the 1.0.0 parameter that held every bundle ID as one comma-separated string.
+    static let legacyBundleIDsKey = "bundleIDs"
+
+    /// The trimmed, non-empty bundle IDs of the rule's objects, in row order.
+    static func bundleIDs(of rule: Rule) -> [String] {
+        rule.objects.compactMap { $0[bundleIDKey]?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
     /// Parses the `bundleIDs` parameter: splits on commas and whitespace (incl. newlines), drops empty entries and
     /// removes case-insensitive duplicates. The first spelling of each ID is kept so descriptions read naturally;
     /// matching lowercases at compare time.

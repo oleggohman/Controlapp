@@ -24,7 +24,7 @@ final class KeyedSource: EvidenceSource {
     func rulesDidChange(_ rules: [Rule]) { lastRules = rules }
 
     func matches(_ rule: Rule) -> Bool? {
-        guard let key = rule.parameter["key"] else { return nil }
+        guard let key = rule.objects.first?["key"] else { return nil }
         return matchingKeys.contains(key)
     }
 }
@@ -47,15 +47,16 @@ final class RecordingActionHandler: ActionHandler, @unchecked Sendable {
     /// Lets every hung action return.
     func releaseHung() { lock.withLock { _released = true } }
 
-    func timeLimit(_ parameter: [String: String]) -> TimeInterval? {
-        parameter["limit"].flatMap(TimeInterval.init)
+    func timeLimit(_ objects: [[String: String]]) -> TimeInterval? {
+        objects.first?["limit"].flatMap(TimeInterval.init)
     }
 
-    func validate(_ parameter: [String: String]) throws {
-        _ = try parameter.requiredParameter("name")
+    func validate(_ objects: [[String: String]]) throws {
+        _ = try (objects.first ?? [:]).requiredParameter("name")
     }
 
-    func perform(_ parameter: [String: String]) async throws {
+    func perform(_ objects: [[String: String]]) async throws {
+        let parameter = objects.first ?? [:]
         let name = try parameter.requiredParameter("name")
         if parameter["hang"] != nil {
             lock.withLock { _performed.append("\(name):start") }
@@ -244,7 +245,7 @@ final class CoordinatorHarness {
 }
 
 private func keyedRule(_ key: String, _ contextID: UUID, confidence: Double = 0.9) -> Rule {
-    Rule(type: KeyedSource.ruleType, parameter: ["key": key], contextID: contextID, confidence: confidence)
+    Rule(type: KeyedSource.ruleType, objects: [["key": key]], contextID: contextID, confidence: confidence)
 }
 
 private func record(
@@ -256,7 +257,7 @@ private func record(
     if slow { parameter["slow"] = "1" }
     if hang { parameter["hang"] = "1" }
     if let limit { parameter["limit"] = String(limit) }
-    return ActionItem(type: RecordingActionHandler.type, parameter: parameter, contextID: contextID,
+    return ActionItem(type: RecordingActionHandler.type, objects: [parameter], contextID: contextID,
                       when: when, delay: delay)
 }
 
@@ -452,7 +453,7 @@ struct CoordinatorTests {
         var settings = testSettings()
         settings.defaultContextID = office.id
         settings.persistentContextIDs = [office.id]
-        let contextRule = Rule(type: .contextActive, parameter: ["context": office.id.uuidString], contextID: work.id)
+        let contextRule = Rule(type: .contextActive, objects: [["context": office.id.uuidString]], contextID: work.id)
         let workRule = keyedRule("w", work.id)
         let workAction = record("workIn", work.id)
         let harness = try CoordinatorHarness(configuration: Configuration(
@@ -787,7 +788,7 @@ struct CoordinatorPendingEditTests {
     func editedWhilePending() async throws {
         let (harness, action) = try harnessWithPendingArrival()
         var edited = action
-        edited.parameter["name"] = "homeInEdited"
+        edited.objects[0]["name"] = "homeInEdited"
         try harness.coordinator.updateAction(edited)
         await harness.scheduler.runAll()
         #expect(harness.handler.performed == ["homeInEdited"])

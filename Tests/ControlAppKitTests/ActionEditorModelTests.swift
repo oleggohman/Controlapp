@@ -106,7 +106,7 @@ struct ActionEditorModelTests {
 
     @Test("editing an action copies all of its fields into the draft")
     func draftForExisting() throws {
-        let action = ActionItem(type: .openURL, parameter: ["url": "https://example.com"], contextID: work.id,
+        let action = ActionItem(type: .openURL, objects: [["url": "https://example.com"]], contextID: work.id,
                                 when: .departure, delay: 3, enabled: false, description: "Docs")
         let (_, model) = try makeModel(actions: [action])
         let draft = try #require(model.draft(for: action.id))
@@ -244,7 +244,7 @@ struct ActionEditorModelTests {
         item.delay = 2
         #expect(model.save(item))
         let saved = try #require(harness.coordinator.actions.first)
-        #expect(saved.parameter == ["command": "say hi"])
+        #expect(saved.objects == [["command": "say hi"]])
         #expect(saved.contextID == work.id)
         #expect(saved.when == .both)
         #expect(saved.delay == 2)
@@ -262,21 +262,21 @@ struct ActionEditorModelTests {
 
     @Test("saving an existing draft updates it in place")
     func saveExisting() throws {
-        let action = ActionItem(type: .speak, parameter: ["text": "Hi"], contextID: home.id, description: "Greet")
+        let action = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, description: "Greet")
         let (harness, model) = try makeModel(actions: [action])
         var edited = try #require(model.draft(for: action.id))
         edited.parameter["text"] = "Bye"
         edited.when = .departure
         #expect(model.save(edited))
         #expect(harness.coordinator.actions.count == 1)
-        #expect(harness.coordinator.actions[0].parameter == ["text": "Bye"])
+        #expect(harness.coordinator.actions[0].objects == [["text": "Bye"]])
         #expect(harness.coordinator.actions[0].when == .departure)
         #expect(harness.coordinator.actions[0].description == "Greet")
     }
 
     @Test("saving an action that was removed meanwhile reports an error")
     func saveRemoved() throws {
-        let action = ActionItem(type: .speak, parameter: ["text": "Hi"], contextID: home.id)
+        let action = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id)
         let (harness, model) = try makeModel(actions: [action])
         let edited = try #require(model.draft(for: action.id))
         harness.coordinator.removeAction(action.id)
@@ -286,7 +286,7 @@ struct ActionEditorModelTests {
 
     @Test("the selection is cleared when the selected action is removed with its context")
     func selectionClearedByCascadeRemoval() throws {
-        let action = ActionItem(type: .speak, parameter: ["text": "A"], contextID: home.id)
+        let action = ActionItem(type: .speak, objects: [["text": "A"]], contextID: home.id)
         let (harness, model) = try makeModel(actions: [action])
         model.selectedID = action.id
         #expect(model.selectedID == action.id)
@@ -296,8 +296,8 @@ struct ActionEditorModelTests {
 
     @Test("remove deletes the action and clears the selection; setEnabled toggles it")
     func removeAndToggle() throws {
-        let first = ActionItem(type: .speak, parameter: ["text": "A"], contextID: home.id)
-        let second = ActionItem(type: .speak, parameter: ["text": "B"], contextID: home.id)
+        let first = ActionItem(type: .speak, objects: [["text": "A"]], contextID: home.id)
+        let second = ActionItem(type: .speak, objects: [["text": "B"]], contextID: home.id)
         let (harness, model) = try makeModel(actions: [first, second])
         model.setEnabled(false, for: second.id)
         #expect(harness.coordinator.actions.first { $0.id == second.id }?.enabled == false)
@@ -312,10 +312,10 @@ struct ActionEditorModelTests {
     @Test("rows show description or summary, type, context, when and delay")
     func rows() throws {
         let actions = [
-            ActionItem(type: .openApplication, parameter: ["bundleID": "com.apple.Safari"], contextID: work.id,
+            ActionItem(type: .openApplication, objects: [["bundleID": "com.apple.Safari"]], contextID: work.id,
                        when: .arrival, description: "Open Safari"),
-            ActionItem(type: .mute, parameter: ["state": "on"], contextID: home.id, when: .departure, delay: 2.5),
-            ActionItem(type: .wifiPower, parameter: ["state": "off"], contextID: home.id, when: .both, delay: 90,
+            ActionItem(type: .mute, objects: [["state": "on"]], contextID: home.id, when: .departure, delay: 2.5),
+            ActionItem(type: .wifiPower, objects: [["state": "off"]], contextID: home.id, when: .both, delay: 90,
                        enabled: false),
         ]
         let (_, model) = try makeModel(actions: actions)
@@ -446,7 +446,7 @@ struct ActionEditorModelTests {
 
     @Test("test action by ID performs a saved action, even when disabled")
     func testSavedAction() async throws {
-        let action = ActionItem(type: .speak, parameter: ["text": "Hi"], contextID: home.id, enabled: false)
+        let action = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, enabled: false)
         let (harness, model) = try makeModel(actions: [action])
         let result = await model.test(actionID: action.id)
         #expect(result?.isSuccess == true)

@@ -31,8 +31,9 @@ public final class RunningApplicationSource: EvidenceSource, ApplicationSuggesti
     }
 
     public func matches(_ rule: Rule) -> Bool? {
+        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
         guard rule.type == .runningApplication, let running,
-              let bundleID = AppRule.normalizedBundleID(rule.parameter["bundleID"])
+              let bundleID = AppRule.normalizedBundleID(rule.objects.first?["bundleID"])
         else { return nil }
         return running.contains { AppRule.normalizedBundleID($0.bundleID) == bundleID }
     }

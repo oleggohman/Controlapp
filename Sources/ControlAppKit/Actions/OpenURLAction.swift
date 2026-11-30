@@ -11,11 +11,13 @@ public struct OpenURLAction: ActionHandler {
         self.actuator = actuator
     }
 
-    public func validate(_ parameter: [String: String]) throws {
+    public func validate(_ objects: [[String: String]]) throws {
+        let parameter = objects.singleObject
         _ = try Self.url(parameter)
     }
 
-    public func perform(_ parameter: [String: String]) async throws {
+    public func perform(_ objects: [[String: String]]) async throws {
+        let parameter = objects.singleObject
         try await actuator.openURL(Self.url(parameter))
     }
 

@@ -205,7 +205,7 @@ struct MenuBarModelTests {
     func evaluateNow() async throws {
         let (harness, model) = try makeModel()
         try harness.coordinator.addRule(
-            Rule(type: KeyedSource.ruleType, parameter: ["key": "k"], contextID: work.id, confidence: 0.9))
+            Rule(type: KeyedSource.ruleType, objects: [["key": "k"]], contextID: work.id, confidence: 0.9))
         var settings = harness.coordinator.settings
         settings.switchSmoothing = false
         harness.coordinator.updateSettings(settings)

@@ -261,8 +261,8 @@ public final class ActionEditorModel {
                 id: action.id,
                 typeTitle: info?.title ?? action.type.rawValue,
                 systemImage: info?.systemImage ?? "bolt",
-                description: action.description.isEmpty ? summary(type: action.type, parameter: action.parameter)
-                                                        : action.description,
+                description: action.description.isEmpty
+                    ? summary(type: action.type, parameter: Self.editorParameter(for: action)) : action.description,
                 contextName: context?.name ?? "Unknown context",
                 contextColor: context?.iconColor,
                 when: action.when,
@@ -316,7 +316,7 @@ public final class ActionEditorModel {
 
     public func draft(for actionID: UUID) -> ActionDraft? {
         guard let action = coordinator.actions.first(where: { $0.id == actionID }) else { return nil }
-        return ActionDraft(id: action.id, type: action.type, parameter: action.parameter,
+        return ActionDraft(id: action.id, type: action.type, parameter: Self.editorParameter(for: action),
                            contextID: action.contextID, when: action.when, delay: action.delay,
                            enabled: action.enabled, description: action.description)
     }
@@ -419,7 +419,7 @@ public final class ActionEditorModel {
         guard isValid(draft), let contextID = draft.contextID else { return false }
         var action = item(from: draft, contextID: contextID)
         if action.description.isEmpty {
-            action.description = summary(type: action.type, parameter: action.parameter)
+            action.description = summary(type: action.type, parameter: Self.editorParameter(for: action))
         }
         do {
             if draft.isNew {
@@ -454,6 +454,14 @@ public final class ActionEditorModel {
         }
     }
 
+    // TODO(task 8b): the editor edits one row per app for Open/Quit Application. Until then a draft holds a
+    // single parameter set (the action's first object); further objects are not shown and are dropped on save.
+
+    /// The action's objects as the editor's single parameter set.
+    static func editorParameter(for action: ActionItem) -> [String: String] {
+        action.objects.first ?? [:]
+    }
+
     /// The draft as an action with trimmed, non-empty parameters and a trimmed description.
     private func item(from draft: ActionDraft, contextID: UUID) -> ActionItem {
         var parameter: [String: String] = [:]
@@ -461,13 +469,14 @@ public final class ActionEditorModel {
             let trimmed = Self.trimmed(text)
             if !trimmed.isEmpty { parameter[key] = trimmed }
         }
-        return ActionItem(id: draft.id ?? UUID(), type: draft.type, parameter: parameter, contextID: contextID,
+        return ActionItem(id: draft.id ?? UUID(), type: draft.type, objects: [parameter], contextID: contextID,
                           when: draft.when, delay: draft.delay, enabled: draft.enabled,
                           description: Self.trimmed(draft.description))
     }
 
     private func label(_ action: ActionItem) -> String {
-        action.description.isEmpty ? summary(type: action.type, parameter: action.parameter) : action.description
+        action.description.isEmpty
+            ? summary(type: action.type, parameter: Self.editorParameter(for: action)) : action.description
     }
 
     // MARK: Text

@@ -27,11 +27,15 @@ public enum ActionWhen: String, Codable, CaseIterable, Hashable, Sendable {
 }
 
 /// An action attached to a context, fired on arrival and/or departure.
+///
+/// Persisted as `objects` plus a legacy `parameter` (the first object) so ControlApp 1.0.0 can still read the
+/// file. Decoding prefers `objects` and falls back to `parameter`.
 public struct ActionItem: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
     public var type: ActionType
-    /// Type-specific parameters (e.g. ["url": "https://..."]).
-    public var parameter: [String: String]
+    /// Type-specific parameter sets in row order (e.g. [["url": "https://..."]]). Application actions take one
+    /// object per app; every other type exactly one.
+    public var objects: [[String: String]]
     public var contextID: UUID
     public var when: ActionWhen
     /// Seconds to wait before firing, relative to its phase.
@@ -42,7 +46,7 @@ public struct ActionItem: Identifiable, Codable, Hashable, Sendable {
     public init(
         id: UUID = UUID(),
         type: ActionType,
-        parameter: [String: String] = [:],
+        objects: [[String: String]] = [[:]],
         contextID: UUID,
         when: ActionWhen = .arrival,
         delay: TimeInterval = 0,
@@ -51,12 +55,46 @@ public struct ActionItem: Identifiable, Codable, Hashable, Sendable {
     ) {
         self.id = id
         self.type = type
-        self.parameter = parameter
+        self.objects = objects
         self.contextID = contextID
         self.when = when
         self.delay = delay
         self.enabled = enabled
         self.description = description
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, type, objects, parameter, contextID, when, delay, enabled, description
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        type = try container.decode(ActionType.self, forKey: .type)
+        if let objects = try container.decodeIfPresent([[String: String]].self, forKey: .objects) {
+            self.objects = objects
+        } else {
+            objects = [try container.decode([String: String].self, forKey: .parameter)]
+        }
+        contextID = try container.decode(UUID.self, forKey: .contextID)
+        when = try container.decode(ActionWhen.self, forKey: .when)
+        delay = try container.decode(TimeInterval.self, forKey: .delay)
+        enabled = try container.decode(Bool.self, forKey: .enabled)
+        description = try container.decode(String.self, forKey: .description)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(type, forKey: .type)
+        try container.encode(objects, forKey: .objects)
+        // What ControlApp 1.0.0 reads; always present because 1.0.0 requires the key.
+        try container.encode(objects.first ?? [:], forKey: .parameter)
+        try container.encode(contextID, forKey: .contextID)
+        try container.encode(when, forKey: .when)
+        try container.encode(delay, forKey: .delay)
+        try container.encode(enabled, forKey: .enabled)
+        try container.encode(description, forKey: .description)
     }
 
     /// Longest delay an action may have (one day). The editor allows less; this bounds hand-edited files.

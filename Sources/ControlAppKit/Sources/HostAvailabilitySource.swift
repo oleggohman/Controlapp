@@ -82,7 +82,9 @@ public final class HostAvailabilitySource: EvidenceSource {
     }
 
     private static func host(of rule: Rule) -> String? {
-        guard let host = rule.parameter["host"]?.trimmingCharacters(in: .whitespaces), !host.isEmpty else { return nil }
+        // TODO(task 5): track and evaluate every object's host; today only the first object is used.
+        guard let host = rule.objects.first?["host"]?.trimmingCharacters(in: .whitespaces), !host.isEmpty
+        else { return nil }
         return host
     }
 }

@@ -24,36 +24,36 @@ public enum PreviewFixtures {
 
     public static var rules: [Rule] {
         [
-            Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: homeID, confidence: 0.9,
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: homeID, confidence: 0.9,
                  description: "Wi-Fi network is HomeNet"),
-            Rule(type: .ipAddress, parameter: ["network": "10.20.0.0/16"], contextID: workID, confidence: 0.7,
+            Rule(type: .ipAddress, objects: [["network": "10.20.0.0/16"]], contextID: workID, confidence: 0.7,
                  description: "IP address in 10.20.0.0/16"),
-            Rule(type: .monitor, parameter: ["name": "DELL U2723QE"], contextID: officeID, confidence: 0.8,
+            Rule(type: .monitor, objects: [["name": "DELL U2723QE"]], contextID: officeID, confidence: 0.8,
                  description: "Monitor DELL U2723QE connected"),
-            Rule(type: .timeOfDay, parameter: ["day": "weekday", "start": "09:00", "end": "18:00"],
+            Rule(type: .timeOfDay, objects: [["day": "weekday", "start": "09:00", "end": "18:00"]],
                  contextID: workID, confidence: 0.5, description: "Weekdays 09:00–18:00"),
-            Rule(type: .power, parameter: ["source": "battery"], contextID: homeID, confidence: 0.4,
+            Rule(type: .power, objects: [["source": "battery"]], contextID: homeID, confidence: 0.4,
                  description: "Running on battery", negate: true),
-            Rule(type: .timeOfDay, parameter: ["day": "weekend", "start": "00:00", "end": "00:00"],
+            Rule(type: .timeOfDay, objects: [["day": "weekend", "start": "00:00", "end": "00:00"]],
                  contextID: homeID, confidence: 0.6, description: "Weekend, all day", enabled: false),
-            Rule(type: .microphoneInUse, parameter: ["bundleIDs": "us.zoom.xos"], contextID: workID,
+            Rule(type: .microphoneInUse, objects: [["bundleID": "us.zoom.xos"]], contextID: workID,
                  confidence: 0.6, description: "Microphone in use by zoom.us"),
         ]
     }
 
     public static var actions: [ActionItem] {
         [
-            ActionItem(type: .openApplication, parameter: ["bundleID": "com.tinyspeck.slackmacgap"],
+            ActionItem(type: .openApplication, objects: [["bundleID": "com.tinyspeck.slackmacgap"]],
                        contextID: workID, when: .arrival, description: "Open Slack"),
-            ActionItem(type: .quitApplication, parameter: ["bundleID": "com.tinyspeck.slackmacgap"],
+            ActionItem(type: .quitApplication, objects: [["bundleID": "com.tinyspeck.slackmacgap"]],
                        contextID: workID, when: .departure, description: "Quit Slack"),
-            ActionItem(type: .mute, parameter: ["state": "on"], contextID: officeID, when: .arrival,
+            ActionItem(type: .mute, objects: [["state": "on"]], contextID: officeID, when: .arrival,
                        delay: 2, description: "Mute sound"),
-            ActionItem(type: .desktopBackground, parameter: ["path": "/Library/Desktop Pictures/Home.heic"],
+            ActionItem(type: .desktopBackground, objects: [["path": "/Library/Desktop Pictures/Home.heic"]],
                        contextID: homeID, when: .arrival, description: "Home wallpaper"),
-            ActionItem(type: .shellScript, parameter: ["command": "~/bin/backup.sh --quiet"], contextID: homeID,
+            ActionItem(type: .shellScript, objects: [["command": "~/bin/backup.sh --quiet"]], contextID: homeID,
                        when: .both, delay: 90, description: ""),
-            ActionItem(type: .wifiPower, parameter: ["state": "off"], contextID: officeID, when: .departure,
+            ActionItem(type: .wifiPower, objects: [["state": "off"]], contextID: officeID, when: .departure,
                        enabled: false),
             ActionItem(type: .pauseMusic, contextID: workID, when: .arrival, description: "Pause music"),
         ]

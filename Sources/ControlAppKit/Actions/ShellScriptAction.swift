@@ -16,15 +16,17 @@ public struct ShellScriptAction: ActionHandler {
         self.runner = runner
     }
 
-    public func validate(_ parameter: [String: String]) throws {
+    public func validate(_ objects: [[String: String]]) throws {
+        let parameter = objects.singleObject
         _ = try Self.arguments(parameter)
     }
 
-    public func timeLimit(_ parameter: [String: String]) -> TimeInterval? {
-        try? parameter.timeoutParameter(default: Self.defaultTimeout)
+    public func timeLimit(_ objects: [[String: String]]) -> TimeInterval? {
+        try? objects.singleObject.timeoutParameter(default: Self.defaultTimeout)
     }
 
-    public func perform(_ parameter: [String: String]) async throws {
+    public func perform(_ objects: [[String: String]]) async throws {
+        let parameter = objects.singleObject
         let (command, timeout) = try Self.arguments(parameter)
         switch await runner.run(executable: "/bin/sh", arguments: ["-c", command], timeout: timeout) {
         case .exited(0): return
