@@ -9,6 +9,17 @@ public enum CoordinatorError: Error, Hashable, Sendable {
     case unknownAction
 }
 
+/// One side of a transition for one context: its arrival or its departure.
+private struct ContextPhase: Hashable {
+    var contextID: UUID
+    var phase: TransitionPhase
+}
+
+/// An action was given up on after `limit` seconds.
+private struct ActionWatchdogExpired: Error {
+    var limit: TimeInterval
+}
+
 /// Runs work after a delay. Injectable so tests can run scheduled actions deterministically.
 @MainActor
 public protocol ActionScheduler: AnyObject {
@@ -35,11 +46,17 @@ public final class TaskActionScheduler: ActionScheduler {
 /// Each `tick()` refreshes the enabled evidence sources, computes per-context confidences, asks the
 /// switching engine for the new active set and, on change, schedules departure/arrival actions as
 /// planned by `TransitionPlanner`. Actions run strictly one after another; an action that has not started
-/// is dropped when a later change makes it moot (see `cancelSupersededActions`). Ticks come from a periodic timer and from system triggers (wake,
+/// is dropped when a later change makes it moot (see `cancelSupersededActions`), and an action that does
+/// not return is given up on after a time limit (see `performWithWatchdog`). Ticks come from a periodic timer and from system triggers (wake,
 /// network change, app launch/terminate/activate). Every edit is persisted immediately.
 @MainActor
 @Observable
 public final class ControlAppCoordinator {
+    /// Longest time one action may keep the action queue waiting, unless its handler sets its own limit.
+    public static let defaultActionTimeout: TimeInterval = 60
+    /// Added to a handler's own limit, so the handler gets to stop itself and report why first.
+    private static let ownLimitGrace: TimeInterval = 5
+
     public private(set) var tree: ContextTree
     public private(set) var rules: [Rule]
     public private(set) var actions: [ActionItem]
@@ -62,10 +79,14 @@ public final class ControlAppCoordinator {
     @ObservationIgnored private let triggers: any TriggerSource
     /// Posts "Switched to …" notifications when `settings.notificationsEnabled`; nil disables them.
     @ObservationIgnored private let notifier: (any SystemControlActuator)?
+    @ObservationIgnored private let actionTimeout: TimeInterval
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var switching = SwitchingEngine()
     /// Planned actions that have not started yet, per scheduled job.
     @ObservationIgnored private var pendingActions: [UUID: [ScheduledAction]] = [:]
+    /// Phases of the pending plans that have begun: at least one of the context's actions for that phase
+    /// reached its turn. Reset when the phase is planned again.
+    @ObservationIgnored private var startedPhases: Set<ContextPhase> = []
     /// Tail of the action queue; each job waits for the one before it.
     @ObservationIgnored private var actionQueue: Task<Void, Never>?
     @ObservationIgnored private var isTicking = false
@@ -81,6 +102,7 @@ public final class ControlAppCoordinator {
         timer: any RepeatingTimer,
         triggers: any TriggerSource,
         notifier: (any SystemControlActuator)? = nil,
+        actionTimeout: TimeInterval = ControlAppCoordinator.defaultActionTimeout,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         let settingsExisted = FileManager.default.fileExists(atPath: store.url(for: .settings).path)
@@ -96,6 +118,7 @@ public final class ControlAppCoordinator {
         self.timer = timer
         self.triggers = triggers
         self.notifier = notifier
+        self.actionTimeout = actionTimeout
         self.now = now
 
         for error in result.errors {
@@ -335,9 +358,11 @@ public final class ControlAppCoordinator {
         guard oldClosure != newClosure else { return }
         let left = oldClosure.subtracting(newClosure)
         let entered = newClosure.subtracting(oldClosure)
-        cancelSupersededActions()
+        let undone = cancelSupersededActions()
         log("Context moved: left \(names(left)), entered \(names(entered))")
-        schedule(TransitionPlanner.plan(leaving: left, in: oldTree, entering: entered, in: tree, actions: actions))
+        schedule(TransitionPlanner.plan(
+            leaving: left.subtracting(undone.arrivals), in: oldTree,
+            entering: entered.subtracting(undone.departures), in: tree, actions: actions))
     }
 
     private func contextsDidChange() {
@@ -398,16 +423,22 @@ public final class ControlAppCoordinator {
 
     // MARK: - Internals
 
-    /// Sets the active set, persists it and schedules the planned departure/arrival actions.
+    /// Sets the active set, persists it and schedules the planned departure/arrival actions. A context
+    /// whose pending arrival this change undoes before it began is not departed from, and one whose
+    /// pending departure it undoes is not arrived at: bouncing away and back runs nothing.
     private func transition(to newActive: Set<UUID>, reason: String) {
-        let old = activeContextIDs
+        let oldClosure = tree.closure(activeContextIDs)
+        let newClosure = tree.closure(newActive)
         activeContextIDs = newActive
         contextSource?.activeContextIDs = newActive
         settings.persistentContextIDs = newActive
         persist()
         log("\(reason) \(names(newActive))")
-        cancelSupersededActions()
-        schedule(TransitionPlanner.plan(fromActive: old, toActive: newActive, tree: tree, actions: actions))
+        let undone = cancelSupersededActions()
+        schedule(TransitionPlanner.plan(
+            leaving: oldClosure.subtracting(newClosure).subtracting(undone.arrivals), in: tree,
+            entering: newClosure.subtracting(oldClosure).subtracting(undone.departures), in: tree,
+            actions: actions))
         notifySwitch(to: newActive)
     }
 
@@ -431,6 +462,7 @@ public final class ControlAppCoordinator {
         var groups: [TimeInterval: [ScheduledAction]] = [:]
         for item in plan {
             groups[item.fireAfter, default: []].append(item)
+            startedPhases.remove(ContextPhase(contextID: item.action.contextID, phase: item.phase))
         }
         for delay in groups.keys.sorted() {
             let jobID = UUID()
@@ -453,15 +485,27 @@ public final class ControlAppCoordinator {
     }
 
     /// Performs what is left of the job, re-reading the pending list before each action so that actions
-    /// dropped while an earlier one was running are not performed.
+    /// dropped while an earlier one was running are not performed. The action itself is looked up again
+    /// when its turn comes: it runs as it is configured now, and not at all when it was removed, disabled
+    /// or moved to another context or phase since it was planned.
     private func performPendingActions(of jobID: UUID) async {
         while let item = pendingActions[jobID]?.first {
             pendingActions[jobID]?.removeFirst()
-            let label = Self.label(for: item.action)
+            startedPhases.insert(ContextPhase(contextID: item.action.contextID, phase: item.phase))
             let phase = item.phase == .arrival ? "Arrival" : "Departure"
+            guard let action = actions.first(where: { $0.id == item.action.id }),
+                  action.contextID == item.action.contextID, action.fires(in: item.phase) else {
+                log("\(phase) action \"\(Self.label(for: item.action))\" skipped: "
+                    + "it was removed, disabled or changed after it was planned")
+                continue
+            }
+            let label = Self.label(for: action)
             do {
-                try await performer.perform(item.action)
+                try await performWithWatchdog(action)
                 log("\(phase) action \"\(label)\" performed")
+            } catch let expiry as ActionWatchdogExpired {
+                log("\(phase) action \"\(label)\" did not finish within \(Self.seconds(expiry.limit)) s; "
+                    + "continuing without it", level: .error)
             } catch {
                 log("\(phase) action \"\(label)\" failed: \(error)", level: .error)
             }
@@ -469,12 +513,34 @@ public final class ControlAppCoordinator {
         pendingActions[jobID] = nil
     }
 
+    /// Performs `action`, but stops waiting once its time limit has passed, so that an action that never
+    /// returns (an app that does not answer, a system prompt nobody answers) cannot hold up every later
+    /// action. The limit is `actionTimeout`, or the handler's own limit plus a grace period when that is
+    /// longer: handlers that stop themselves (scripts, speech) get to do so first.
+    private func performWithWatchdog(_ action: ActionItem) async throws {
+        let limit = performer.timeLimit(for: action)
+            .map { max(actionTimeout, $0 + Self.ownLimitGrace) } ?? actionTimeout
+        do {
+            try await withTimeout(limit) { [performer] in
+                try await performer.perform(action)
+            }
+        } catch is TimeoutExpired {
+            throw ActionWatchdogExpired(limit: limit)
+        }
+    }
+
     /// Drops planned actions that have not started and no longer fit the current state: arrivals of
     /// contexts that are not active any more (or were removed) and departures of contexts that are active
     /// again. Pending actions of contexts whose state did not change are kept.
-    private func cancelSupersededActions() {
+    ///
+    /// Returns the contexts whose arrival, respectively departure, was dropped before any of its actions
+    /// had its turn. For the actions such a context was never entered (or never left), so the caller
+    /// leaves it out of the departures (or arrivals) of the plan it makes next.
+    @discardableResult
+    private func cancelSupersededActions() -> (arrivals: Set<UUID>, departures: Set<UUID>) {
         let activeClosure = tree.closure(activeContextIDs)
         var dropped = 0
+        var droppedPhases: Set<ContextPhase> = []
         for (jobID, items) in pendingActions {
             let kept = items.filter { item in
                 guard tree.contains(item.action.contextID) else { return false }
@@ -482,11 +548,27 @@ public final class ControlAppCoordinator {
                 return item.phase == .arrival ? isActive : !isActive
             }
             dropped += items.count - kept.count
+            for item in items where !kept.contains(item) {
+                droppedPhases.insert(ContextPhase(contextID: item.action.contextID, phase: item.phase))
+            }
             pendingActions[jobID] = kept
         }
         if dropped > 0 {
             log("Dropped \(dropped) pending action(s) superseded by this change")
         }
+        // Whether an action is dropped depends only on its context and phase, so a dropped phase has no
+        // pending action left: it is undone entirely unless it had begun.
+        let undone = droppedPhases.subtracting(startedPhases)
+        startedPhases.subtract(droppedPhases)
+        return (
+            arrivals: Set(undone.filter { $0.phase == .arrival }.map(\.contextID)),
+            departures: Set(undone.filter { $0.phase == .departure }.map(\.contextID))
+        )
+    }
+
+    /// "60" or "0.5": whole seconds without a fraction.
+    private static func seconds(_ value: TimeInterval) -> String {
+        value == value.rounded() && value < 1e15 ? String(Int(value)) : String(value)
     }
 
     /// The action's description, or its type when it has none.

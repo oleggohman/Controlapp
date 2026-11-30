@@ -30,7 +30,9 @@ final class KeyedSource: EvidenceSource {
 }
 
 /// Records the `name` parameter of every performed action; fails when `fail` is set. With `slow` it
-/// records "<name>:start", waits briefly and only then records the name.
+/// records "<name>:start", waits briefly and only then records the name. With `hang` it records
+/// "<name>:start" and does not return until `releaseHung()`. `limit` is reported as the handler's own
+/// time limit.
 final class RecordingActionHandler: ActionHandler, @unchecked Sendable {
     static let type: ActionType = "record"
 
@@ -38,8 +40,16 @@ final class RecordingActionHandler: ActionHandler, @unchecked Sendable {
     let name = "Record"
     private let lock = NSLock()
     private var _performed: [String] = []
+    private var _released = false
 
     var performed: [String] { lock.withLock { _performed } }
+
+    /// Lets every hung action return.
+    func releaseHung() { lock.withLock { _released = true } }
+
+    func timeLimit(_ parameter: [String: String]) -> TimeInterval? {
+        parameter["limit"].flatMap(TimeInterval.init)
+    }
 
     func validate(_ parameter: [String: String]) throws {
         _ = try parameter.requiredParameter("name")
@@ -47,6 +57,15 @@ final class RecordingActionHandler: ActionHandler, @unchecked Sendable {
 
     func perform(_ parameter: [String: String]) async throws {
         let name = try parameter.requiredParameter("name")
+        if parameter["hang"] != nil {
+            lock.withLock { _performed.append("\(name):start") }
+            // Deliberately ignores cancellation, like a system call that never answers.
+            while !lock.withLock({ _released }) {
+                try? await Task.sleep(for: .milliseconds(5))
+                await Task.yield()
+            }
+            return
+        }
         if parameter["slow"] != nil {
             lock.withLock { _performed.append("\(name):start") }
             try? await Task.sleep(for: .milliseconds(50))
@@ -182,13 +201,18 @@ final class CoordinatorHarness {
     let timer = FakeTimer()
     let triggers = FakeTriggers()
     let notifier: RecordingNotifier?
+    let actionTimeout: TimeInterval
     private(set) var coordinator: ControlAppCoordinator!
 
     var store: ConfigStore { ConfigStore(directory: directory) }
 
     /// `configuration` is written to disk first (when given) so the coordinator loads it.
-    init(configuration: Configuration? = nil, notifier: RecordingNotifier? = nil) throws {
+    init(
+        configuration: Configuration? = nil, notifier: RecordingNotifier? = nil,
+        actionTimeout: TimeInterval = ControlAppCoordinator.defaultActionTimeout
+    ) throws {
         self.notifier = notifier
+        self.actionTimeout = actionTimeout
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("CoordinatorTests-\(UUID().uuidString)", isDirectory: true)
         if let configuration {
@@ -205,7 +229,8 @@ final class CoordinatorHarness {
             scheduler: scheduler,
             timer: timer,
             triggers: triggers,
-            notifier: notifier
+            notifier: notifier,
+            actionTimeout: actionTimeout
         )
     }
 
@@ -220,11 +245,13 @@ private func keyedRule(_ key: String, _ contextID: UUID, confidence: Double = 0.
 
 private func record(
     _ name: String, _ contextID: UUID, when: ActionWhen = .arrival, delay: TimeInterval = 0, fail: Bool = false,
-    slow: Bool = false
+    slow: Bool = false, hang: Bool = false, limit: TimeInterval? = nil
 ) -> ActionItem {
     var parameter = ["name": name]
     if fail { parameter["fail"] = "1" }
     if slow { parameter["slow"] = "1" }
+    if hang { parameter["hang"] = "1" }
+    if let limit { parameter["limit"] = String(limit) }
     return ActionItem(type: RecordingActionHandler.type, parameter: parameter, contextID: contextID,
                       when: when, delay: delay)
 }
@@ -685,6 +712,204 @@ struct CoordinatorSchedulingTests {
         await harness.scheduler.runAllConcurrently()
 
         #expect(harness.handler.performed == ["slowOut:start", "slowOut", "fastOut", "workIn"])
+    }
+}
+
+@Suite("Coordinator pending action edits")
+@MainActor
+struct CoordinatorPendingEditTests {
+    let home = ContextItem(name: "Home")
+    let work = ContextItem(name: "Work")
+
+    /// Home is forced with its arrival action still one second away.
+    private func harnessWithPendingArrival() throws -> (CoordinatorHarness, ActionItem) {
+        let action = record("homeIn", home.id, delay: 1)
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work], actions: [action], settings: testSettings()))
+        harness.coordinator.forceContext(home.id)
+        return (harness, action)
+    }
+
+    @Test("an action removed while pending does not run")
+    func removedWhilePending() async throws {
+        let (harness, action) = try harnessWithPendingArrival()
+        harness.coordinator.removeAction(action.id)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed.isEmpty)
+        #expect(harness.coordinator.eventLog.entries.contains { $0.message.contains("skipped") })
+    }
+
+    @Test("an action disabled while pending does not run")
+    func disabledWhilePending() async throws {
+        let (harness, action) = try harnessWithPendingArrival()
+        var edited = action
+        edited.enabled = false
+        try harness.coordinator.updateAction(edited)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed.isEmpty)
+    }
+
+    @Test("an action edited while pending runs as edited")
+    func editedWhilePending() async throws {
+        let (harness, action) = try harnessWithPendingArrival()
+        var edited = action
+        edited.parameter["name"] = "homeInEdited"
+        try harness.coordinator.updateAction(edited)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed == ["homeInEdited"])
+    }
+
+    @Test("an action moved to another context or phase while pending does not run")
+    func movedWhilePending() async throws {
+        let (harness, action) = try harnessWithPendingArrival()
+        var moved = action
+        moved.contextID = work.id
+        try harness.coordinator.updateAction(moved)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed.isEmpty)
+
+        let (other, otherAction) = try harnessWithPendingArrival()
+        var departureOnly = otherAction
+        departureOnly.when = .departure
+        try other.coordinator.updateAction(departureOnly)
+        await other.scheduler.runAll()
+        #expect(other.handler.performed.isEmpty)
+    }
+}
+
+@Suite("Coordinator bounce netting")
+@MainActor
+struct CoordinatorBounceTests {
+    let home = ContextItem(name: "Home")
+    let work = ContextItem(name: "Work")
+
+    private func actions(homeOutDelays: [TimeInterval]) -> [ActionItem] {
+        homeOutDelays.map { record("homeOut\(Int($0))", home.id, when: .departure, delay: $0) } + [
+            record("homeIn", home.id),
+            record("workIn", work.id),
+            record("workOut", work.id, when: .departure),
+        ]
+    }
+
+    @Test("leaving and returning before any action started runs nothing")
+    func bounceRunsNothing() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work], actions: actions(homeOutDelays: [1]), settings: testSettings()))
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed == ["homeIn"])
+
+        // Home → Work: homeOut1 at +1 s, workIn right after it.
+        coordinator.forceContext(work.id)
+        await harness.scheduler.advance(by: 0.3)
+        // Back before anything fired: Home was never left and Work never entered, so neither is
+        // arrived at or departed from now.
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+
+        #expect(harness.handler.performed == ["homeIn"])
+        #expect(coordinator.activeContextIDs == [home.id])
+
+        // The netting applies to that one bounce only.
+        coordinator.forceContext(work.id)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed == ["homeIn", "homeOut1", "workIn"])
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed == ["homeIn", "homeOut1", "workIn", "workOut", "homeIn"])
+    }
+
+    @Test("returning after the departure started still runs the arrival")
+    func partlyStartedDepartureKeepsCounterpart() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work], actions: actions(homeOutDelays: [0, 5]), settings: testSettings()))
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+
+        // Home → Work: homeOut5, then homeOut0 at once, workIn at +5 s.
+        coordinator.forceContext(work.id)
+        await harness.scheduler.advance(by: 1)
+        #expect(harness.handler.performed == ["homeIn", "homeOut0"])
+
+        // Home was partly left, so it is arrived at again; Work was never entered, so it is not departed.
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed == ["homeIn", "homeOut0", "homeIn"])
+    }
+
+    @Test("moving a context away and back before any action started runs nothing")
+    func reparentBounceRunsNothing() async throws {
+        let office = ContextItem(parentID: home.id, name: "Office")
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, office, work], actions: actions(homeOutDelays: [1]), settings: testSettings()))
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(office.id)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed == ["homeIn"])
+
+        try coordinator.reparentContext(office.id, to: work.id)
+        await harness.scheduler.advance(by: 0.3)
+        try coordinator.reparentContext(office.id, to: home.id)
+        await harness.scheduler.runAll()
+
+        #expect(harness.handler.performed == ["homeIn"])
+    }
+}
+
+@Suite("Coordinator action watchdog")
+@MainActor
+struct CoordinatorWatchdogTests {
+    let home = ContextItem(name: "Home")
+
+    @Test("an action that never returns is given up on and later actions still run")
+    func hungActionDoesNotStallQueue() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home],
+            actions: [record("stuck", home.id, hang: true), record("next", home.id, delay: 1)],
+            settings: testSettings()
+        ), actionTimeout: 0.05)
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(home.id)
+
+        let run = Task { @MainActor in await harness.scheduler.runAllConcurrently() }
+        for _ in 0..<200 where !harness.handler.performed.contains("next") {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(harness.handler.performed == ["stuck:start", "next"])
+        #expect(coordinator.eventLog.entries.contains {
+            // Unnamed actions are logged by their type.
+            $0.level == .error && $0.message.contains("record") && $0.message.contains("did not finish within 0.05 s")
+        })
+
+        harness.handler.releaseHung()
+        await run.value
+    }
+
+    @Test("a handler's own time limit extends the watchdog")
+    func ownLimitExtendsWatchdog() async throws {
+        // Takes 50 ms: longer than the watchdog, well within the limit the handler reports.
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home],
+            actions: [record("long", home.id, slow: true, limit: 5), record("next", home.id, delay: 1)],
+            settings: testSettings()
+        ), actionTimeout: 0.001)
+        harness.coordinator.forceContext(home.id)
+        await harness.scheduler.runAllConcurrently()
+        #expect(harness.handler.performed == ["long:start", "long", "next"])
+    }
+}
+
+@Suite("Task repeating timer")
+@MainActor
+struct TaskRepeatingTimerTests {
+    @Test("an absurd interval does not trap")
+    func hugeInterval() async throws {
+        let timer = TaskRepeatingTimer()
+        timer.start(interval: 1e19) {}
+        try await Task.sleep(for: .milliseconds(50))
+        timer.stop()
     }
 }
 
