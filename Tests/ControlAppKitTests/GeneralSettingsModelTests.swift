@@ -114,6 +114,24 @@ struct GeneralSettingsModelTests {
         harness.coordinator.stop()
     }
 
+    @Test("a staged interval is saved even when the model is released before the changes stop")
+    func stagedIntervalSurvivesTheModel() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [], rules: [], actions: [], settings: Settings()))
+        var model: GeneralSettingsModel? = GeneralSettingsModel(
+            coordinator: harness.coordinator, loginItems: FakeLoginItemService(),
+            intervalCommitDelay: .milliseconds(30))
+        model?.stageUpdateInterval(22)
+        // What closing the settings window does.
+        model = nil
+
+        for _ in 0..<100 where harness.coordinator.settings.updateInterval != 22 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(harness.coordinator.settings.updateInterval == 22)
+        #expect(harness.store.load().configuration.settings.updateInterval == 22)
+    }
+
     @Test("staged intervals are clamped and committing with nothing staged changes nothing")
     func stagedIntervalClamped() throws {
         let (harness, model, _) = try makeModel()

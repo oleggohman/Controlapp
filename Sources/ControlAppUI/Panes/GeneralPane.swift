@@ -14,6 +14,7 @@ public struct GeneralPane: View {
             GeneralPaneContent(model: model)
         }
         .onAppear { model.refreshLoginItemStatus() }
+        .onDisappear { model.commitStagedUpdateInterval() }
     }
 }
 
