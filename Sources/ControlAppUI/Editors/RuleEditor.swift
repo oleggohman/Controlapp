@@ -52,7 +52,7 @@ public struct RuleEditor: View {
 
             CATextField("Description (optional)", text: $draft.description)
             if draft.description.isEmpty {
-                Text("Shown as “\(model.summary(type: draft.type, parameter: draft.parameter))”")
+                Text("Shown as “\(model.summary(type: draft.type, objects: draft.rows))”")
                     .font(.system(size: 11))
                     .foregroundStyle(Color.caCaption)
                     .padding(.top, -CASpacing.xs.value)
@@ -132,6 +132,7 @@ public struct RuleEditor: View {
         }
     }
 
+    // TODO(task 7b): edit every row (add/remove, per-row suggestions); this interim editor shows the first row.
     @ViewBuilder
     private var parameterFields: some View {
         if let info {
@@ -162,8 +163,8 @@ public struct RuleEditor: View {
                 FieldLabel(field.label)
                 Spacer(minLength: CASpacing.s.value)
                 Picker(field.label, selection: parameter(field.key)) {
-                    if !choices.contains(where: { $0.value == draft.parameter[field.key] }) {
-                        Text("Choose…").tag(draft.parameter[field.key] ?? "")
+                    if !choices.contains(where: { $0.value == firstRow[field.key] }) {
+                        Text("Choose…").tag(firstRow[field.key] ?? "")
                     }
                     ForEach(choices, id: \.value) { choice in
                         Text(choice.title).tag(choice.value)
@@ -178,8 +179,8 @@ public struct RuleEditor: View {
                 FieldLabel(field.label)
                 Spacer(minLength: CASpacing.s.value)
                 Picker(field.label, selection: parameter(field.key)) {
-                    if UUID(uuidString: draft.parameter[field.key] ?? "") == nil {
-                        Text("Choose…").tag(draft.parameter[field.key] ?? "")
+                    if UUID(uuidString: firstRow[field.key] ?? "") == nil {
+                        Text("Choose…").tag(firstRow[field.key] ?? "")
                     }
                     ForEach(model.contextOptions) { option in
                         Text(option.title).tag(option.id.uuidString)
@@ -188,6 +189,15 @@ public struct RuleEditor: View {
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .frame(width: 220)
+            }
+        case .application:
+            // TODO(task 7c): ApplicationPicker. Until then the app is shown by name only.
+            HStack(spacing: CASpacing.s.value) {
+                FieldLabel(field.label)
+                Spacer(minLength: CASpacing.s.value)
+                Text(Self.isBlank(firstRow[field.key]) ? "None" : model.rowSummary(type: draft.type, object: firstRow))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.caText)
             }
         }
     }
@@ -264,17 +274,29 @@ public struct RuleEditor: View {
 
     // MARK: Helpers
 
-    /// Binding to one parameter; an absent key reads as "".
+    /// The first row (empty when the draft has none).
+    private var firstRow: [String: String] { draft.rows.first ?? [:] }
+
+    /// Binding to one value of the first row; an absent key reads as "".
     private func parameter(_ key: String) -> Binding<String> {
-        Binding(get: { draft.parameter[key] ?? "" }, set: { draft.parameter[key] = $0 })
+        Binding(get: { firstRow[key] ?? "" }, set: { value in
+            if draft.rows.isEmpty { draft.rows = [[:]] }
+            draft.rows[0][key] = value
+        })
+    }
+
+    private static func isBlank(_ text: String?) -> Bool {
+        text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
     }
 
     /// Issues are shown once the field has a value, or for every field after a failed save.
     private func visibleIssue(_ field: String) -> String? {
-        guard let message = model.issue(for: field, in: draft) else { return nil }
+        let isDraftLevel = field == RuleValidationIssue.contextField
+        guard let message = isDraftLevel ? model.issue(for: field, in: draft) : model.issue(for: field, row: 0, in: draft)
+        else { return nil }
         if showAllIssues { return message }
-        if field == RuleValidationIssue.contextField { return draft.contextID == nil ? nil : message }
-        let value = draft.parameter[field]?.trimmingCharacters(in: .whitespaces) ?? ""
+        if isDraftLevel { return draft.contextID == nil ? nil : message }
+        let value = firstRow[field]?.trimmingCharacters(in: .whitespaces) ?? ""
         return value.isEmpty ? nil : message
     }
 }

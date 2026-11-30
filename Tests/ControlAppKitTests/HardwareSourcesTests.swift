@@ -116,7 +116,7 @@ struct PowerSourceTests {
     @Test("Suggestions offer both power sources")
     func suggestions() {
         let power = PowerSource(probe: FakePowerProbe(.ac))
-        #expect(power.suggestions().map { $0.parameter["source"] } == ["ac", "battery"])
+        #expect(power.suggestions().map { $0.object["source"] } == ["ac", "battery"])
         #expect(power.suggestions().allSatisfy { $0.type == .power && !$0.description.isEmpty })
     }
 }
@@ -172,8 +172,8 @@ struct MonitorSourceTests {
         let monitor = MonitorSource(probe: FakeDisplayProbe([studio, builtIn]))
         await monitor.refresh()
         let suggestions = monitor.suggestions()
-        #expect(suggestions.map { $0.parameter["name"] } == ["Built-in Retina Display", "Studio Display"])
-        #expect(suggestions.map { $0.parameter["id"] } == ["1552:41001:0", "1552:44831:12345"])
+        #expect(suggestions.map { $0.object["name"] } == ["Built-in Retina Display", "Studio Display"])
+        #expect(suggestions.map { $0.object["id"] } == ["1552:41001:0", "1552:44831:12345"])
         #expect(suggestions.allSatisfy { $0.type == .monitor })
     }
 }
@@ -217,7 +217,7 @@ struct MountedVolumeSourceTests {
     func suggestions() async {
         let volumes = MountedVolumeSource(probe: FakeVolumeProbe([root, backup]))
         await volumes.refresh()
-        #expect(volumes.suggestions().map { $0.parameter["name"] } == ["Backup"])
+        #expect(volumes.suggestions().map { $0.object["name"] } == ["Backup"])
         #expect(volumes.suggestions().allSatisfy { $0.type == .mountedVolume })
     }
 }
@@ -273,8 +273,8 @@ struct USBSourceTests {
         let usb = USBSource(probe: FakeUSBProbe([hub, keyboard, hub]))
         await usb.refresh()
         let suggestions = usb.suggestions()
-        #expect(suggestions.map { $0.parameter["vendorID"] } == ["0x05ac", "0x2109"])
-        #expect(suggestions.map { $0.parameter["productID"] } == ["0x024f", "0x2817"])
+        #expect(suggestions.map { $0.object["vendorID"] } == ["0x05ac", "0x2109"])
+        #expect(suggestions.map { $0.object["productID"] } == ["0x024f", "0x2817"])
         #expect(suggestions.first?.description.contains("Magic Keyboard") == true)
     }
 }
@@ -323,7 +323,7 @@ struct AudioOutputSourceTests {
     func suggestions() async {
         let audio = AudioOutputSource(probe: FakeAudioProbe(current: speakers, all: [speakers, airpods, speakers]))
         await audio.refresh()
-        #expect(audio.suggestions().map { $0.parameter["name"] } == ["AirPods Pro", "MacBook Pro Speakers"])
+        #expect(audio.suggestions().map { $0.object["name"] } == ["AirPods Pro", "MacBook Pro Speakers"])
         #expect(audio.suggestions().allSatisfy { $0.type == .audioOutput })
     }
 }

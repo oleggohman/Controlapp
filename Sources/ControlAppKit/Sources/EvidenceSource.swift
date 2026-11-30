@@ -10,15 +10,16 @@ public enum SourceStatus: Hashable, Sendable {
     case unauthorized(String)
 }
 
-/// A ready-made rule the UI can offer when the user adds a rule.
+/// A ready-made rule object the UI can offer when the user edits a rule; applying it adds one row.
 public struct RuleSuggestion: Hashable, Sendable {
     public var type: RuleType
-    public var parameter: [String: String]
+    /// One rule object (app objects carry `bundleID` and the display `name`).
+    public var object: [String: String]
     public var description: String
 
-    public init(type: RuleType, parameter: [String: String], description: String) {
+    public init(type: RuleType, object: [String: String], description: String) {
         self.type = type
-        self.parameter = parameter
+        self.object = object
         self.description = description
     }
 }

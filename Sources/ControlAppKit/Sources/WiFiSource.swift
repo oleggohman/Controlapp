@@ -87,10 +87,10 @@ public final class WiFiSource: EvidenceSource {
             }
         }
         return ssids.map {
-            RuleSuggestion(type: .wifiSSID, parameter: ["ssid": $0], description: "Wi-Fi network \($0)")
+            RuleSuggestion(type: .wifiSSID, object: ["ssid": $0], description: "Wi-Fi network \($0)")
         } + bssids.map { entry in
             let label = entry.ssid.map { " (\($0))" } ?? ""
-            return RuleSuggestion(type: .wifiBSSID, parameter: ["bssid": entry.bssid],
+            return RuleSuggestion(type: .wifiBSSID, object: ["bssid": entry.bssid],
                                   description: "Wi-Fi access point \(entry.bssid)\(label)")
         }
     }

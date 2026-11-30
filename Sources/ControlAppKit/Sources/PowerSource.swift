@@ -40,9 +40,9 @@ public final class PowerSource: EvidenceSource {
     /// Both states are always offered: the user may set up the other one before it happens.
     public func suggestions() -> [RuleSuggestion] {
         [
-            RuleSuggestion(type: .power, parameter: ["source": PowerSourceState.ac.rawValue],
+            RuleSuggestion(type: .power, object: ["source": PowerSourceState.ac.rawValue],
                            description: "Running on AC power"),
-            RuleSuggestion(type: .power, parameter: ["source": PowerSourceState.battery.rawValue],
+            RuleSuggestion(type: .power, object: ["source": PowerSourceState.battery.rawValue],
                            description: "Running on battery"),
         ]
     }

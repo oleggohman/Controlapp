@@ -80,10 +80,14 @@ enum AppRule {
         return unique.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// One suggestion per regular app, deduplicated by bundle ID, sorted by display name.
+    /// One suggestion per regular app (object: `bundleID` + display `name`), deduplicated by bundle ID, sorted by
+    /// display name.
     static func suggestions(for apps: [RunningApp], type: RuleType,
                             describe: (String) -> String) -> [RuleSuggestion] {
         regularApplications(apps)
-            .map { RuleSuggestion(type: type, parameter: ["bundleID": $0.bundleID], description: describe($0.name)) }
+            .map {
+                RuleSuggestion(type: type, object: ["bundleID": $0.bundleID, "name": $0.name],
+                               description: describe($0.name))
+            }
     }
 }

@@ -29,6 +29,8 @@ public struct ContextRemovalSummary: Hashable, Sendable {
     public var descendantNames: [String]
     /// Rules on the removed contexts plus "context is active" rules left without objects by the removal.
     public var ruleCount: Int
+    /// "Context is active" rules that are kept but lose the objects referring to the removed contexts.
+    public var trimmedRuleCount: Int = 0
     public var actionCount: Int
 
     public var title: String { "Remove “\(name)”?" }
@@ -161,13 +163,13 @@ public final class ContextOutlineModel {
         let removed = tree.subtree(of: contextID)
         let removedSet = Set(removed)
         // Same rule as ControlAppCoordinator.removeContext.
-        let ruleCount = ControlAppCoordinator.rulesAfterRemoving(contexts: removedSet, from: coordinator.rules)
-            .removedCount
+        let rules = ControlAppCoordinator.rulesAfterRemoving(contexts: removedSet, from: coordinator.rules)
         return ContextRemovalSummary(
             contextID: contextID,
             name: item.name,
             descendantNames: removed.dropFirst().compactMap { tree.context($0)?.name },
-            ruleCount: ruleCount,
+            ruleCount: rules.removedCount,
+            trimmedRuleCount: rules.trimmedCount,
             actionCount: coordinator.actions.filter { removedSet.contains($0.contextID) }.count
         )
     }

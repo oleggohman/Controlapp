@@ -9,7 +9,8 @@ private final class RuleHarness {
     let coordinator: ControlAppCoordinator
 
     init(
-        contexts: [ContextItem], rules: [Rule] = [], sources: [any EvidenceSource], enabled: Set<SourceID>? = nil
+        contexts: [ContextItem], rules: [Rule] = [], sources: [any EvidenceSource], enabled: Set<SourceID>? = nil,
+        applications: ApplicationCatalog = .empty()
     ) throws {
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("RuleEditorModelTests-\(UUID().uuidString)", isDirectory: true)
@@ -24,7 +25,8 @@ private final class RuleHarness {
             performer: ActionPerformer(),
             scheduler: ManualScheduler(),
             timer: FakeTimer(),
-            triggers: FakeTriggers()
+            triggers: FakeTriggers(),
+            applications: applications
         )
     }
 
@@ -40,19 +42,43 @@ struct RuleEditorModelTests {
     let work = ContextItem(name: "Work", iconColor: .purple)
 
     private func makeModel(
-        rules: [Rule] = [], sources: [any EvidenceSource]? = nil, enabled: Set<SourceID>? = nil
+        rules: [Rule] = [], sources: [any EvidenceSource]? = nil, enabled: Set<SourceID>? = nil,
+        applications: ApplicationCatalog = .empty()
     ) throws -> (RuleHarness, RuleEditorModel) {
         let harness = try RuleHarness(
             contexts: [home, work], rules: rules,
-            sources: sources ?? [KeyedSource(), ContextEvidenceSource(), TimeOfDaySource()], enabled: enabled)
+            sources: sources ?? [KeyedSource(), ContextEvidenceSource(), TimeOfDaySource()], enabled: enabled,
+            applications: applications)
         return (harness, RuleEditorModel(coordinator: harness.coordinator))
     }
 
+    /// A draft of `type` with one row per object (a single row when one parameter set is given).
     private func draft(_ type: RuleType, _ parameter: [String: String], context: UUID? = nil) -> RuleDraft {
-        var draft = RuleDraft(type: type, contextID: context ?? home.id)
-        draft.parameter = parameter
-        return draft
+        draft(type, rows: [parameter], context: context)
     }
+
+    private func draft(_ type: RuleType, rows: [[String: String]], context: UUID? = nil) -> RuleDraft {
+        RuleDraft(type: type, rows: rows, contextID: context ?? home.id)
+    }
+
+    /// Installed apps known to the catalog's index (after `refresh()`).
+    private func catalog(_ apps: [(String, String)]) async -> ApplicationCatalog {
+        let installed = apps.map {
+            InstalledApplication(bundleID: $0.0, name: $0.1, url: URL(fileURLWithPath: "/Applications/\($0.1).app"))
+        }
+        let catalog = ApplicationCatalog(enumerator: FixedApplicationEnumerator(installed),
+                                         lookup: FixedApplicationLookup())
+        await catalog.refresh()
+        return catalog
+    }
+
+    private func suggestion(_ type: RuleType, _ object: [String: String], _ text: String = "Suggested") -> RuleSuggestion {
+        RuleSuggestion(type: type, object: object, description: text)
+    }
+
+    private let zoom = ["bundleID": "us.zoom.xos", "name": "Zoom"]
+    private let slack = ["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"]
+    private let safari = ["bundleID": "com.apple.Safari", "name": "Safari"]
 
     private func issueFields(_ model: RuleEditorModel, _ draft: RuleDraft) -> Set<String> {
         Set(model.validationIssues(for: draft).map(\.field))
@@ -89,7 +115,8 @@ struct RuleEditorModelTests {
         #expect(!draft.isNew)
         #expect(draft.id == rule.id)
         #expect(draft.type == .wifiSSID)
-        #expect(draft.parameter == ["ssid": "HomeNet"])
+        #expect(draft.rows == [["ssid": "HomeNet"]])
+        #expect(!draft.descriptionFromSuggestion)
         #expect(draft.contextID == work.id)
         #expect(draft.confidence == 0.6)
         #expect(draft.description == "Home Wi-Fi")
@@ -98,27 +125,28 @@ struct RuleEditorModelTests {
         #expect(model.draft(for: UUID()) == nil)
     }
 
-    @Test("changing the type resets the parameters to that type's defaults")
-    func changeTypeResetsParameters() {
+    @Test("changing the type resets the rows to one default row of that type")
+    func changeTypeResetsRows() {
         var draft = RuleDraft(type: .wifiSSID, contextID: home.id)
-        draft.parameter = ["ssid": "HomeNet"]
+        #expect(draft.rows == [[:]])
+        draft.rows = [["ssid": "HomeNet"], ["ssid": "Office"]]
         draft.changeType(to: .timeOfDay)
         #expect(draft.type == .timeOfDay)
-        #expect(draft.parameter == ["day": "any", "start": "09:00", "end": "18:00"])
+        #expect(draft.rows == [["day": "any", "start": "09:00", "end": "18:00"]])
         draft.changeType(to: .power)
-        #expect(draft.parameter == ["source": "ac"])
+        #expect(draft.rows == [["source": "ac"]])
         draft.changeType(to: .ipAddress)
-        #expect(draft.parameter.isEmpty)
+        #expect(draft.rows == [[:]])
     }
 
-    @Test("every built-in rule type has catalog info with its parameter fields")
+    @Test("every built-in rule type has catalog info with its per-row fields")
     func catalog() {
         let expected: [RuleType: [String]] = [
             .timeOfDay: ["day", "start", "end"], .wifiSSID: ["ssid"], .wifiBSSID: ["bssid"],
             .ipAddress: ["network"], .runningApplication: ["bundleID"], .activeApplication: ["bundleID"],
             .power: ["source"], .monitor: ["name", "id"], .mountedVolume: ["name"],
             .usbDevice: ["vendorID", "productID"], .audioOutput: ["name"], .shellScript: ["command"],
-            .hostAvailability: ["host"], .contextActive: ["context"], .microphoneInUse: ["bundleIDs"],
+            .hostAvailability: ["host"], .contextActive: ["context"], .microphoneInUse: ["bundleID"],
         ]
         #expect(Set(RuleTypeInfo.catalog.map(\.type)) == Set(expected.keys))
         for (type, keys) in expected {
@@ -126,6 +154,44 @@ struct RuleEditorModelTests {
             #expect(RuleTypeInfo.info(for: type)?.title.isEmpty == false)
         }
         #expect(RuleTypeInfo.info(for: "unknown") == nil)
+        // Apps are picked, never typed as bundle IDs.
+        for type in [RuleType.runningApplication, .activeApplication, .microphoneInUse] {
+            #expect(RuleTypeInfo.info(for: type)?.fields.first?.kind == .application, "\(type.rawValue)")
+        }
+    }
+
+    @Test("only power rules are limited to one row")
+    func rowLimits() {
+        #expect(RuleTypeInfo.info(for: .power)?.allowsMultipleRows == false)
+        for info in RuleTypeInfo.catalog where info.type != .power {
+            #expect(info.allowsMultipleRows, "\(info.type.rawValue)")
+        }
+    }
+
+    // MARK: Rows
+
+    @Test("rows are added with the type's default object and removed by index")
+    func addAndRemoveRows() {
+        var draft = RuleDraft(type: .timeOfDay, contextID: home.id)
+        #expect(draft.canAddRow)
+        draft.addRow()
+        #expect(draft.rows.count == 2)
+        #expect(draft.rows[1] == ["day": "any", "start": "09:00", "end": "18:00"])
+        draft.rows[1]["start"] = "13:00"
+        draft.removeRow(at: 0)
+        #expect(draft.rows == [["day": "any", "start": "13:00", "end": "18:00"]])
+        // Out-of-range indices are ignored.
+        draft.removeRow(at: 5)
+        draft.removeRow(at: -1)
+        #expect(draft.rows.count == 1)
+    }
+
+    @Test("a power draft cannot get a second row")
+    func powerSingleRow() {
+        var draft = RuleDraft(type: .power, contextID: home.id)
+        #expect(!draft.canAddRow)
+        draft.addRow()
+        #expect(draft.rows == [["source": "ac"]])
     }
 
     // MARK: Validation
@@ -227,8 +293,62 @@ struct RuleEditorModelTests {
         let issues = model.validationIssues(for: draft(.timeOfDay, ["day": "x", "start": "x", "end": "x"]))
         #expect(issues.count == 3)
         #expect(issues.allSatisfy { !$0.message.isEmpty })
-        #expect(model.issue(for: "start", in: draft(.timeOfDay, ["day": "any", "start": "x", "end": "10:00"])) != nil)
-        #expect(model.issue(for: "end", in: draft(.timeOfDay, ["day": "any", "start": "x", "end": "10:00"])) == nil)
+        #expect(model.issue(for: "start", row: 0, in: draft(.timeOfDay, ["day": "any", "start": "x", "end": "10:00"])) != nil)
+        #expect(model.issue(for: "end", row: 0, in: draft(.timeOfDay, ["day": "any", "start": "x", "end": "10:00"])) == nil)
+    }
+
+    @Test("issues carry the index of the row they belong to")
+    func perRowIssues() throws {
+        let (_, model) = try makeModel()
+        let draft = draft(.wifiSSID, rows: [["ssid": "Home"], ["ssid": "  "], ["ssid": "Office"]])
+        // A blank row next to valid ones is ignored (dropped on save).
+        #expect(model.validationIssues(for: draft).isEmpty)
+
+        let bad = self.draft(.ipAddress, rows: [["network": "10.0.0.0/8"], ["network": "nope"]])
+        let issues = model.validationIssues(for: bad)
+        #expect(issues.map(\.field) == ["network"])
+        #expect(issues.map(\.row) == [1])
+        #expect(model.issue(for: "network", row: 1, in: bad) != nil)
+        #expect(model.issue(for: "network", row: 0, in: bad) == nil)
+    }
+
+    @Test("a rule needs at least one valid row")
+    func atLeastOneRow() throws {
+        let (_, model) = try makeModel()
+        let none = draft(.wifiSSID, rows: [])
+        #expect(model.validationIssues(for: none).map(\.field) == [RuleValidationIssue.rowsField])
+        #expect(model.issue(for: RuleValidationIssue.rowsField, in: none) != nil)
+        #expect(!model.isValid(none))
+        // Only blank rows: the first row reports what is missing.
+        let blank = draft(.wifiSSID, rows: [[:], ["ssid": " "]])
+        let issues = model.validationIssues(for: blank)
+        #expect(issues.map(\.field) == ["ssid"])
+        #expect(issues.map(\.row) == [0])
+    }
+
+    @Test("a power rule with two rows is invalid")
+    func powerTwoRows() throws {
+        let (_, model) = try makeModel()
+        let two = draft(.power, rows: [["source": "ac"], ["source": "battery"]])
+        #expect(model.validationIssues(for: two).map(\.field) == [RuleValidationIssue.rowsField])
+        #expect(model.isValid(draft(.power, rows: [["source": "battery"]])))
+    }
+
+    @Test("app rows need an application")
+    func appRowValidation() throws {
+        let (_, model) = try makeModel()
+        for type in [RuleType.runningApplication, .activeApplication, .microphoneInUse] {
+            #expect(model.validationIssues(for: draft(type, rows: [zoom, slack])).isEmpty, "\(type.rawValue)")
+            #expect(model.validationIssues(for: draft(type, rows: [["bundleID": "us.zoom.xos"]])).isEmpty)
+            #expect(issueFields(model, draft(type, [:])) == ["bundleID"])
+            #expect(issueFields(model, draft(type, ["bundleID": "  "])) == ["bundleID"])
+        }
+    }
+
+    @Test("rule types the editor does not know keep their rows unvalidated")
+    func unknownTypeRows() throws {
+        let (_, model) = try makeModel()
+        #expect(model.validationIssues(for: draft(KeyedSource.ruleType, rows: [[:]])).isEmpty)
     }
 
     // MARK: Suggestions
@@ -240,7 +360,7 @@ struct RuleEditorModelTests {
         #expect(!time.isEmpty)
         #expect(time == TimeOfDaySource().suggestions())
         let contexts = model.suggestions(for: .contextActive)
-        #expect(contexts.map(\.parameter) == [["context": home.id.uuidString], ["context": work.id.uuidString]])
+        #expect(contexts.map(\.object) == [["context": home.id.uuidString], ["context": work.id.uuidString]])
         #expect(model.suggestions(for: .wifiSSID).isEmpty)
     }
 
@@ -251,153 +371,289 @@ struct RuleEditorModelTests {
         let wifi = WiFiSource(probe: probe, authorizer: FakeLocationAuthorizer(.authorized))
         let (_, model) = try makeModel(sources: [wifi])
         await wifi.refresh()
-        #expect(model.suggestions(for: .wifiSSID).map(\.parameter) == [["ssid": "HomeNet"]])
+        #expect(model.suggestions(for: .wifiSSID).map(\.object) == [["ssid": "HomeNet"]])
 
         await model.scanNearbyNetworks()
         #expect(probe.scans == 1)
-        #expect(model.suggestions(for: .wifiSSID).map(\.parameter) == [["ssid": "HomeNet"], ["ssid": "Cafe"]])
-        #expect(model.suggestions(for: .wifiBSSID).map(\.parameter)
+        #expect(model.suggestions(for: .wifiSSID).map(\.object) == [["ssid": "HomeNet"], ["ssid": "Cafe"]])
+        #expect(model.suggestions(for: .wifiBSSID).map(\.object)
             == [["bssid": "aa:bb:cc:dd:ee:01"], ["bssid": "aa:bb:cc:dd:ee:02"]])
     }
 
-    @Test("applying a suggestion copies its type, parameters and description")
-    func applySuggestion() throws {
+    @Test("a suggestion of another type switches the draft to that type with the suggested row")
+    func applySuggestionOfOtherType() throws {
         let (_, model) = try makeModel()
-        var draft = RuleDraft(type: .wifiSSID, contextID: home.id)
-        let suggestion = RuleSuggestion(type: .timeOfDay, parameter: ["day": "weekend", "start": "00:00", "end": "00:00"],
-                                        description: "Weekend, all day")
-        model.apply(suggestion, to: &draft)
+        var draft = draft(.wifiSSID, rows: [["ssid": "Home"], ["ssid": "Office"]])
+        let weekend = suggestion(.timeOfDay, ["day": "weekend", "start": "00:00", "end": "00:00"], "Weekend, all day")
+        model.apply(weekend, to: &draft)
         #expect(draft.type == .timeOfDay)
-        #expect(draft.parameter == suggestion.parameter)
+        #expect(draft.rows == [weekend.object])
         #expect(draft.description == "Weekend, all day")
+        #expect(draft.descriptionFromSuggestion)
         #expect(draft.contextID == home.id)
     }
 
-    @Test("microphone rules need at least one bundle ID", arguments: ["", "  ", ",", " , ,\n"])
-    func microphoneValidationFails(_ text: String) throws {
+    @Test("applying a suggestion fills the empty row of a new draft")
+    func applyFillsEmptyRow() throws {
         let (_, model) = try makeModel()
-        #expect(issueFields(model, draft(.microphoneInUse, ["bundleIDs": text])) == ["bundleIDs"])
-        #expect(issueFields(model, draft(.microphoneInUse, [:])) == ["bundleIDs"])
+        var draft = RuleDraft(type: .wifiSSID, contextID: home.id)
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home"], "Wi-Fi network Home"), to: &draft)
+        #expect(draft.rows == [["ssid": "Home"]])
+        #expect(draft.description == "Wi-Fi network Home")
+        #expect(draft.descriptionFromSuggestion)
     }
 
-    @Test("a microphone rule with one bundle ID is valid")
-    func microphoneValidationPasses() throws {
+    @Test("a suggestion replaces the untouched default row of a new time-of-day draft")
+    func applyReplacesDefaultRow() throws {
         let (_, model) = try makeModel()
-        #expect(model.validationIssues(for: draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])).isEmpty)
+        var draft = RuleDraft(type: .timeOfDay, contextID: home.id)
+        let night = suggestion(.timeOfDay, ["day": "any", "start": "22:00", "end": "07:00"], "Night")
+        model.apply(night, to: &draft)
+        #expect(draft.rows == [night.object])
     }
 
-    @Test("the microphone summary lists the parsed IDs in their original casing")
-    func microphoneSummary() throws {
+    @Test("applying a suggestion appends a row and never duplicates one")
+    func applyAppends() throws {
         let (_, model) = try makeModel()
-        let text = model.summary(type: .microphoneInUse,
-                                 parameter: ["bundleIDs": " com.apple.FaceTime,us.zoom.xos , com.apple.facetime"])
-        #expect(text == "Microphone in use by com.apple.FaceTime, us.zoom.xos")
+        var draft = draft(.wifiSSID, ["ssid": "Home"])
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home-5G"]), to: &draft)
+        #expect(draft.rows == [["ssid": "Home"], ["ssid": "Home-5G"]])
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home-5G"]), to: &draft)
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home"]), to: &draft)
+        #expect(draft.rows == [["ssid": "Home"], ["ssid": "Home-5G"]])
     }
 
-    // TODO(task 7a): replace with row-based editor tests once the draft holds one row per object.
-    @Test("a microphone rule's objects edit as one bundle ID list and save back as one object per ID")
-    func microphoneDraftConversion() throws {
-        let rule = Rule(type: .microphoneInUse,
-                        objects: [["bundleID": "us.zoom.xos", "name": "zoom.us"], ["bundleID": "com.apple.FaceTime"]],
-                        contextID: home.id)
-        let (harness, model) = try makeModel(rules: [rule])
-        #expect(model.rows.first?.description == "Microphone in use by us.zoom.xos, com.apple.FaceTime")
-        var draft = try #require(model.draft(for: rule.id))
-        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.apple.FaceTime"])
-
-        draft.parameter["bundleIDs"] = "com.apple.FaceTime, com.tinyspeck.slackmacgap\nCOM.APPLE.FACETIME"
-        #expect(model.save(draft))
-        #expect(harness.coordinator.rules.first?.objects == [
-            ["bundleID": "com.apple.FaceTime"], ["bundleID": "com.tinyspeck.slackmacgap"],
-        ])
+    @Test("applying a suggestion fills the focused empty row instead of appending")
+    func applyFillsFocusedRow() throws {
+        let (_, model) = try makeModel()
+        var draft = draft(.wifiSSID, rows: [["ssid": "Home"], [:], ["ssid": ""]])
+        model.apply(suggestion(.wifiSSID, ["ssid": "Office"]), to: &draft, focusedRow: 2)
+        #expect(draft.rows == [["ssid": "Home"], [:], ["ssid": "Office"]])
+        // A focused row that is not empty is kept; the first empty row is filled instead.
+        model.apply(suggestion(.wifiSSID, ["ssid": "Cafe"]), to: &draft, focusedRow: 0)
+        #expect(draft.rows == [["ssid": "Home"], ["ssid": "Cafe"], ["ssid": "Office"]])
     }
 
-    @Test("applying the video-call preset to an empty microphone draft fills the list and description")
-    func applyPresetToEmptyMicrophoneDraft() throws {
+    @Test("app suggestions are matched by bundle ID, case-insensitively, ignoring the name")
+    func appSuggestionKeyFields() throws {
         let (_, model) = try makeModel()
+        var draft = draft(.runningApplication, ["bundleID": "US.ZOOM.XOS", "name": "zoom.us"])
+        let zoomSuggestion = suggestion(.runningApplication, zoom, "Zoom is running")
+        #expect(model.isSelected(zoomSuggestion, in: draft))
+        model.apply(zoomSuggestion, to: &draft)
+        #expect(draft.rows == [["bundleID": "US.ZOOM.XOS", "name": "zoom.us"]])
+        let slackSuggestion = suggestion(.runningApplication, slack, "Slack is running")
+        #expect(!model.isSelected(slackSuggestion, in: draft))
+        model.apply(slackSuggestion, to: &draft)
+        #expect(draft.rows == [["bundleID": "US.ZOOM.XOS", "name": "zoom.us"], slack])
+        #expect(model.isSelected(slackSuggestion, in: draft))
+    }
+
+    @Test("a suggestion is selected when any row has its key fields")
+    func suggestionSelected() throws {
+        let (_, model) = try makeModel()
+        let home = suggestion(.wifiSSID, ["ssid": "Home"])
+        #expect(model.isSelected(home, in: draft(.wifiSSID, rows: [["ssid": "Office"], ["ssid": " Home "]])))
+        #expect(!model.isSelected(home, in: draft(.wifiSSID, rows: [["ssid": "home"]])))
+        #expect(!model.isSelected(home, in: draft(.mountedVolume, rows: [["name": "Home"]])))
+        // Monitor rows compare name and ID: both are key fields there.
+        let dell = suggestion(.monitor, ["name": "DELL", "id": "1:2:3"])
+        #expect(model.isSelected(dell, in: draft(.monitor, ["name": "DELL", "id": "1:2:3"])))
+        #expect(!model.isSelected(dell, in: draft(.monitor, ["name": "DELL", "id": "9:9:9"])))
+        // Values the row lacks count as empty.
+        let usb = suggestion(.usbDevice, ["vendorID": "0x05ac"])
+        #expect(model.isSelected(usb, in: draft(.usbDevice, ["vendorID": "0x05ac", "productID": ""])))
+    }
+
+    @Test("a power suggestion replaces the single power row")
+    func powerSuggestionReplaces() throws {
+        let (_, model) = try makeModel()
+        var draft = RuleDraft(type: .power, contextID: home.id)
+        let battery = suggestion(.power, ["source": "battery"], "Running on battery")
+        model.apply(battery, to: &draft)
+        #expect(draft.rows == [["source": "battery"]])
+        #expect(model.isSelected(battery, in: draft))
+    }
+
+    @Test("the microphone preset is offered one app per suggestion; applying appends that app")
+    func microphonePresetSuggestions() throws {
+        let microphone = MicrophoneSource(probe: FakeMicrophoneProbe(capturing: nil))
+        let (_, model) = try makeModel(sources: [microphone])
+        let suggestions = model.suggestions(for: .microphoneInUse)
+        #expect(suggestions.map(\.object) == MicrophoneSource.videoCallPresetObjects)
+
         var draft = RuleDraft(type: .microphoneInUse, contextID: home.id)
-        model.apply(MicrophoneSource.videoCallPreset, to: &draft)
-        #expect(draft.type == .microphoneInUse)
-        #expect(draft.parameter == MicrophoneSource.videoCallPreset.parameter)
-        #expect(draft.description == MicrophoneSource.videoCallPreset.description)
+        model.apply(suggestions[0], to: &draft)
+        model.apply(suggestions[1], to: &draft)
+        model.apply(suggestions[0], to: &draft)
+        #expect(draft.rows == [zoom, slack])
+        #expect(model.isSelected(suggestions[1], in: draft))
+        #expect(!model.isSelected(suggestions[2], in: draft))
     }
 
-    @Test("applying a microphone suggestion merges its IDs into the draft and keeps the description")
-    func applyMicrophoneSuggestionMerges() throws {
+    @Test("adding all video-call apps appends only the missing ones")
+    func addAllVideoCallApps() throws {
         let (_, model) = try makeModel()
-        var draft = draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])
-        draft.description = "Zoom call"
-        let slack = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "com.tinyspeck.slackmacgap"],
-                                   description: "Microphone in use by Slack")
-        model.apply(slack, to: &draft)
-        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])
-        #expect(draft.description == "Zoom call")
-        // Applying again (or with different casing) does not duplicate.
-        let upper = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "US.ZOOM.XOS"],
-                                   description: "Microphone in use by Zoom")
-        model.apply(slack, to: &draft)
-        model.apply(upper, to: &draft)
-        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])
+        var draft = draft(.microphoneInUse, rows: [["bundleID": "COM.tinyspeck.slackmacgap", "name": "Slack"], safari])
+        #expect(!model.hasAllVideoCallApps(in: draft))
+        model.addAllVideoCallApps(to: &draft)
+        let preset = MicrophoneSource.videoCallPresetObjects
+        #expect(draft.rows == [["bundleID": "COM.tinyspeck.slackmacgap", "name": "Slack"], safari]
+            + preset.filter { $0["bundleID"] != "com.tinyspeck.slackmacgap" })
+        #expect(model.hasAllVideoCallApps(in: draft))
+        model.addAllVideoCallApps(to: &draft)
+        #expect(draft.rows.count == 2 + preset.count - 1)
+
+        // A new draft (one empty row) of another type becomes a microphone rule with exactly the preset apps.
+        var fresh = RuleDraft(type: .wifiSSID, contextID: home.id)
+        model.addAllVideoCallApps(to: &fresh)
+        #expect(fresh.type == .microphoneInUse)
+        #expect(fresh.rows == preset)
     }
 
-    // Accepted trade-off of the merge rule: the description is not rebuilt from the merged list.
-    @Test("a microphone suggestion merged into a listed draft without description names only the suggested app")
-    func applyMicrophoneSuggestionToListedDraftWithoutDescription() throws {
+    // MARK: Descriptions
+
+    @Test("a suggested description is cleared when the rows change")
+    func suggestedDescriptionCleared() throws {
         let (_, model) = try makeModel()
-        var draft = draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])
-        draft.description = "  "
-        let slack = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "com.tinyspeck.slackmacgap"],
-                                   description: "Microphone in use by Slack")
-        model.apply(slack, to: &draft)
-        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])
-        #expect(draft.description == "Microphone in use by Slack")
+        var draft = RuleDraft(type: .wifiSSID, contextID: home.id)
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home"], "Wi-Fi network Home"), to: &draft)
+        #expect(draft.description == "Wi-Fi network Home")
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home-5G"], "Wi-Fi network Home-5G"), to: &draft)
+        #expect(draft.description.isEmpty)
+        #expect(!draft.descriptionFromSuggestion)
+
+        var edited = RuleDraft(type: .wifiSSID, contextID: home.id)
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home"], "Wi-Fi network Home"), to: &edited)
+        edited.rows[0]["ssid"] = "Office"
+        #expect(edited.description.isEmpty)
+
+        var removed = RuleDraft(type: .wifiSSID, contextID: home.id)
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home"], "Wi-Fi network Home"), to: &removed)
+        removed.addRow()
+        #expect(removed.description.isEmpty)
     }
 
-    @Test("a microphone suggestion applied to a draft of another type replaces it")
-    func applyMicrophoneSuggestionToOtherType() throws {
+    @Test("a user-typed description is never cleared or replaced")
+    func userDescriptionKept() throws {
         let (_, model) = try makeModel()
-        var draft = draft(.wifiSSID, ["ssid": "HomeNet"])
-        let zoom = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "us.zoom.xos"],
-                                  description: "Microphone in use by Zoom")
-        model.apply(zoom, to: &draft)
-        #expect(draft.type == .microphoneInUse)
-        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos"])
-        #expect(draft.description == "Microphone in use by Zoom")
+        var draft = RuleDraft(type: .wifiSSID, contextID: home.id)
+        draft.description = "At home"
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home"], "Wi-Fi network Home"), to: &draft)
+        #expect(draft.description == "At home")
+        draft.addRow()
+        draft.rows[1]["ssid"] = "Home-5G"
+        draft.removeRow(at: 0)
+        #expect(draft.description == "At home")
+
+        // Applying, then typing over the suggested text, makes it the user's.
+        var typed = RuleDraft(type: .wifiSSID, contextID: home.id)
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home"], "Wi-Fi network Home"), to: &typed)
+        typed.description = "Mine"
+        #expect(!typed.descriptionFromSuggestion)
+        model.apply(suggestion(.wifiSSID, ["ssid": "Office"], "Wi-Fi network Office"), to: &typed)
+        #expect(typed.description == "Mine")
+
+        // A type switch keeps a typed description too.
+        model.apply(suggestion(.power, ["source": "ac"], "Running on AC power"), to: &typed)
+        #expect(typed.description == "Mine")
     }
 
-    @Test("other rule types keep replace semantics, including the description")
-    func applyReplacesForOtherTypes() throws {
+    @Test("assigning the same rows again does not clear a suggested description")
+    func sameRowsKeepDescription() throws {
         let (_, model) = try makeModel()
-        var draft = draft(.runningApplication, ["bundleID": "us.zoom.xos"])
-        draft.description = "Old"
-        let safari = RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.apple.Safari"],
-                                    description: "Safari is running")
-        model.apply(safari, to: &draft)
-        #expect(draft.parameter == ["bundleID": "com.apple.Safari"])
-        #expect(draft.description == "Safari is running")
+        var draft = RuleDraft(type: .wifiSSID, contextID: home.id)
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home"], "Wi-Fi network Home"), to: &draft)
+        // As a SwiftUI binding does when a field is committed unchanged.
+        let rows = draft.rows, description = draft.description
+        draft.rows = rows
+        draft.description = description
+        #expect(draft.description == "Wi-Fi network Home")
+        #expect(draft.descriptionFromSuggestion)
     }
 
-    @Test("a microphone suggestion is selected only when all its IDs are in the draft")
-    func microphoneSuggestionSelected() throws {
+    // MARK: Summaries and names
+
+    @Test("summaries list every row: one row reads as a sentence, several as a list")
+    func summaries() throws {
         let (_, model) = try makeModel()
-        let pair = RuleSuggestion(type: .microphoneInUse,
-                                  parameter: ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"],
-                                  description: "Zoom or Slack")
-        #expect(!model.isSelected(pair, in: draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])))
-        #expect(model.isSelected(pair, in: draft(.microphoneInUse,
-                                                 ["bundleIDs": "com.tinyspeck.SlackMacGap, US.zoom.xos, com.apple.FaceTime"])))
-        #expect(!model.isSelected(pair, in: draft(.runningApplication, ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])))
-        let empty = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": ""], description: "")
-        #expect(!model.isSelected(empty, in: draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])))
+        #expect(model.summary(type: .wifiSSID, objects: [["ssid": "Home"]]) == "Wi-Fi network is Home")
+        #expect(model.summary(type: .wifiSSID, objects: [["ssid": "Home"], ["ssid": "Home-5G"]])
+            == "Wi-Fi: Home, Home-5G")
+        #expect(model.summary(type: .timeOfDay, objects: [
+            ["day": "weekday", "start": "09:00", "end": "12:00"], ["day": "weekday", "start": "13:00", "end": "18:00"],
+        ]) == "Time: Weekdays, 09:00–12:00; Weekdays, 13:00–18:00")
+        // Blank rows are not listed.
+        #expect(model.summary(type: .wifiSSID, objects: [["ssid": "Home"], [:]]) == "Wi-Fi network is Home")
     }
 
-    @Test("other suggestions are selected when their parameters equal the draft's")
-    func otherSuggestionSelected() throws {
-        let (_, model) = try makeModel()
-        let safari = RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.apple.Safari"],
-                                    description: "Safari is running")
-        #expect(model.isSelected(safari, in: draft(.runningApplication, ["bundleID": "com.apple.Safari"])))
-        #expect(!model.isSelected(safari, in: draft(.runningApplication, ["bundleID": "us.zoom.xos"])))
+    @Test("app summaries use display names and shorten long lists")
+    func appSummaries() async throws {
+        let apps = await catalog([("us.zoom.xos", "zoom.us")])
+        let (_, model) = try makeModel(applications: apps)
+        // The index wins over the stored name; then the stored name; then "Unknown application".
+        #expect(model.displayName(of: zoom) == "zoom.us")
+        #expect(model.displayName(of: slack) == "Slack")
+        #expect(model.displayName(of: ["bundleID": "com.example.gone"]) == ApplicationCatalog.unknownName)
+
+        #expect(model.summary(type: .runningApplication, objects: [slack]) == "Slack is running")
+        #expect(model.summary(type: .activeApplication, objects: [slack]) == "Slack is the active application")
+        #expect(model.summary(type: .microphoneInUse, objects: [slack]) == "Microphone in use by Slack")
+        #expect(model.summary(type: .runningApplication, objects: [zoom, slack]) == "Running: zoom.us, Slack")
+        #expect(model.summary(type: .microphoneInUse, objects: [zoom, slack, safari])
+            == "Microphone: zoom.us, Slack +1")
+        #expect(model.summary(type: .activeApplication, objects: [zoom, slack, safari, ["bundleID": "x.y"]])
+            == "Active: zoom.us, Slack +2")
+        #expect(model.rowSummary(type: .microphoneInUse, object: slack) == "Slack")
+        #expect(model.rowSummary(type: .wifiSSID, object: ["ssid": "Home"]) == "Home")
+    }
+
+    @Test("no editor text shows a bundle ID")
+    func noBundleIDsVisible() async throws {
+        let apps = await catalog([("com.apple.Safari", "Safari")])
+        let microphone = MicrophoneSource(probe: FakeMicrophoneProbe(capturing: nil))
+        let ids = MicrophoneSource.videoCallPresetObjects.map { ["bundleID": $0["bundleID"]!] }
+        let rules = [
+            Rule(type: .microphoneInUse, objects: [zoom, ["bundleID": "com.apple.FaceTime"]], contextID: home.id),
+            Rule(type: .runningApplication, objects: [["bundleID": "com.apple.Safari"]], contextID: home.id),
+            Rule(type: .activeApplication, objects: [slack, ["bundleID": "com.apple.mail"]], contextID: work.id),
+            Rule(type: .microphoneInUse, objects: ids, contextID: work.id),
+            // 1.0.0 saved generated summaries that named bundle IDs.
+            Rule(type: .runningApplication, objects: [["bundleID": "com.apple.mail"]], contextID: home.id,
+                 description: "com.apple.mail is running"),
+            Rule(type: .activeApplication, objects: [["bundleID": "com.apple.Safari"]], contextID: home.id,
+                 description: "com.apple.Safari is the active application"),
+            Rule(type: .microphoneInUse, objects: [["bundleID": "us.zoom.xos"], ["bundleID": "com.apple.FaceTime"]],
+                 contextID: home.id, description: "Microphone in use by us.zoom.xos, com.apple.FaceTime"),
+        ]
+        let (_, model) = try makeModel(rules: rules, sources: [microphone, ContextEvidenceSource()],
+                                       applications: apps)
+        var texts = model.rows.map(\.description) + model.rows.map(\.typeTitle)
+        texts += model.alerts.flatMap { [$0.title, $0.message] }
+        texts += model.rows.compactMap(\.alert).flatMap { [$0.title, $0.message] }
+        for rule in rules {
+            let draft = try #require(model.draft(for: rule.id))
+            texts.append(draft.description)
+            texts += draft.rows.map { model.rowSummary(type: draft.type, object: $0) }
+            texts.append(model.summary(type: draft.type, objects: draft.rows))
+        }
+        texts += model.suggestions(for: .microphoneInUse).map(\.description)
+        for type in [RuleType.runningApplication, .activeApplication, .microphoneInUse] {
+            texts += model.validationIssues(for: draft(type, rows: [[:]])).map(\.message)
+            texts += model.validationIssues(for: draft(type, rows: [])).map(\.message)
+        }
+        for info in RuleTypeInfo.catalog {
+            texts.append(info.title)
+            for field in info.fields {
+                texts.append(field.label)
+                if case .text(let placeholder) = field.kind { texts.append(placeholder) }
+            }
+        }
+        BundleIDVisibility.assertNone(in: texts)
+        // The legacy summaries are recognised as generated, so the table shows the current one.
+        #expect(model.rows[4].description == "Unknown application is running")
+        #expect(model.rows[5].description == "Safari is the active application")
+        #expect(try #require(model.draft(for: rules[4].id)).description.isEmpty)
     }
 
     // MARK: Source alerts
@@ -466,6 +722,17 @@ struct RuleEditorModelTests {
         #expect(row.alert == .unauthorized(source: "Wi-Fi", reason: WiFiSource.unauthorizedReason))
     }
 
+    @Test("rows of several objects summarise every object")
+    func rowSummaryOfSeveralObjects() throws {
+        let rule = Rule(type: .wifiSSID, objects: [["ssid": "Home"], ["ssid": "Home-5G"]], contextID: home.id)
+        // 1.0.0 saved the first object's summary as the description; it is treated as generated.
+        let legacy = Rule(type: .wifiSSID, objects: [["ssid": "Home"], ["ssid": "Home-5G"]], contextID: home.id,
+                          description: "Wi-Fi network is Home")
+        let (_, model) = try makeModel(rules: [rule, legacy])
+        #expect(model.rows.map(\.description) == ["Wi-Fi: Home, Home-5G", "Wi-Fi: Home, Home-5G"])
+        #expect(try #require(model.draft(for: legacy.id)).description.isEmpty)
+    }
+
     @Test("rows without a description fall back to a summary of the parameters")
     func rowSummary() throws {
         let rule = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id)
@@ -497,7 +764,7 @@ struct RuleEditorModelTests {
         let (harness, model) = try makeModel()
         var draft = model.newDraft(contextID: work.id)
         draft.changeType(to: .usbDevice)
-        draft.parameter = ["vendorID": " 0x05ac ", "productID": "  "]
+        draft.rows = [["vendorID": " 0x05ac ", "productID": "  "]]
         draft.confidence = 0.6
         draft.description = "  Apple keyboard  "
         draft.negate = true
@@ -515,14 +782,31 @@ struct RuleEditorModelTests {
         #expect(model.errorMessage == nil)
     }
 
-    @Test("an empty description is replaced by the parameter summary")
-    func saveSummaryDescription() throws {
+    @Test("an empty description stays empty so the table keeps showing the current summary")
+    func saveKeepsEmptyDescription() throws {
         let (harness, model) = try makeModel()
         var draft = model.newDraft(contextID: home.id)
         draft.changeType(to: .ipAddress)
-        draft.parameter = ["network": "10.0.0.0/8"]
+        draft.rows = [["network": "10.0.0.0/8"]]
+        draft.description = "   "
         #expect(model.save(draft))
-        #expect(harness.coordinator.rules.first?.description == "IP address in 10.0.0.0/8")
+        #expect(harness.coordinator.rules.first?.description == "")
+        #expect(model.rows.first?.description == "IP address in 10.0.0.0/8")
+    }
+
+    @Test("saving stores one object per row: blank rows dropped, duplicates merged, names kept")
+    func saveRows() throws {
+        let (harness, model) = try makeModel()
+        var draft = model.newDraft(contextID: home.id, type: .microphoneInUse)
+        draft.rows = [zoom, [:], ["bundleID": " com.tinyspeck.slackmacgap ", "name": "Slack"],
+                      ["bundleID": "US.ZOOM.XOS", "name": "zoom.us"]]
+        #expect(model.save(draft))
+        #expect(harness.coordinator.rules.first?.objects == [zoom, slack])
+
+        var wifi = model.newDraft(contextID: home.id)
+        wifi.rows = [["ssid": " Home "], ["ssid": "Home-5G"]]
+        #expect(model.save(wifi))
+        #expect(harness.coordinator.rules.last?.objects == [["ssid": "Home"], ["ssid": "Home-5G"]])
     }
 
     @Test("an invalid draft is not saved")
@@ -530,9 +814,21 @@ struct RuleEditorModelTests {
         let (harness, model) = try makeModel()
         var draft = model.newDraft(contextID: home.id)
         draft.changeType(to: .ipAddress)
-        draft.parameter = ["network": "nope"]
+        draft.rows = [["network": "nope"]]
         #expect(!model.save(draft))
+        var power = model.newDraft(contextID: home.id, type: .power)
+        power.rows = [["source": "ac"], ["source": "battery"]]
+        #expect(!model.save(power))
         #expect(harness.coordinator.rules.isEmpty)
+    }
+
+    @Test("a rule of an unknown type saves its rows unchanged")
+    func saveUnknownType() throws {
+        let rule = Rule(type: KeyedSource.ruleType, objects: [["key": "a"], [:]], contextID: home.id)
+        let (harness, model) = try makeModel(rules: [rule])
+        let draft = try #require(model.draft(for: rule.id))
+        #expect(model.save(draft))
+        #expect(harness.coordinator.rules.first?.objects == [["key": "a"], [:]])
     }
 
     @Test("saving an existing draft updates the rule in place")
@@ -540,7 +836,7 @@ struct RuleEditorModelTests {
         let rule = Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id, description: "Home")
         let (harness, model) = try makeModel(rules: [rule])
         var draft = try #require(model.draft(for: rule.id))
-        draft.parameter["ssid"] = "Office"
+        draft.rows[0]["ssid"] = "Office"
         draft.contextID = work.id
         draft.confidence = 0.95
         #expect(model.save(draft))

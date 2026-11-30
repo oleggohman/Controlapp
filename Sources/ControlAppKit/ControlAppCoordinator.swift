@@ -379,11 +379,13 @@ public final class ControlAppCoordinator {
 
     /// `rules` once the contexts in `removed` are gone: rules on them are dropped; "context is active" rules
     /// lose the objects referring to them and are dropped only when that leaves no object (a rule that had
-    /// none to begin with is kept). `removedCount` is the number of dropped rules.
+    /// none to begin with is kept). `removedCount` is the number of dropped rules; `trimmedCount` the number of
+    /// kept rules that lost some of their objects.
     nonisolated static func rulesAfterRemoving(
         contexts removed: Set<UUID>, from rules: [Rule]
-    ) -> (kept: [Rule], removedCount: Int) {
+    ) -> (kept: [Rule], removedCount: Int, trimmedCount: Int) {
         var kept: [Rule] = []
+        var trimmedCount = 0
         for var rule in rules where !removed.contains(rule.contextID) {
             if rule.type == .contextActive {
                 let remaining = rule.objects.filter { object in
@@ -391,11 +393,12 @@ public final class ControlAppCoordinator {
                     return !removed.contains(referenced)
                 }
                 if remaining.isEmpty, !rule.objects.isEmpty { continue }
+                if remaining.count < rule.objects.count { trimmedCount += 1 }
                 rule.objects = remaining
             }
             kept.append(rule)
         }
-        return (kept, rules.count - kept.count)
+        return (kept, rules.count - kept.count, trimmedCount)
     }
 
     /// Runs the transition implied by an edit of the tree: ancestors of active contexts that are no longer

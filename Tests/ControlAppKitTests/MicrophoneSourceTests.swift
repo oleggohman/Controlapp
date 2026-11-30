@@ -215,20 +215,28 @@ struct MicrophoneSourceTests {
 
     // MARK: Suggestions
 
-    @Test func presetIsAlwaysOffered() async {
-        #expect(freshSource().suggestions() == [MicrophoneSource.videoCallPreset])
-        let (source, _, _) = await source(capturing: [])
-        #expect(source.suggestions() == [MicrophoneSource.videoCallPreset])
+    /// The preset as suggestions: one per video-call app, carrying its fixed display name.
+    private var presetSuggestions: [RuleSuggestion] {
+        MicrophoneSource.videoCallPresetObjects.map {
+            RuleSuggestion(type: .microphoneInUse, object: $0, description: "Microphone in use by \($0["name"]!)")
+        }
     }
 
-    @Test func presetContents() {
-        let preset = MicrophoneSource.videoCallPreset
-        #expect(preset.type == .microphoneInUse)
-        #expect(MicrophoneRule.bundleIDs(from: preset.parameter["bundleIDs"]) == [
+    @Test func presetIsAlwaysOffered() async {
+        #expect(freshSource().suggestions() == presetSuggestions)
+        #expect(MicrophoneSource.videoCallPresetSuggestions == presetSuggestions)
+        let (source, _, _) = await source(capturing: [])
+        #expect(source.suggestions() == presetSuggestions)
+    }
+
+    @Test func presetSuggestionsCarryOneAppEach() {
+        let suggestions = MicrophoneSource.videoCallPresetSuggestions
+        #expect(suggestions.map { $0.object["bundleID"] } == [
             "us.zoom.xos", "com.tinyspeck.slackmacgap", "com.microsoft.teams2", "com.microsoft.teams",
             "com.cisco.webexmeetingsapp", "com.apple.FaceTime",
         ])
-        #expect(preset.description == "Microphone in use by Zoom, Slack, Teams, Webex or FaceTime")
+        #expect(suggestions.allSatisfy { $0.type == .microphoneInUse && $0.object.count == 2 })
+        BundleIDVisibility.assertNone(in: suggestions.map(\.description))
     }
 
     @Test func presetHasFixedDisplayNames() {
@@ -241,9 +249,6 @@ struct MicrophoneSourceTests {
             ["bundleID": "com.cisco.webexmeetingsapp", "name": "Webex"],
             ["bundleID": "com.apple.FaceTime", "name": "FaceTime"],
         ])
-        // The legacy suggestion parameter lists the same apps in the same order.
-        #expect(MicrophoneRule.bundleIDs(from: MicrophoneSource.videoCallPreset.parameter["bundleIDs"])
-            == objects.compactMap { $0["bundleID"] })
         BundleIDVisibility.assertNone(in: objects.compactMap { $0["name"] })
     }
 
@@ -260,14 +265,11 @@ struct MicrophoneSourceTests {
             ],
             running: [chrome, canary, slack, zoom, agent]
         )
-        #expect(source.suggestions() == [
-            MicrophoneSource.videoCallPreset,
-            RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "com.google.Chrome.canary"],
+        // Slack and Zoom are already offered by the preset, so only Chrome Canary is added.
+        #expect(source.suggestions() == presetSuggestions + [
+            RuleSuggestion(type: .microphoneInUse,
+                           object: ["bundleID": "com.google.Chrome.canary", "name": "Google Chrome Canary"],
                            description: "Microphone in use by Google Chrome Canary"),
-            RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": slackID],
-                           description: "Microphone in use by Slack"),
-            RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": zoomID],
-                           description: "Microphone in use by zoom.us"),
         ])
     }
 
@@ -283,10 +285,11 @@ struct MicrophoneSourceTests {
 
     @Test func staleAppsDroppedWhenCaptureStops() async {
         let zoom = RunningApp(bundleID: zoomID, name: "zoom.us")
-        let (source, probe, _) = await source(capturing: [zoomID], running: [zoom])
-        #expect(source.suggestions().count == 2)
+        let other = RunningApp(bundleID: "com.example.recorder", name: "Recorder")
+        let (source, probe, _) = await source(capturing: [zoomID, other.bundleID], running: [zoom, other])
+        #expect(source.suggestions().count == presetSuggestions.count + 1)
         probe.capturing = []
         await source.refresh()
-        #expect(source.suggestions() == [MicrophoneSource.videoCallPreset])
+        #expect(source.suggestions() == presetSuggestions)
     }
 }

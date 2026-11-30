@@ -111,7 +111,9 @@ struct RunningApplicationSourceTests {
     func suggestions() async {
         let (apps, _) = await source([safari, agent, mail, safari])
         let suggestions = apps.suggestions()
-        #expect(suggestions.map { $0.parameter["bundleID"] } == ["com.apple.mail", "com.apple.Safari"])
+        #expect(suggestions.map { $0.object["bundleID"] } == ["com.apple.mail", "com.apple.Safari"])
+        // The object carries the display name so a saved rule can show it when the app cannot be resolved.
+        #expect(suggestions.map { $0.object["name"] } == [mail.name, safari.name])
         #expect(suggestions.allSatisfy { $0.type == .runningApplication })
         #expect(suggestions.first?.description.contains("Mail") == true)
 
@@ -172,7 +174,8 @@ struct ActiveApplicationSourceTests {
     func suggestions() async {
         let (active, _) = await source(running: [safari, agent, mail], frontmost: safari)
         let suggestions = active.suggestions()
-        #expect(suggestions.map { $0.parameter["bundleID"] } == ["com.apple.mail", "com.apple.Safari"])
+        #expect(suggestions.map { $0.object["bundleID"] } == ["com.apple.mail", "com.apple.Safari"])
+        #expect(suggestions.map { $0.object["name"] } == [mail.name, safari.name])
         #expect(suggestions.allSatisfy { $0.type == .activeApplication && !$0.description.isEmpty })
     }
 }

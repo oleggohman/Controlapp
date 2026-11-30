@@ -202,8 +202,8 @@ struct WiFiSourceTests {
         #expect(probe.scans == 1)
 
         let suggestions = wifi.suggestions()
-        let ssids = suggestions.filter { $0.type == .wifiSSID }.compactMap { $0.parameter["ssid"] }
-        let bssids = suggestions.filter { $0.type == .wifiBSSID }.compactMap { $0.parameter["bssid"] }
+        let ssids = suggestions.filter { $0.type == .wifiSSID }.compactMap { $0.object["ssid"] }
+        let bssids = suggestions.filter { $0.type == .wifiBSSID }.compactMap { $0.object["bssid"] }
         #expect(ssids == ["HomeNet", "Office"])
         #expect(bssids == ["aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02", "aa:bb:cc:dd:ee:09"])
         #expect(suggestions.allSatisfy { !$0.description.isEmpty })
@@ -301,7 +301,7 @@ struct IPAddressSourceTests {
     @Test("Suggestions: /24 network for IPv4, /64 prefix for IPv6, deduplicated")
     func suggestions() async {
         let ip = await source(addresses + [InterfaceAddress(interface: "en1", address: "192.168.1.7")])
-        let networks = ip.suggestions().compactMap { $0.parameter["network"] }
+        let networks = ip.suggestions().compactMap { $0.object["network"] }
         #expect(networks == ["192.168.1.0/24", "fd12:3456:789a:1::/64"])
         #expect(ip.suggestions().allSatisfy { $0.type == .ipAddress && !$0.description.isEmpty })
     }

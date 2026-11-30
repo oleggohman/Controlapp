@@ -57,11 +57,11 @@ public final class TimeOfDaySource: EvidenceSource {
 
     public func suggestions() -> [RuleSuggestion] {
         [
-            RuleSuggestion(type: .timeOfDay, parameter: ["day": "weekday", "start": "09:00", "end": "18:00"],
+            RuleSuggestion(type: .timeOfDay, object: ["day": "weekday", "start": "09:00", "end": "18:00"],
                            description: "Weekdays, 09:00–18:00"),
-            RuleSuggestion(type: .timeOfDay, parameter: ["day": "any", "start": "22:00", "end": "07:00"],
+            RuleSuggestion(type: .timeOfDay, object: ["day": "any", "start": "22:00", "end": "07:00"],
                            description: "Every night, 22:00–07:00"),
-            RuleSuggestion(type: .timeOfDay, parameter: ["day": "weekend", "start": "00:00", "end": "00:00"],
+            RuleSuggestion(type: .timeOfDay, object: ["day": "weekend", "start": "00:00", "end": "00:00"],
                            description: "Weekend, all day"),
         ]
     }

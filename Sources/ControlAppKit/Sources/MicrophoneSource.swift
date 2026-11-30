@@ -21,13 +21,11 @@ public final class MicrophoneSource: EvidenceSource {
         ("com.apple.FaceTime", "FaceTime"),
     ].map { [MicrophoneRule.bundleIDKey: $0.0, MicrophoneRule.nameKey: $0.1] }
 
-    /// Suggestion that covers the common video-call apps.
-    public static let videoCallPreset = RuleSuggestion(
-        type: .microphoneInUse,
-        parameter: ["bundleIDs": videoCallPresetObjects.compactMap { $0[MicrophoneRule.bundleIDKey] }
-            .joined(separator: ", ")],
-        description: "Microphone in use by Zoom, Slack, Teams, Webex or FaceTime"
-    )
+    /// One suggestion per video-call app, in preset order.
+    public static let videoCallPresetSuggestions: [RuleSuggestion] = videoCallPresetObjects.map {
+        RuleSuggestion(type: .microphoneInUse, object: $0,
+                       description: "Microphone in use by \($0[MicrophoneRule.nameKey] ?? "")")
+    }
 
     private let probe: any MicrophoneProbe
     private let workspaceProbe: any WorkspaceProbe
@@ -78,11 +76,18 @@ public final class MicrophoneSource: EvidenceSource {
             regular.filter { AppRule.owns(processBundleID: process, appBundleID: $0.bundleID) }
                 .max { $0.bundleID.count < $1.bundleID.count }
         }
-        let apps = AppRule.regularApplications(owners).map {
-            RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": $0.bundleID],
-                           description: "Microphone in use by \($0.name)")
-        }
-        return [Self.videoCallPreset] + apps
+        // Capturing apps the preset already offers are not repeated.
+        let preset = Set(Self.videoCallPresetObjects.compactMap {
+            AppRule.normalizedBundleID($0[MicrophoneRule.bundleIDKey])
+        })
+        let apps = AppRule.regularApplications(owners)
+            .filter { app in AppRule.normalizedBundleID(app.bundleID).map { !preset.contains($0) } ?? false }
+            .map {
+                RuleSuggestion(type: .microphoneInUse,
+                               object: [MicrophoneRule.bundleIDKey: $0.bundleID, MicrophoneRule.nameKey: $0.name],
+                               description: "Microphone in use by \($0.name)")
+            }
+        return Self.videoCallPresetSuggestions + apps
     }
 }
 

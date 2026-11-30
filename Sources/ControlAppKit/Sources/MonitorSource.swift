@@ -43,7 +43,7 @@ public final class MonitorSource: EvidenceSource {
 
     public func suggestions() -> [RuleSuggestion] {
         HardwareRule.uniqueSorted(displays ?? [], key: \.id, name: \.name).map {
-            RuleSuggestion(type: .monitor, parameter: ["name": $0.name, "id": $0.id],
+            RuleSuggestion(type: .monitor, object: ["name": $0.name, "id": $0.id],
                            description: "\($0.name) is connected")
         }
     }

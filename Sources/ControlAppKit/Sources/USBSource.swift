@@ -49,8 +49,8 @@ public final class USBSource: EvidenceSource {
             let label = device.name.isEmpty ? "USB device \(Self.format(device.vendorID)):\(Self.format(device.productID))"
                                             : device.name
             return RuleSuggestion(type: .usbDevice,
-                                  parameter: ["vendorID": Self.format(device.vendorID),
-                                              "productID": Self.format(device.productID)],
+                                  object: ["vendorID": Self.format(device.vendorID),
+                                           "productID": Self.format(device.productID)],
                                   description: "\(label) is connected")
         }
     }

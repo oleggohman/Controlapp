@@ -40,7 +40,7 @@ public final class MountedVolumeSource: EvidenceSource {
     public func suggestions() -> [RuleSuggestion] {
         let candidates = (volumes ?? []).filter { $0.path != "/" && HardwareRule.normalized($0.name) != nil }
         return HardwareRule.uniqueSorted(candidates, key: { $0.name.lowercased() }, name: \.name).map {
-            RuleSuggestion(type: .mountedVolume, parameter: ["name": $0.name],
+            RuleSuggestion(type: .mountedVolume, object: ["name": $0.name],
                            description: "\($0.name) is mounted")
         }
     }

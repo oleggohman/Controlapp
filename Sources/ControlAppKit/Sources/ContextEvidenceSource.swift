@@ -25,7 +25,7 @@ public final class ContextEvidenceSource: EvidenceSource {
 
     public func suggestions() -> [RuleSuggestion] {
         contexts.map {
-            RuleSuggestion(type: .contextActive, parameter: ["context": $0.id.uuidString],
+            RuleSuggestion(type: .contextActive, object: ["context": $0.id.uuidString],
                            description: "Context \($0.name) is active")
         }
     }

@@ -79,18 +79,21 @@ public enum PreviewFixtures {
         return [
             source(.wifi, "Wi-Fi", [.wifiSSID, .wifiBSSID], status: .unauthorized(WiFiSource.unauthorizedReason)),
             source(.ipAddress, "IP Address", [.ipAddress], suggestions: [
-                RuleSuggestion(type: .ipAddress, parameter: ["network": "10.20.0.0/16"],
+                RuleSuggestion(type: .ipAddress, object: ["network": "10.20.0.0/16"],
                                description: "IP address in 10.20.0.0/16"),
-                RuleSuggestion(type: .ipAddress, parameter: ["network": "192.168.1.0/24"],
+                RuleSuggestion(type: .ipAddress, object: ["network": "192.168.1.0/24"],
                                description: "IP address in 192.168.1.0/24"),
             ]),
             source(.timeOfDay, "Time of Day", [.timeOfDay]),
             source(.runningApplication, "Running Application", [.runningApplication], suggestions: [
-                RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.apple.Safari"],
+                RuleSuggestion(type: .runningApplication,
+                               object: ["bundleID": "com.apple.Safari", "name": "Safari"],
                                description: "Safari is running"),
-                RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.tinyspeck.slackmacgap"],
+                RuleSuggestion(type: .runningApplication,
+                               object: ["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"],
                                description: "Slack is running"),
-                RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "us.zoom.xos"],
+                RuleSuggestion(type: .runningApplication,
+                               object: ["bundleID": "us.zoom.xos", "name": "zoom.us"],
                                description: "zoom.us is running"),
             ], applications: [
                 RunningApp(bundleID: "com.apple.Safari", name: "Safari"),
@@ -99,17 +102,17 @@ public enum PreviewFixtures {
             ]),
             source(.activeApplication, "Active Application", [.activeApplication]),
             source(.power, "Power", [.power], suggestions: [
-                RuleSuggestion(type: .power, parameter: ["source": "ac"], description: "Running on AC power"),
+                RuleSuggestion(type: .power, object: ["source": "ac"], description: "Running on AC power"),
             ]),
             source(.monitor, "Monitor", [.monitor], suggestions: [
-                RuleSuggestion(type: .monitor, parameter: ["name": "DELL U2723QE"],
+                RuleSuggestion(type: .monitor, object: ["name": "DELL U2723QE"],
                                description: "DELL U2723QE is connected"),
             ]),
             source(.mountedVolume, "Mounted Volume", [.mountedVolume]),
             source(.usb, "USB", [.usbDevice]),
             source(.audioOutput, "Audio Output", [.audioOutput]),
             source(.microphone, "Microphone", [.microphoneInUse], suggestions: [
-                RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "us.zoom.xos"],
+                RuleSuggestion(type: .microphoneInUse, object: ["bundleID": "us.zoom.xos", "name": "zoom.us"],
                                description: "Microphone in use by zoom.us"),
             ]),
             source(.hostAvailability, "Host Availability", [.hostAvailability], status: .noData),

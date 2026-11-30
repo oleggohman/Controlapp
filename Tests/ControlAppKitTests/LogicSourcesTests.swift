@@ -177,7 +177,7 @@ struct ContextEvidenceSourceTests {
         source.contexts = [home]
         let suggestions = source.suggestions()
         #expect(suggestions.count == 1)
-        #expect(suggestions.first?.parameter["context"] == home.id.uuidString)
+        #expect(suggestions.first?.object["context"] == home.id.uuidString)
         #expect(suggestions.first?.description.contains("Home") == true)
     }
 }

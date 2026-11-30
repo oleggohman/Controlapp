@@ -43,7 +43,7 @@ public final class AudioOutputSource: EvidenceSource {
     public func suggestions() -> [RuleSuggestion] {
         let named = available.filter { HardwareRule.normalized($0.name) != nil }
         return HardwareRule.uniqueSorted(named, key: { $0.name.lowercased() }, name: \.name).map {
-            RuleSuggestion(type: .audioOutput, parameter: ["name": $0.name],
+            RuleSuggestion(type: .audioOutput, object: ["name": $0.name],
                            description: "Audio plays through \($0.name)")
         }
     }

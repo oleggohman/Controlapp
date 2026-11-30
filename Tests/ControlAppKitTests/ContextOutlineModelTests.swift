@@ -168,6 +168,8 @@ struct ContextOutlineModelTests {
         let (harness, model) = try makeModel(rules: rules)
         let summary = try #require(model.removalSummary(for: officeID))
         #expect(summary.ruleCount == 2)
+        // The first rule survives with fewer objects; the confirmation can mention it.
+        #expect(summary.trimmedRuleCount == 1)
 
         let before = harness.coordinator.rules.count
         model.remove(officeID)
@@ -181,6 +183,7 @@ struct ContextOutlineModelTests {
         let summary = try #require(model.removalSummary(for: deskID))
         #expect(summary.descendantNames.isEmpty)
         #expect(summary.ruleCount == 0)
+        #expect(summary.trimmedRuleCount == 0)
         #expect(summary.actionCount == 0)
         #expect(summary.message == "“Desk” will be removed. No rules or actions are affected. This cannot be undone.")
     }

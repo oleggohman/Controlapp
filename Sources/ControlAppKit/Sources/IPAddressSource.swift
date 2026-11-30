@@ -121,7 +121,7 @@ public final class IPAddressSource: EvidenceSource {
             interfaces.append(entry.interface)
         }
         return zip(networks, interfaces).map { network, interface in
-            RuleSuggestion(type: .ipAddress, parameter: ["network": network.description],
+            RuleSuggestion(type: .ipAddress, object: ["network": network.description],
                            description: "IP address in \(network) (\(interface))")
         }
     }

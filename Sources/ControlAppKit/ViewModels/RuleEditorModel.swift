@@ -18,6 +18,8 @@ public enum RuleFieldKind: Hashable, Sendable {
     case choice([RuleFieldChoice])
     /// A context picker; the value is the context's UUID string.
     case context
+    /// An application picker; the row stores `bundleID` plus the display `name`. Never shown as a bundle ID.
+    case application
 }
 
 /// One editable parameter of a rule type.
@@ -38,15 +40,23 @@ public struct RuleField: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Display name and parameter fields of a built-in rule type. Parameter keys match the evidence sources.
+/// Display name and per-row fields of a built-in rule type. A rule holds one row (object) per network, app,
+/// time range, …; field keys match the evidence sources.
 public struct RuleTypeInfo: Identifiable, Hashable, Sendable {
     public var type: RuleType
     public var title: String
+    /// Fields of one row.
     public var fields: [RuleField]
-    /// Parameters a new rule of this type starts with.
-    public var defaultParameter: [String: String]
+    /// The object a new row of this type starts with.
+    public var defaultObject: [String: String]
 
     public var id: String { type.rawValue }
+
+    /// Whether a rule of this type may hold several rows. Power has one: AC or battery would always match.
+    public var allowsMultipleRows: Bool { type != .power }
+
+    /// Whether rows of this type are applications (`bundleID` + `name`).
+    public var isApplication: Bool { fields.contains { $0.kind == .application } }
 
     /// Values of `TimeOfDaySource.dayValues`, week starting on Monday.
     public static let dayChoices: [RuleFieldChoice] = [
@@ -75,14 +85,14 @@ public struct RuleTypeInfo: Identifiable, Hashable, Sendable {
                          RuleField("start", "From (HH:mm)", .text(placeholder: "09:00")),
                          RuleField("end", "Until (HH:mm)", .text(placeholder: "18:00")),
                      ],
-                     defaultParameter: ["day": "any", "start": "09:00", "end": "18:00"]),
+                     defaultObject: ["day": "any", "start": "09:00", "end": "18:00"]),
         RuleTypeInfo(type: .runningApplication, title: "Running application",
-                     fields: [RuleField("bundleID", "Bundle identifier", .text(placeholder: "com.apple.Safari"))]),
+                     fields: [RuleField("bundleID", "Application", .application)]),
         RuleTypeInfo(type: .activeApplication, title: "Active application",
-                     fields: [RuleField("bundleID", "Bundle identifier", .text(placeholder: "com.apple.Safari"))]),
+                     fields: [RuleField("bundleID", "Application", .application)]),
         RuleTypeInfo(type: .power, title: "Power source",
                      fields: [RuleField("source", "Power source", .choice(powerChoices))],
-                     defaultParameter: ["source": PowerSourceState.ac.rawValue]),
+                     defaultObject: ["source": PowerSourceState.ac.rawValue]),
         RuleTypeInfo(type: .monitor, title: "Monitor",
                      fields: [
                          RuleField("name", "Display name", .text(placeholder: "DELL U2723QE"), isRequired: false),
@@ -107,15 +117,14 @@ public struct RuleTypeInfo: Identifiable, Hashable, Sendable {
         RuleTypeInfo(type: .contextActive, title: "Context is active",
                      fields: [RuleField("context", "Context", .context)]),
         RuleTypeInfo(type: .microphoneInUse, title: "Microphone in use",
-                     fields: [RuleField("bundleIDs", "Applications (bundle IDs, comma-separated)",
-                                        .text(placeholder: "us.zoom.xos, com.tinyspeck.slackmacgap, com.microsoft.teams2"))]),
+                     fields: [RuleField("bundleID", "Application", .application)]),
     ]
 
-    public init(type: RuleType, title: String, fields: [RuleField], defaultParameter: [String: String] = [:]) {
+    public init(type: RuleType, title: String, fields: [RuleField], defaultObject: [String: String] = [:]) {
         self.type = type
         self.title = title
         self.fields = fields
-        self.defaultParameter = defaultParameter
+        self.defaultObject = defaultObject
     }
 
     public static func info(for type: RuleType) -> RuleTypeInfo? {
@@ -123,16 +132,21 @@ public struct RuleTypeInfo: Identifiable, Hashable, Sendable {
     }
 }
 
-/// A problem with one field of a draft; `field` is a parameter key or `contextField`.
+/// A problem with a draft: a field of one row (`field` = row key, `row` = index), or the whole draft
+/// (`contextField`, `rowsField`; `row` = nil).
 public struct RuleValidationIssue: Hashable, Sendable {
     /// Field name used for problems with the rule's target context.
     public static let contextField = "__context"
+    /// Field name used for problems with the list of rows (none, or too many for the type).
+    public static let rowsField = "__rows"
 
     public var field: String
+    public var row: Int?
     public var message: String
 
-    public init(field: String, message: String) {
+    public init(field: String, row: Int? = nil, message: String) {
         self.field = field
+        self.row = row
         self.message = message
     }
 }
@@ -175,7 +189,7 @@ public enum RuleSourceAlert: Hashable, Sendable {
 public struct RuleRow: Identifiable, Hashable, Sendable {
     public var id: UUID
     public var typeTitle: String
-    /// The rule's description, or a summary of its parameters when empty.
+    /// The rule's description, or a summary of its objects when empty (e.g. "Wi-Fi: Home, Home-5G").
     public var description: String
     public var contextName: String
     public var contextColor: CAColorToken?
@@ -187,21 +201,36 @@ public struct RuleRow: Identifiable, Hashable, Sendable {
     public var alert: RuleSourceAlert?
 }
 
-/// Editable copy of a rule for the add/edit sheet. `id == nil` means a new rule.
+/// Editable copy of a rule for the add/edit sheet: one row per rule object. `id == nil` means a new rule.
 public struct RuleDraft: Hashable, Sendable {
     public var id: UUID?
     public var type: RuleType
-    public var parameter: [String: String]
+    /// One dictionary per rule object, in row order. Any change clears a description taken from a suggestion.
+    public var rows: [[String: String]] {
+        didSet {
+            guard rows != oldValue, descriptionFromSuggestion else { return }
+            description = ""
+        }
+    }
     public var contextID: UUID?
     public var confidence: Double
-    public var description: String
+    /// Typing a description makes it the user's own (`descriptionFromSuggestion` becomes false).
+    public var description: String {
+        didSet {
+            guard description != oldValue else { return }
+            descriptionFromSuggestion = false
+        }
+    }
     public var negate: Bool
     public var enabled: Bool
+    /// Whether `description` was filled in by a suggestion (draft-only). Only such a description is cleared when
+    /// the rows change; one the user typed is never touched.
+    public internal(set) var descriptionFromSuggestion = false
 
     public init(
         id: UUID? = nil,
         type: RuleType,
-        parameter: [String: String]? = nil,
+        rows: [[String: String]]? = nil,
         contextID: UUID?,
         confidence: Double = Rule.defaultConfidence,
         description: String = "",
@@ -210,7 +239,7 @@ public struct RuleDraft: Hashable, Sendable {
     ) {
         self.id = id
         self.type = type
-        self.parameter = parameter ?? RuleTypeInfo.info(for: type)?.defaultParameter ?? [:]
+        self.rows = rows ?? [Self.defaultObject(for: type)]
         self.contextID = contextID
         self.confidence = confidence
         self.description = description
@@ -220,11 +249,38 @@ public struct RuleDraft: Hashable, Sendable {
 
     public var isNew: Bool { id == nil }
 
-    /// Switches to `type` and resets the parameters to its defaults (keys differ between types).
+    /// Whether another row may be added (power rules have exactly one).
+    public var canAddRow: Bool {
+        RuleTypeInfo.info(for: type)?.allowsMultipleRows ?? true
+    }
+
+    /// Switches to `type` with one default row (keys differ between types).
     public mutating func changeType(to type: RuleType) {
         guard type != self.type else { return }
         self.type = type
-        parameter = RuleTypeInfo.info(for: type)?.defaultParameter ?? [:]
+        rows = [Self.defaultObject(for: type)]
+    }
+
+    /// Appends a row with the type's default object, unless the type allows only one row.
+    public mutating func addRow() {
+        guard canAddRow else { return }
+        rows.append(Self.defaultObject(for: type))
+    }
+
+    /// Removes the row at `index`; out-of-range indices are ignored.
+    public mutating func removeRow(at index: Int) {
+        guard rows.indices.contains(index) else { return }
+        rows.remove(at: index)
+    }
+
+    /// Sets a description taken from a suggestion (cleared again when the rows change).
+    mutating func setSuggestedDescription(_ text: String) {
+        description = text
+        descriptionFromSuggestion = true
+    }
+
+    static func defaultObject(for type: RuleType) -> [String: String] {
+        RuleTypeInfo.info(for: type)?.defaultObject ?? [:]
     }
 }
 
@@ -262,8 +318,7 @@ public final class RuleEditorModel {
             return RuleRow(
                 id: rule.id,
                 typeTitle: RuleTypeInfo.info(for: rule.type)?.title ?? rule.type.rawValue,
-                description: rule.description.isEmpty
-                    ? summary(type: rule.type, parameter: Self.editorParameter(for: rule)) : rule.description,
+                description: storedDescription(of: rule) ?? summary(type: rule.type, objects: rule.objects),
                 contextName: context?.name ?? "Unknown context",
                 contextColor: context?.iconColor,
                 confidence: rule.confidence,
@@ -319,8 +374,8 @@ public final class RuleEditorModel {
 
     public func draft(for ruleID: UUID) -> RuleDraft? {
         guard let rule = coordinator.rules.first(where: { $0.id == ruleID }) else { return nil }
-        return RuleDraft(id: rule.id, type: rule.type, parameter: Self.editorParameter(for: rule),
-                         contextID: rule.contextID, confidence: rule.confidence, description: rule.description,
+        return RuleDraft(id: rule.id, type: rule.type, rows: rule.objects, contextID: rule.contextID,
+                         confidence: rule.confidence, description: storedDescription(of: rule) ?? "",
                          negate: rule.negate, enabled: rule.enabled)
     }
 
@@ -329,34 +384,87 @@ public final class RuleEditorModel {
         registry.source(for: type)?.suggestions().filter { $0.type == type } ?? []
     }
 
-    /// Copies the suggestion's type, parameters and description into `draft`.
+    /// Adds the suggestion's object as a row of `draft`.
     ///
-    /// A `microphoneInUse` suggestion applied to a `microphoneInUse` draft instead merges its bundle IDs into the
-    /// draft's list (deduplicated, order kept) and sets the description only when it is empty. Known trade-off: a
-    /// description taken from an earlier suggestion may no longer name every app of the merged list.
-    public func apply(_ suggestion: RuleSuggestion, to draft: inout RuleDraft) {
-        if suggestion.type == .microphoneInUse, draft.type == .microphoneInUse {
-            let combined = [draft.parameter["bundleIDs"], suggestion.parameter["bundleIDs"]].compactMap { $0 }
-            draft.parameter["bundleIDs"] = MicrophoneRule.bundleIDs(from: combined.joined(separator: ","))
-                .joined(separator: ", ")
-            if Self.trimmed(draft.description).isEmpty {
-                draft.description = suggestion.description
+    /// A suggestion of another type switches the draft to that type with just the suggested row. Otherwise the
+    /// object fills `focusedRow` when that row is empty, else the first empty row, else it is appended; a row with
+    /// the same key fields (see `isSelected`) is never added twice. Power rules have one row, which is replaced.
+    /// The suggestion's description is used when the draft then has one row and no description of its own.
+    public func apply(_ suggestion: RuleSuggestion, to draft: inout RuleDraft, focusedRow: Int? = nil) {
+        if suggestion.type != draft.type {
+            draft.type = suggestion.type
+            draft.rows = [suggestion.object]
+        } else if !isSelected(suggestion, in: draft) {
+            if draft.canAddRow {
+                insert(suggestion.object, into: &draft, focusedRow: focusedRow)
+            } else {
+                draft.rows = [suggestion.object]
             }
-            return
         }
-        draft.type = suggestion.type
-        draft.parameter = suggestion.parameter
-        draft.description = suggestion.description
+        if draft.rows.count == 1, Self.trimmed(draft.description).isEmpty {
+            draft.setSuggestedDescription(suggestion.description)
+        }
     }
 
-    /// Whether the suggestion is already reflected in `draft`: for `microphoneInUse` every suggested bundle ID is
-    /// in the draft's list (case-insensitive); for other types the parameters are equal.
+    /// Whether a row of `draft` already holds the suggested object, compared by key fields: app rows by
+    /// `bundleID` (case-insensitive, `name` ignored), other types by their row fields (trimmed).
     public func isSelected(_ suggestion: RuleSuggestion, in draft: RuleDraft) -> Bool {
         guard suggestion.type == draft.type else { return false }
-        guard suggestion.type == .microphoneInUse else { return suggestion.parameter == draft.parameter }
-        let suggested = MicrophoneRule.bundleIDs(from: suggestion.parameter["bundleIDs"]).map { $0.lowercased() }
-        let present = Set(MicrophoneRule.bundleIDs(from: draft.parameter["bundleIDs"]).map { $0.lowercased() })
-        return !suggested.isEmpty && suggested.allSatisfy(present.contains)
+        return draft.rows.contains { Self.sameObject($0, suggestion.object, type: draft.type) }
+    }
+
+    /// Appends every video-call app of the microphone preset that `draft` lacks (switching it to a microphone
+    /// rule first); the first one may fill an empty row.
+    public func addAllVideoCallApps(to draft: inout RuleDraft) {
+        draft.changeType(to: .microphoneInUse)
+        for object in MicrophoneSource.videoCallPresetObjects
+        where !draft.rows.contains(where: { Self.sameObject($0, object, type: .microphoneInUse) }) {
+            insert(object, into: &draft, focusedRow: nil)
+        }
+    }
+
+    /// Whether `draft` is a microphone rule that already lists every video-call app of the preset.
+    public func hasAllVideoCallApps(in draft: RuleDraft) -> Bool {
+        draft.type == .microphoneInUse && MicrophoneSource.videoCallPresetObjects.allSatisfy { object in
+            draft.rows.contains { Self.sameObject($0, object, type: .microphoneInUse) }
+        }
+    }
+
+    /// Puts `object` into the focused empty row, the first empty row, or a new row. The single row of a draft
+    /// still holding the type's default object (e.g. a new time-of-day rule) counts as empty.
+    private func insert(_ object: [String: String], into draft: inout RuleDraft, focusedRow: Int?) {
+        let rows = draft.rows
+        let defaultObject = RuleDraft.defaultObject(for: draft.type)
+        let isFillable = { (index: Int) -> Bool in
+            Self.isBlank(rows[index]) || (rows.count == 1 && rows[index] == defaultObject)
+        }
+        if let focusedRow, rows.indices.contains(focusedRow), isFillable(focusedRow) {
+            draft.rows[focusedRow] = object
+        } else if let index = rows.indices.first(where: isFillable) {
+            draft.rows[index] = object
+        } else {
+            draft.rows.append(object)
+        }
+    }
+
+    /// Key fields of a row: app rows → `bundleID`; known types → their row fields; unknown types → every key.
+    private static func keyFields(for type: RuleType, _ a: [String: String], _ b: [String: String]) -> [String] {
+        guard let info = RuleTypeInfo.info(for: type) else { return Array(Set(a.keys).union(b.keys)) }
+        return info.isApplication ? [MicrophoneRule.bundleIDKey] : info.fields.map(\.key)
+    }
+
+    /// Whether two rows of `type` are the same object by key fields (missing values count as empty).
+    static func sameObject(_ a: [String: String], _ b: [String: String], type: RuleType) -> Bool {
+        let isApplication = RuleTypeInfo.info(for: type)?.isApplication == true
+        return keyFields(for: type, a, b).allSatisfy { key in
+            let lhs = trimmed(a[key]), rhs = trimmed(b[key])
+            return isApplication ? lhs.lowercased() == rhs.lowercased() : lhs == rhs
+        }
+    }
+
+    /// Whether every value of the row is blank.
+    static func isBlank(_ row: [String: String]) -> Bool {
+        row.values.allSatisfy { trimmed($0).isEmpty }
     }
 
     /// Scans for nearby Wi-Fi networks so `suggestions(for:)` can offer them.
@@ -366,6 +474,9 @@ public final class RuleEditorModel {
 
     // MARK: Validation
 
+    /// Issues of the draft: its context, the row list (≥ 1 valid row; power: one row) and each non-blank row.
+    /// Blank rows are ignored (dropped on save) unless every row is blank, then the first one reports what is
+    /// missing. Rule types the editor does not know are not validated.
     public func validationIssues(for draft: RuleDraft) -> [RuleValidationIssue] {
         var issues: [RuleValidationIssue] = []
         if let contextID = draft.contextID {
@@ -377,21 +488,41 @@ public final class RuleEditorModel {
             issues.append(RuleValidationIssue(field: RuleValidationIssue.contextField,
                                               message: "Choose the context this rule points to."))
         }
-        issues += parameterIssues(for: draft)
+        guard let info = RuleTypeInfo.info(for: draft.type) else { return issues }
+        if draft.rows.isEmpty {
+            issues.append(RuleValidationIssue(
+                field: RuleValidationIssue.rowsField,
+                message: info.isApplication ? "Add at least one application." : "Add at least one entry."))
+            return issues
+        }
+        if !info.allowsMultipleRows, draft.rows.count > 1 {
+            issues.append(RuleValidationIssue(field: RuleValidationIssue.rowsField,
+                                              message: "A \(info.title.lowercased()) rule has only one entry."))
+        }
+        let filled = draft.rows.indices.filter { !Self.isBlank(draft.rows[$0]) }
+        for row in filled.isEmpty ? [0] : filled {
+            issues += rowIssues(for: draft.rows[row], type: draft.type, contextID: draft.contextID)
+                .map { RuleValidationIssue(field: $0.field, row: row, message: $0.message) }
+        }
         return issues
     }
 
-    /// Message of the first issue for `field`, if any.
+    /// Message of the first draft-level issue for `field` (`contextField`, `rowsField`), if any.
     public func issue(for field: String, in draft: RuleDraft) -> String? {
-        validationIssues(for: draft).first { $0.field == field }?.message
+        validationIssues(for: draft).first { $0.field == field && $0.row == nil }?.message
+    }
+
+    /// Message of the first issue for `field` of the row at `row`, if any.
+    public func issue(for field: String, row: Int, in draft: RuleDraft) -> String? {
+        validationIssues(for: draft).first { $0.field == field && $0.row == row }?.message
     }
 
     public func isValid(_ draft: RuleDraft) -> Bool {
         validationIssues(for: draft).isEmpty
     }
 
-    private func parameterIssues(for draft: RuleDraft) -> [RuleValidationIssue] {
-        let value = { (key: String) in Self.trimmed(draft.parameter[key]) }
+    private func rowIssues(for object: [String: String], type: RuleType, contextID: UUID?) -> [RuleValidationIssue] {
+        let value = { (key: String) in Self.trimmed(object[key]) }
         var issues: [RuleValidationIssue] = []
         func fail(_ key: String, _ message: String) {
             issues.append(RuleValidationIssue(field: key, message: message))
@@ -400,7 +531,7 @@ public final class RuleEditorModel {
             if value(key).isEmpty { fail(key, message) }
         }
 
-        switch draft.type {
+        switch type {
         case .timeOfDay:
             if !TimeOfDaySource.dayValues.contains(value("day").lowercased()) { fail("day", "Choose a day.") }
             for key in ["start", "end"] where TimeOfDaySource.minutes(value(key)) == nil {
@@ -416,8 +547,8 @@ public final class RuleEditorModel {
             if IPNetwork(value("network")) == nil {
                 fail("network", "Enter a network such as 192.168.1.0/24 or a single address.")
             }
-        case .runningApplication, .activeApplication:
-            requireText("bundleID", "Enter a bundle identifier, e.g. com.apple.Safari.")
+        case .runningApplication, .activeApplication, .microphoneInUse:
+            requireText(MicrophoneRule.bundleIDKey, "Choose an application.")
         case .power:
             if PowerSourceState(rawValue: value("source").lowercased()) == nil { fail("source", "Choose a power source.") }
         case .monitor:
@@ -437,63 +568,47 @@ public final class RuleEditorModel {
             requireText("command", "Enter a command.")
         case .hostAvailability:
             requireText("host", "Enter a host name or address.")
-        case .microphoneInUse:
-            if MicrophoneRule.bundleIDs(from: draft.parameter["bundleIDs"]).isEmpty {
-                fail("bundleIDs", "Enter at least one bundle identifier, e.g. us.zoom.xos.")
-            }
         case .contextActive:
             let referenced = UUID(uuidString: value("context"))
-            if let referenced, referenced == draft.contextID {
+            if let referenced, referenced == contextID {
                 fail("context", "A context cannot depend on itself.")
             } else if referenced.map(tree.contains) != true {
                 fail("context", "Choose another context.")
             }
         default:
-            break // Unknown types keep their parameters as they are.
+            break // Unknown types keep their objects as they are.
         }
         return issues
     }
 
-    // MARK: Draft conversion
-
-    // TODO(task 7a): the editor edits one row per object. Until then a draft holds a single parameter set —
-    // the rule's first object, or for `microphoneInUse` every bundle ID as one `bundleIDs` field — and is
-    // converted at this boundary; further objects of other types are not shown and are dropped on save.
-
-    /// The rule's objects as the editor's single parameter set.
-    static func editorParameter(for rule: Rule) -> [String: String] {
-        guard rule.type == .microphoneInUse else { return rule.objects.first ?? [:] }
-        return [MicrophoneRule.legacyBundleIDsKey: MicrophoneRule.bundleIDs(of: rule).joined(separator: ", ")]
-    }
-
-    /// The editor's parameter set as rule objects: one per bundle ID for `microphoneInUse`, otherwise one.
-    static func objects(fromEditor parameter: [String: String], type: RuleType) -> [[String: String]] {
-        guard type == .microphoneInUse else { return [parameter] }
-        return MicrophoneRule.bundleIDs(from: parameter[MicrophoneRule.legacyBundleIDsKey])
-            .map { [MicrophoneRule.bundleIDKey: $0] }
+    /// The rows as rule objects: for known types blank rows are dropped, values trimmed, empty values removed
+    /// and rows with the same key fields as an earlier row dropped. Unknown types keep their rows unchanged.
+    func objects(from draft: RuleDraft) -> [[String: String]] {
+        guard RuleTypeInfo.info(for: draft.type) != nil else { return draft.rows }
+        var result: [[String: String]] = []
+        for row in draft.rows where !Self.isBlank(row) {
+            let object = row.compactMapValues { text -> String? in
+                let value = Self.trimmed(text)
+                return value.isEmpty ? nil : value
+            }
+            if !result.contains(where: { Self.sameObject($0, object, type: draft.type) }) {
+                result.append(object)
+            }
+        }
+        return result
     }
 
     // MARK: Save / remove
 
-    /// Adds or updates the rule (trimmed parameters, empty optional ones dropped, empty description
-    /// replaced by a summary). A new rule becomes the selection. Returns false when the draft is invalid
-    /// or the coordinator rejects it (`errorMessage` explains why).
+    /// Adds or updates the rule (one object per non-blank row, see `objects(from:)`; the description trimmed and
+    /// left empty when blank so the table keeps showing the current summary). A new rule becomes the selection.
+    /// Returns false when the draft is invalid or the coordinator rejects it (`errorMessage` explains why).
     @discardableResult
     public func save(_ draft: RuleDraft) -> Bool {
         guard isValid(draft), let contextID = draft.contextID else { return false }
-        var parameter: [String: String] = [:]
-        for (key, text) in draft.parameter {
-            let trimmed = Self.trimmed(text)
-            if !trimmed.isEmpty { parameter[key] = trimmed }
-        }
-        var description = Self.trimmed(draft.description)
-        if description.isEmpty {
-            description = summary(type: draft.type, parameter: parameter)
-        }
-        let rule = Rule(id: draft.id ?? UUID(), type: draft.type,
-                        objects: Self.objects(fromEditor: parameter, type: draft.type), contextID: contextID,
-                        confidence: draft.confidence, description: description, negate: draft.negate,
-                        enabled: draft.enabled)
+        let rule = Rule(id: draft.id ?? UUID(), type: draft.type, objects: objects(from: draft),
+                        contextID: contextID, confidence: draft.confidence,
+                        description: Self.trimmed(draft.description), negate: draft.negate, enabled: draft.enabled)
         do {
             if draft.isNew {
                 try coordinator.addRule(rule)
@@ -537,37 +652,125 @@ public final class RuleEditorModel {
 
     // MARK: Text
 
-    /// Human-readable rule text built from the parameters, e.g. "Wi-Fi network is HomeNet".
-    public func summary(type: RuleType, parameter: [String: String]) -> String {
-        let value = { (key: String) in Self.trimmed(parameter[key]) }
+    /// The display name of an app row: installed app, workspace lookup, stored `name`, else "Unknown application".
+    public func displayName(of object: [String: String]) -> String {
+        coordinator.applications.displayName(bundleID: Self.trimmed(object[MicrophoneRule.bundleIDKey]),
+                                             storedName: object[MicrophoneRule.nameKey])
+    }
+
+    /// Human-readable rule text from its objects. One object reads as a sentence ("Wi-Fi network is Home",
+    /// "Slack is running"); several as a list ("Wi-Fi: Home, Home-5G"; apps "Microphone: Zoom, Slack +1").
+    /// Blank rows are skipped; apps always appear by name.
+    public func summary(type: RuleType, objects: [[String: String]]) -> String {
+        let objects = objects.filter { !Self.isBlank($0) }
+        if objects.count == 1 { return sentence(type: type, object: objects[0]) }
+        let items = objects.map { rowSummary(type: type, object: $0) }
+        let isApplication = RuleTypeInfo.info(for: type)?.isApplication == true
+        let list: String
+        if isApplication, items.count > Self.listedApplications {
+            list = items.prefix(Self.listedApplications).joined(separator: ", ")
+                + " +\(items.count - Self.listedApplications)"
+        } else {
+            list = items.joined(separator: type == .timeOfDay ? "; " : ", ")
+        }
+        return "\(Self.listTitle(for: type)): \(list)"
+    }
+
+    /// Apps named in a list summary before the rest is counted ("Zoom, Slack +1").
+    private static let listedApplications = 2
+
+    /// Short text of one row, e.g. "Home", "Weekdays, 09:00–18:00", or an app's display name.
+    public func rowSummary(type: RuleType, object: [String: String]) -> String {
+        let value = { (key: String) in Self.trimmed(object[key]) }
         switch type {
         case .timeOfDay:
             let day = RuleTypeInfo.dayChoices.first { $0.value == value("day").lowercased() }?.title ?? value("day")
             return "\(day), \(value("start"))–\(value("end"))"
-        case .wifiSSID: return "Wi-Fi network is \(value("ssid"))"
-        case .wifiBSSID: return "Wi-Fi access point is \(value("bssid"))"
-        case .ipAddress: return "IP address in \(value("network"))"
-        case .runningApplication: return "\(value("bundleID")) is running"
-        case .activeApplication: return "\(value("bundleID")) is the active application"
+        case .wifiSSID: return value("ssid")
+        case .wifiBSSID: return value("bssid")
+        case .ipAddress: return value("network")
+        case .runningApplication, .activeApplication, .microphoneInUse: return displayName(of: object)
         case .power:
-            return value("source").lowercased() == PowerSourceState.battery.rawValue
-                ? "Running on battery" : "Running on AC power"
-        case .monitor: return "Monitor \(value("name").isEmpty ? value("id") : value("name")) is connected"
-        case .mountedVolume: return "Volume \(value("name")) is mounted"
+            return value("source").lowercased() == PowerSourceState.battery.rawValue ? "Battery" : "AC power"
+        case .monitor: return value("name").isEmpty ? value("id") : value("name")
+        case .mountedVolume, .audioOutput: return value("name")
         case .usbDevice:
-            let product = value("productID").isEmpty ? "" : ":\(value("productID"))"
-            return "USB device \(value("vendorID"))\(product) is connected"
-        case .audioOutput: return "Audio output is \(value("name"))"
-        case .shellScript: return "Script succeeds: \(value("command"))"
-        case .hostAvailability: return "Host \(value("host")) is reachable"
-        case .microphoneInUse:
-            return "Microphone in use by " + MicrophoneRule.bundleIDs(from: parameter["bundleIDs"]).joined(separator: ", ")
+            return value("productID").isEmpty ? value("vendorID") : "\(value("vendorID")):\(value("productID"))"
+        case .shellScript: return value("command")
+        case .hostAvailability: return value("host")
         case .contextActive:
-            let name = UUID(uuidString: value("context")).flatMap { tree.context($0)?.name } ?? "?"
-            return "Context \(name) is active"
+            return UUID(uuidString: value("context")).flatMap { tree.context($0)?.name } ?? "?"
         default:
-            let pairs = parameter.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
-            return ([type.rawValue] + pairs).joined(separator: " ")
+            return object.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        }
+    }
+
+    /// One row as a sentence, e.g. "Wi-Fi network is HomeNet".
+    private func sentence(type: RuleType, object: [String: String]) -> String {
+        let row = rowSummary(type: type, object: object)
+        switch type {
+        case .timeOfDay: return row
+        case .wifiSSID: return "Wi-Fi network is \(row)"
+        case .wifiBSSID: return "Wi-Fi access point is \(row)"
+        case .ipAddress: return "IP address in \(row)"
+        case .runningApplication: return "\(row) is running"
+        case .activeApplication: return "\(row) is the active application"
+        case .power:
+            return object["source"]?.lowercased() == PowerSourceState.battery.rawValue
+                ? "Running on battery" : "Running on AC power"
+        case .monitor: return "Monitor \(row) is connected"
+        case .mountedVolume: return "Volume \(row) is mounted"
+        case .usbDevice: return "USB device \(row) is connected"
+        case .audioOutput: return "Audio output is \(row)"
+        case .shellScript: return "Script succeeds: \(row)"
+        case .hostAvailability: return "Host \(row) is reachable"
+        case .microphoneInUse: return "Microphone in use by \(row)"
+        case .contextActive: return "Context \(row) is active"
+        default: return [type.rawValue, row].filter { !$0.isEmpty }.joined(separator: " ")
+        }
+    }
+
+    /// Prefix of a list summary of several rows.
+    private static func listTitle(for type: RuleType) -> String {
+        switch type {
+        case .timeOfDay: "Time"
+        case .wifiSSID: "Wi-Fi"
+        case .wifiBSSID: "Wi-Fi access points"
+        case .ipAddress: "IP address"
+        case .runningApplication: "Running"
+        case .activeApplication: "Active"
+        case .power: "Power"
+        case .monitor: "Monitors"
+        case .mountedVolume: "Volumes"
+        case .usbDevice: "USB devices"
+        case .audioOutput: "Audio output"
+        case .shellScript: "Scripts"
+        case .hostAvailability: "Hosts"
+        case .microphoneInUse: "Microphone"
+        case .contextActive: "Active contexts"
+        default: type.rawValue
+        }
+    }
+
+    /// The rule's own description, or nil when it is empty or a summary generated by 1.0.0 (which saved the
+    /// summary as the description and named apps by bundle ID) — those are replaced by the current summary.
+    func storedDescription(of rule: Rule) -> String? {
+        let text = Self.trimmed(rule.description)
+        guard !text.isEmpty, text != legacySummary(of: rule) else { return nil }
+        return text
+    }
+
+    /// The summary 1.0.0 generated for the rule: its first object as a sentence, apps by bundle ID (all IDs for
+    /// `microphoneInUse`).
+    private func legacySummary(of rule: Rule) -> String {
+        let first = rule.objects.first ?? [:]
+        let bundleID = Self.trimmed(first[MicrophoneRule.bundleIDKey])
+        switch rule.type {
+        case .runningApplication: return "\(bundleID) is running"
+        case .activeApplication: return "\(bundleID) is the active application"
+        case .microphoneInUse:
+            return "Microphone in use by " + MicrophoneRule.bundleIDs(of: rule).joined(separator: ", ")
+        default: return sentence(type: rule.type, object: first)
         }
     }
 
