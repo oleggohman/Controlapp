@@ -8,6 +8,7 @@ public struct MainWindow: View {
     private let coordinator: ControlPlaneCoordinator
     @State private var selection: MainPane
     @State private var generalModel: GeneralSettingsModel
+    @State private var contextsModel: ContextOutlineModel
 
     public init(
         coordinator: ControlPlaneCoordinator,
@@ -17,6 +18,7 @@ public struct MainWindow: View {
         self.coordinator = coordinator
         _selection = State(initialValue: selection)
         _generalModel = State(initialValue: GeneralSettingsModel(coordinator: coordinator, loginItems: loginItems))
+        _contextsModel = State(initialValue: ContextOutlineModel(coordinator: coordinator))
     }
 
     public var body: some View {
@@ -37,6 +39,8 @@ public struct MainWindow: View {
         switch selection {
         case .general:
             GeneralPane(model: generalModel)
+        case .contexts:
+            ContextsPane(model: contextsModel)
         default:
             PlaceholderPane(pane: selection)
         }

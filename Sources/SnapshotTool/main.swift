@@ -36,6 +36,21 @@ enum SceneRegistry {
                     .background(Color.czSecondarySurface)
             )
         }),
+        ("contexts", {
+            let model = ContextOutlineModel(coordinator: PreviewFixtures.makeCoordinator())
+            model.selectedID = PreviewFixtures.homeID
+            return AnyView(
+                ContextsPaneContent(model: model)
+                    .padding(CZSpacing.xl.value)
+                    .frame(width: 760)
+                    .background(Color.czSecondarySurface)
+            )
+        }),
+        ("context-editor", {
+            let model = ContextOutlineModel(coordinator: PreviewFixtures.makeCoordinator())
+            let draft = model.draft(for: PreviewFixtures.officeID) ?? model.newDraft(parentID: nil)
+            return AnyView(ContextEditor(model: model, draft: draft) {})
+        }),
     ]
 }
 
