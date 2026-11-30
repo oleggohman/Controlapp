@@ -83,7 +83,8 @@
      → `stapler staple` → `stapler validate` → re-zip final `ControlApp-X.Y.Z.zip`. (dry-run: skip notarize/staple.)
   4. appcast: staging dir `build/release/archives/` = current `appcast.xml` from gh-pages + only the new zip
      (+ optional `ControlApp-X.Y.Z.md` release notes); `generate_appcast --download-url-prefix
-     "https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/" build/release/archives` (signs with Keychain key);
+     "https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/" --account ControlApp build/release/archives`
+     (signs with the dedicated Keychain key, account `ControlApp`; every Sparkle tool call passes `--account ControlApp`);
      `sign_update --verify` as a check; copy back only `appcast.xml`.
   5. (not dry-run) `gh release create vX.Y.Z --target <sha> <zip> --notes …` → verify asset URL returns 200 after
      redirect → then commit + push `appcast.xml` to gh-pages. Feed never points at a 404.
@@ -117,6 +118,8 @@
 - [x] `generate_keys` (reuse existing Keychain key if present; `-p` to print public) → public key into SUPublicEDKey; private key never leaves the Keychain (an existing login-Keychain key was found and reused; no new key generated, no Keychain prompt)
 - [x] update Info.plist (1.0.0/1) + README/tests mentioning 2.0.0; build-app.sh signs app with entitlements (only Info.plist mentioned 2.0.0; build-app.sh lints the entitlements, signs the app with them on both paths and self-checks both keys in the signature; verified ad-hoc and Developer ID: `flags=0x10000(runtime)`, TeamIdentifier=6QYNDF2363, `--verify --deep --strict` ok)
 - [x] tests pass (406 tests)
+
+➕ Key decision (user): ControlApp uses its own EdDSA key (Keychain account `ControlApp`, created 2026-11-30); SUPublicEDKey updated. The shared default-account key from Task 4 is no longer used.
 
 ### Task 5a: Version helper + ReleaseTool CLI
 **Files:** Create `Sources/ControlAppKit/Release/ReleaseVersioning.swift`, `Tests/ControlAppKitTests/ReleaseVersioningTests.swift`, `Sources/ReleaseTool/main.swift` (exe target); Modify `Package.swift`

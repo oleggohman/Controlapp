@@ -26,25 +26,25 @@
 	<string>15.0</string>
 	<key>LSUIElement</key>
 	<true/>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>ControlApp uses your location permission to read the current Wi-Fi network name (SSID), which macOS treats as location data, so it can switch contexts based on Wi-Fi.</string>
-	<key>NSLocationUsageDescription</key>
-	<string>ControlApp uses your location permission to read the current Wi-Fi network name (SSID), which macOS treats as location data, so it can switch contexts based on Wi-Fi.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>ControlApp runs the AppleScript actions you configure, which may control other applications.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSLocationUsageDescription</key>
+	<string>ControlApp uses your location permission to read the current Wi-Fi network name (SSID), which macOS treats as location data, so it can switch contexts based on Wi-Fi.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>ControlApp uses your location permission to read the current Wi-Fi network name (SSID), which macOS treats as location data, so it can switch contexts based on Wi-Fi.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 	<key>SUFeedURL</key>
 	<string>https://oleggohman.github.io/Controlapp/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>BiRDBRu8E3VgW9j6PvR4sVjf7NlVNpZnQv58aaif5/o=</string>
-	<key>SUEnableAutomaticChecks</key>
-	<true/>
+	<string>27+SPjirQV5uNbpDA3GkLPTI+PMCcbRh4C8X9VkVC8c=</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
-	<key>SUAutomaticallyUpdate</key>
-	<false/>
 </dict>
 </plist>
