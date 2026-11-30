@@ -152,12 +152,19 @@ enum SceneRegistry {
             )
         }),
         ("action-editor", {
+            // Open Application with two apps (icon + name rows) and a failed test run.
             let model = ActionEditorModel(coordinator: PreviewFixtures.makeCoordinator())
             let actionID = model.coordinator.actions.first(where: { $0.type == .openApplication })?.id
             var draft = actionID.flatMap { model.draft(for: $0) } ?? model.newDraft(contextID: nil)
+            draft.rows = Array(draft.rows.prefix(2))
             draft.delay = 5
             return AnyView(ActionEditor(model: model, draft: draft,
-                                        testResult: .failure("The application could not be found.")) {})
+                                        testResult: .failure("Could not open Safari")) {})
+        }),
+        ("action-editor-new", {
+            // A new Open Application action: one blank row with "Choose application…".
+            let model = ActionEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            return AnyView(ActionEditor(model: model, draft: model.newDraft(contextID: PreviewFixtures.workID)) {})
         }),
         ("action-editor-script", {
             let model = ActionEditorModel(coordinator: PreviewFixtures.makeCoordinator())

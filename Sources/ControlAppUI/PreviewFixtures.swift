@@ -47,9 +47,13 @@ public enum PreviewFixtures {
 
     public static var actions: [ActionItem] {
         [
-            ActionItem(type: .openApplication, objects: [["bundleID": "com.tinyspeck.slackmacgap"]],
-                       contextID: workID, when: .arrival, description: "Open Slack"),
-            ActionItem(type: .quitApplication, objects: [["bundleID": "com.tinyspeck.slackmacgap"]],
+            // Several apps without a description: the table shows the generated summary ("Open Slack, Safari +1").
+            ActionItem(type: .openApplication,
+                       objects: [["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"],
+                                 ["bundleID": "com.apple.Safari", "name": "Safari"],
+                                 ["bundleID": "us.zoom.xos", "name": "zoom.us"]],
+                       contextID: workID, when: .arrival),
+            ActionItem(type: .quitApplication, objects: [["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"]],
                        contextID: workID, when: .departure, description: "Quit Slack"),
             ActionItem(type: .mute, objects: [["state": "on"]], contextID: officeID, when: .arrival,
                        delay: 2, description: "Mute sound"),

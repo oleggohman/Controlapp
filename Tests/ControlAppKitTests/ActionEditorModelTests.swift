@@ -15,7 +15,8 @@ private final class ActionHarness {
 
     init(
         contexts: [ContextItem], actions: [ActionItem] = [], sources: [any EvidenceSource] = [],
-        actuatorError: ActionError? = nil, runnerResults: [String: CommandResult] = [:]
+        actuatorError: ActionError? = nil, runnerResults: [String: CommandResult] = [:],
+        applications: ApplicationCatalog = .empty()
     ) throws {
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ActionEditorModelTests-\(UUID().uuidString)", isDirectory: true)
@@ -26,7 +27,8 @@ private final class ActionHarness {
         settings.enabledSources = Set(sources.map(\.id))
         let store = ConfigStore(directory: directory)
         try store.save(Configuration(contexts: contexts, rules: [], actions: actions, settings: settings))
-        var performer = ActionPerformer.standard(actuator: actuator, runner: runner, systemActuator: systemActuator)
+        var performer = ActionPerformer.standard(actuator: actuator, runner: runner, systemActuator: systemActuator,
+                                                 applicationName: applications.nameResolver)
         performer.register(recorder)
         coordinator = ControlAppCoordinator(
             store: store,
@@ -34,7 +36,8 @@ private final class ActionHarness {
             performer: performer,
             scheduler: ManualScheduler(),
             timer: FakeTimer(),
-            triggers: FakeTriggers()
+            triggers: FakeTriggers(),
+            applications: applications
         )
     }
 
@@ -51,10 +54,12 @@ struct ActionEditorModelTests {
 
     private func makeModel(
         actions: [ActionItem] = [], sources: [any EvidenceSource] = [],
-        actuatorError: ActionError? = nil, runnerResults: [String: CommandResult] = [:]
+        actuatorError: ActionError? = nil, runnerResults: [String: CommandResult] = [:],
+        applications: ApplicationCatalog = .empty()
     ) throws -> (ActionHarness, ActionEditorModel) {
         let harness = try ActionHarness(contexts: [home, work], actions: actions, sources: sources,
-                                        actuatorError: actuatorError, runnerResults: runnerResults)
+                                        actuatorError: actuatorError, runnerResults: runnerResults,
+                                        applications: applications)
         return (harness, ActionEditorModel(coordinator: harness.coordinator))
     }
 
@@ -63,6 +68,25 @@ struct ActionEditorModelTests {
         draft.parameter = parameter
         return draft
     }
+
+    private func draft(_ type: ActionType, rows: [[String: String]], context: UUID? = nil) -> ActionDraft {
+        ActionDraft(type: type, rows: rows, contextID: context ?? home.id)
+    }
+
+    /// A catalog whose index holds `apps` (bundle ID, name).
+    private func catalog(_ apps: [(String, String)]) async -> ApplicationCatalog {
+        let installed = apps.map {
+            InstalledApplication(bundleID: $0.0, name: $0.1, url: URL(fileURLWithPath: "/Applications/\($0.1).app"))
+        }
+        let catalog = ApplicationCatalog(enumerator: FixedApplicationEnumerator(installed),
+                                         lookup: FixedApplicationLookup())
+        await catalog.refresh()
+        return catalog
+    }
+
+    let zoom = ["bundleID": "us.zoom.xos", "name": "zoom.us"]
+    let slack = ["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"]
+    let mail = ["bundleID": "com.apple.mail", "name": "Mail"]
 
     private func issueFields(_ model: ActionEditorModel, _ draft: ActionDraft) -> Set<String> {
         Set(model.validationIssues(for: draft).map(\.field))
@@ -180,8 +204,8 @@ struct ActionEditorModelTests {
     @Test("required parameters must not be blank")
     func requiredParameters() throws {
         let (_, model) = try makeModel()
-        #expect(issueFields(model, draft(.openApplication, ["bundleID": "  "])) == ["bundleID"])
-        #expect(issueFields(model, draft(.quitApplication, [:])) == ["bundleID"])
+        #expect(issueFields(model, draft(.openApplication, ["bundleID": "  "])) == [ActionValidationIssue.rowsField])
+        #expect(issueFields(model, draft(.quitApplication, [:])) == [ActionValidationIssue.rowsField])
         #expect(issueFields(model, draft(.shellScript, ["command": ""])) == ["command"])
         #expect(issueFields(model, draft(.appleScript, [:])) == ["script"])
         #expect(issueFields(model, draft(.speak, ["text": "\n"])) == ["text"])
@@ -332,10 +356,10 @@ struct ActionEditorModelTests {
     @Test("summaries describe each built-in type")
     func summaries() throws {
         let (_, model) = try makeModel()
-        #expect(model.summary(type: .openApplication, parameter: ["bundleID": "com.apple.Safari"])
-                == "Open com.apple.Safari")
+        #expect(model.summary(type: .openApplication, parameter: ["bundleID": "com.apple.Safari", "name": "Safari"])
+                == "Open Safari")
         #expect(model.summary(type: .quitApplication, parameter: ["bundleID": "com.apple.Safari"])
-                == "Quit com.apple.Safari")
+                == "Quit Unknown application")
         #expect(model.summary(type: .openURL, parameter: ["url": "https://x.io"]) == "Open https://x.io")
         #expect(model.summary(type: .appleScript, parameter: ["script": "beep"]) == "Run AppleScript")
         #expect(model.summary(type: .pauseMusic, parameter: [:]) == "Pause music")
@@ -452,5 +476,196 @@ struct ActionEditorModelTests {
         #expect(result?.isSuccess == true)
         #expect(harness.systemActuator.calls == [.speak("Hi")])
         #expect(await model.test(actionID: UUID()) == nil)
+    }
+
+    // MARK: Application rows
+
+    @Test("open/quit drafts hold one row per app; other types keep a single parameter set")
+    func applicationRows() {
+        var open = ActionDraft(type: .openApplication, contextID: nil)
+        #expect(open.rows == [[:]])
+        #expect(open.canAddRow)
+        #expect(!open.canRemoveRow)
+        open.addRow()
+        #expect(open.rows == [[:], [:]])
+        #expect(open.canRemoveRow)
+        open.removeRow(at: 0)
+        open.removeRow(at: 5)
+        #expect(open.rows == [[:]])
+        #expect(ActionDraft(type: .quitApplication, contextID: nil).canAddRow)
+        #expect(ActionTypeInfo.info(for: .openApplication)?.isApplication == true)
+        #expect(ActionTypeInfo.info(for: .quitApplication)?.isApplication == true)
+        #expect(ActionTypeInfo.info(for: .openApplication)?.addRowTitle == "Add application")
+
+        var speak = ActionDraft(type: .speak, contextID: nil)
+        #expect(!speak.canAddRow)
+        speak.addRow()
+        #expect(speak.rows.count == 1)
+        speak.parameter = ["text": "Hi"]
+        #expect(speak.rows == [["text": "Hi"]])
+        speak.changeType(to: .openApplication)
+        #expect(speak.rows == [[:]])
+    }
+
+    @Test("editing an open action shows every app as a row")
+    func draftRowsForExisting() throws {
+        let action = ActionItem(type: .openApplication, objects: [zoom, slack], contextID: home.id)
+        let (_, model) = try makeModel(actions: [action])
+        let draft = try #require(model.draft(for: action.id))
+        #expect(draft.rows == [zoom, slack])
+        #expect(draft.parameter == zoom)
+    }
+
+    @Test("a picked application fills the focused blank row, else the first blank one, else is appended")
+    func addApplicationFillsOrAppends() throws {
+        let (_, model) = try makeModel()
+        var open = draft(.openApplication, rows: [zoom, [:], [:]])
+        model.addApplication(slack, to: &open, focusedRow: 2)
+        #expect(open.rows == [zoom, [:], slack])
+        let safari = ["bundleID": "com.apple.Safari", "name": "Safari"]
+        model.addApplication(safari, to: &open, focusedRow: 0)
+        #expect(open.rows == [zoom, safari, slack])
+        model.addApplication(mail, to: &open, focusedRow: nil)
+        #expect(open.rows == [zoom, safari, slack, mail])
+    }
+
+    @Test("a picked application already in the list (case-insensitive bundle ID) is not added again")
+    func addApplicationSkipsDuplicates() throws {
+        let (_, model) = try makeModel()
+        var quit = draft(.quitApplication, rows: [zoom, [:]])
+        model.addApplication(["bundleID": "US.ZOOM.XOS", "name": "Zoom"], to: &quit, focusedRow: 1)
+        #expect(quit.rows == [zoom, [:]])
+        #expect(model.contains(["bundleID": "us.ZOOM.xos"], in: quit))
+        #expect(!model.contains(slack, in: quit))
+    }
+
+    @Test("open/quit need at least one application; blank rows next to apps are fine")
+    func applicationValidation() throws {
+        let (_, model) = try makeModel()
+        #expect(issueFields(model, draft(.openApplication, rows: [[:]])) == [ActionValidationIssue.rowsField])
+        #expect(issueFields(model, draft(.quitApplication, rows: [[:], ["bundleID": " "]]))
+                == [ActionValidationIssue.rowsField])
+        #expect(model.issue(for: ActionValidationIssue.rowsField, in: draft(.openApplication, rows: [[:]]))
+                == "Choose at least one application.")
+        #expect(model.isValid(draft(.openApplication, rows: [zoom, [:]])))
+        #expect(model.isValid(draft(.quitApplication, rows: [zoom, slack])))
+    }
+
+    @Test("saving open/quit drops blank rows, trims, dedupes by bundle ID and keeps names in row order")
+    func saveApplicationRows() throws {
+        let (harness, model) = try makeModel()
+        let rows: [[String: String]] = [[:], ["bundleID": " us.zoom.xos ", "name": " zoom.us "], slack,
+                                        ["bundleID": "US.ZOOM.XOS", "name": "Zoom"], ["bundleID": ""]]
+        #expect(model.save(draft(.openApplication, rows: rows, context: work.id)))
+        let saved = try #require(harness.coordinator.actions.first)
+        #expect(saved.objects == [zoom, slack])
+        // The table generates the summary, so it follows later row changes.
+        #expect(saved.description.isEmpty)
+    }
+
+    @Test("unknown types keep every row unchanged")
+    func unknownTypeKeepsRows() throws {
+        let (harness, model) = try makeModel()
+        let rows = [["name": "a"], ["name": "b"]]
+        #expect(model.save(draft(RecordingActionHandler.type, rows: rows)))
+        #expect(harness.coordinator.actions.first?.objects == rows)
+    }
+
+    @Test("open/quit summaries name the apps: catalog, then stored name, then Unknown application")
+    func applicationSummaries() async throws {
+        let apps = await catalog([("us.zoom.xos", "Zoom")])
+        let (_, model) = try makeModel(applications: apps)
+        #expect(model.summary(type: .openApplication, objects: [zoom]) == "Open Zoom")
+        #expect(model.summary(type: .openApplication, objects: [zoom, slack]) == "Open Zoom, Slack")
+        #expect(model.summary(type: .openApplication, objects: [zoom, [:], slack, mail]) == "Open Zoom, Slack +1")
+        #expect(model.summary(type: .quitApplication, objects: [["bundleID": "com.nope"], slack])
+                == "Quit Unknown application, Slack")
+        #expect(model.summary(type: .openApplication, objects: [[:]]) == "Open applications")
+        #expect(model.displayName(of: slack) == "Slack")
+        #expect(model.displayName(of: zoom) == "Zoom")
+        #expect(model.applicationURL(of: zoom)?.lastPathComponent == "Zoom.app")
+        #expect(model.applicationURL(of: [:]) == nil)
+    }
+
+    @Test("table rows summarise apps by name and replace 1.0.0 summaries that named bundle IDs")
+    func applicationTableRows() throws {
+        let actions = [
+            ActionItem(type: .openApplication, objects: [zoom, slack, mail], contextID: work.id),
+            ActionItem(type: .quitApplication, objects: [["bundleID": "com.apple.Safari", "name": "Safari"]],
+                       contextID: home.id, description: "Quit com.apple.Safari"),
+            ActionItem(type: .openApplication, objects: [slack], contextID: home.id, description: "Chat"),
+        ]
+        let (_, model) = try makeModel(actions: actions)
+        #expect(model.rows.map(\.description) == ["Open zoom.us, Slack +1", "Quit Safari", "Chat"])
+        // The 1.0.0 summary is not carried into the editor, so saving regenerates it.
+        #expect(model.draft(for: actions[1].id)?.description == "")
+        #expect(model.draft(for: actions[2].id)?.description == "Chat")
+    }
+
+    @Test("test action opens every app and reports results by name")
+    func testApplicationRows() async throws {
+        let apps = await catalog([("us.zoom.xos", "Zoom")])
+        let (harness, model) = try makeModel(applications: apps)
+        let result = await model.test(draft(.openApplication, rows: [zoom, [:], slack]))
+        #expect(harness.actuator.calls == [.openApplication("us.zoom.xos"),
+                                           .openApplication("com.tinyspeck.slackmacgap")])
+        #expect(result == .success("“Open Zoom, Slack” ran successfully."))
+
+        let (_, failing) = try makeModel(actuatorError: .failed("No app us.zoom.xos"), applications: apps)
+        let failed = await failing.test(draft(.quitApplication, rows: [zoom, slack]))
+        #expect(failed == .failure("Could not quit Zoom, Slack"))
+
+        let invalid = await model.test(draft(.openApplication, rows: [[:]]))
+        #expect(invalid == .failure("Choose at least one application."))
+    }
+
+    @Test("no action editor text shows a bundle ID")
+    func noBundleIDsVisible() async throws {
+        let apps = await catalog([("com.apple.Safari", "Safari")])
+        let actions = [
+            ActionItem(type: .openApplication, objects: [zoom, slack, ["bundleID": "com.apple.FaceTime"]],
+                       contextID: work.id),
+            ActionItem(type: .quitApplication, objects: [["bundleID": "com.apple.Safari"]], contextID: home.id),
+            ActionItem(type: .quitApplication, objects: [["bundleID": "com.apple.mail"]], contextID: home.id),
+            // 1.0.0 saved generated summaries that named bundle IDs.
+            ActionItem(type: .openApplication, objects: [["bundleID": "com.apple.mail"]], contextID: home.id,
+                       description: "Open com.apple.mail"),
+            ActionItem(type: .quitApplication, objects: [["bundleID": "us.zoom.xos"]], contextID: home.id,
+                       description: "Quit us.zoom.xos"),
+        ]
+        let probe = FakeWorkspaceProbe(running: [RunningApp(bundleID: "com.apple.Safari", name: "Safari")])
+        let source = RunningApplicationSource(probe: probe)
+        await source.refresh()
+        let (_, model) = try makeModel(actions: actions, sources: [source],
+                                       actuatorError: .failed("No application with bundle ID com.apple.mail"),
+                                       applications: apps)
+        var texts = model.rows.flatMap { [$0.description, $0.typeTitle] }
+        for action in actions {
+            let draft = try #require(model.draft(for: action.id))
+            texts.append(draft.description)
+            texts += draft.rows.map { model.displayName(of: $0) }
+            texts.append(model.summary(type: draft.type, objects: draft.rows))
+            texts.append(await model.test(draft).message)
+            texts.append(try #require(await model.test(actionID: action.id)).message)
+        }
+        texts += model.applicationSuggestions.map(\.name)
+        for type in [ActionType.openApplication, .quitApplication] {
+            texts += model.validationIssues(for: draft(type, rows: [[:]])).map(\.message)
+            texts += model.validationIssues(for: draft(type, rows: [])).map(\.message)
+            texts.append(model.summary(type: type, objects: [[:]]))
+        }
+        for info in ActionTypeInfo.catalog {
+            texts += [info.title, info.addRowTitle]
+            for field in info.fields {
+                texts += [field.label, field.invalidMessage]
+                switch field.kind {
+                case .text(let placeholder), .multiline(let placeholder): texts.append(placeholder)
+                case .choice(let choices): texts += choices.map(\.title)
+                case .application: break
+                }
+            }
+        }
+        #expect(texts.count > 40)
+        BundleIDVisibility.assertNone(in: texts)
     }
 }

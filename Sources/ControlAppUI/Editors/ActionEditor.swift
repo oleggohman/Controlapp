@@ -1,8 +1,8 @@
 import SwiftUI
 import ControlAppKit
 
-/// Sheet for adding or editing an action: type, per-type parameters (with running-app suggestions for
-/// bundle IDs), context, when, delay, enabled, description and "Test action".
+/// Sheet for adding or editing an action: type, per-type parameters (open/quit: one row per app, added with the
+/// application picker or from the running apps), context, when, delay, enabled, description and "Test action".
 public struct ActionEditor: View {
     private let model: ActionEditorModel
     private let onDone: () -> Void
@@ -11,6 +11,10 @@ public struct ActionEditor: View {
     @State private var showAllIssues = false
     /// Result of a test run from this sheet; seeded so snapshots can show it.
     @State private var testResult: ActionTestResult?
+    /// Open application picker; kept here so its message survives the file panel.
+    @State private var picker: ApplicationPickerModel?
+    /// Row the open picker fills (when still empty); nil adds a row.
+    @State private var pickerRow: Int?
 
     public init(model: ActionEditorModel, draft: ActionDraft, testResult: ActionTestResult? = nil,
                 onDone: @escaping () -> Void) {
@@ -22,12 +26,48 @@ public struct ActionEditor: View {
 
     private var info: ActionTypeInfo? { ActionTypeInfo.info(for: draft.type) }
 
+    /// Height of the scrolling middle part; keeps the title and buttons on a laptop screen.
+    private static let maxContentHeight: Double = 660
+
     public var body: some View {
         VStack(alignment: .leading, spacing: CASpacing.m.value) {
             Text(draft.isNew ? "New action" : "Edit action")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Color.caText)
+                .padding(.horizontal, CASpacing.l.value)
 
+            ScrollView {
+                content
+                    .padding(.horizontal, CASpacing.l.value)
+            }
+            .frame(maxHeight: Self.maxContentHeight)
+            .fixedSize(horizontal: false, vertical: true)
+
+            banners
+                .padding(.horizontal, CASpacing.l.value)
+
+            buttons
+                .padding(.horizontal, CASpacing.l.value)
+        }
+        .padding(.vertical, CASpacing.l.value)
+        .frame(width: 560)
+        .background(Color.caSurface)
+        .onChange(of: draft) { testResult = nil }
+        .sheet(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })) {
+            if let picker {
+                ApplicationPicker(model: picker) { object in
+                    model.addApplication(object, to: &draft, focusedRow: pickerRow)
+                    self.picker = nil
+                } onCancel: {
+                    self.picker = nil
+                }
+            }
+        }
+    }
+
+    /// Everything between the title and the buttons.
+    private var content: some View {
+        VStack(alignment: .leading, spacing: CASpacing.m.value) {
             typePicker
 
             parameterFields
@@ -45,26 +85,23 @@ public struct ActionEditor: View {
 
             CATextField("Description (optional)", text: $draft.description)
             if draft.description.isEmpty {
-                Text("Shown as “\(model.summary(type: draft.type, parameter: draft.parameter))”")
+                Text("Shown as “\(model.summary(type: draft.type, objects: draft.rows))”")
                     .font(.system(size: 11))
                     .foregroundStyle(Color.caCaption)
                     .padding(.top, -CASpacing.xs.value)
             }
-
-            if let testResult {
-                ActionTestBanner(result: testResult)
-            }
-
-            if let error = model.errorMessage {
-                CAAlertBanner(title: "Could not save the action", message: error)
-            }
-
-            buttons
         }
-        .padding(CASpacing.l.value)
-        .frame(width: 560)
-        .background(Color.caSurface)
-        .onChange(of: draft) { testResult = nil }
+    }
+
+    /// Test result and save error, kept below the scrolling part so they show next to the buttons.
+    @ViewBuilder
+    private var banners: some View {
+        if let testResult {
+            ActionTestBanner(result: testResult)
+        }
+        if let error = model.errorMessage {
+            CAAlertBanner(title: "Could not save the action", message: error)
+        }
     }
 
     // MARK: Sections
@@ -91,16 +128,29 @@ public struct ActionEditor: View {
 
     @ViewBuilder
     private var parameterFields: some View {
-        if let info {
+        if let info, info.isApplication {
+            VStack(alignment: .leading, spacing: CASpacing.s.value) {
+                ObjectRowsEditor(
+                    label: info.fields.first?.label ?? info.title,
+                    rowCount: draft.rows.count,
+                    canAdd: draft.canAddRow,
+                    canRemove: draft.canRemoveRow,
+                    addTitle: info.addRowTitle,
+                    listIssue: visibleIssue(ActionValidationIssue.rowsField),
+                    onAdd: { openPicker(row: nil) },
+                    onRemove: { draft.removeRow(at: $0) },
+                    issues: { _ in [] },
+                    row: applicationRow
+                )
+                applicationSuggestions
+            }
+        } else if let info {
             VStack(alignment: .leading, spacing: CASpacing.s.value) {
                 ForEach(info.fields) { field in
                     VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
                         fieldEditor(field)
                         if let message = visibleIssue(field.key) {
                             IssueText(message)
-                        }
-                        if field.suggestsApplications {
-                            applicationSuggestions(for: field.key)
                         }
                     }
                 }
@@ -145,11 +195,34 @@ public struct ActionEditor: View {
                 .pickerStyle(.segmented)
                 .frame(width: 260)
             }
+        case .application:
+            EmptyView() // Edited as rows, see `parameterFields`.
         }
     }
 
+    /// One app row: icon + name, or the "Choose application…" button while the row is blank.
+    private func applicationRow(_ index: Int) -> some View {
+        let object = draft.rows.indices.contains(index) ? draft.rows[index] : [:]
+        let isBlank = ActionEditorModel.isBlank(object)
+        return HStack(spacing: CASpacing.xs.value) {
+            ApplicationIcon(url: model.applicationURL(of: object))
+            Text(isBlank ? "No application chosen" : model.displayName(of: object))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isBlank ? Color.caCaption : Color.caText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: CASpacing.xs.value)
+            if isBlank {
+                Button("Choose application…") { openPicker(row: index) }
+                    .buttonStyle(.ca(.secondary, size: .small))
+            }
+        }
+        .frame(minHeight: 32)
+    }
+
+    /// Running apps; picking one adds it as a row (an app already in the list is shown as selected).
     @ViewBuilder
-    private func applicationSuggestions(for key: String) -> some View {
+    private var applicationSuggestions: some View {
         let suggestions = model.applicationSuggestions
         if !suggestions.isEmpty {
             VStack(alignment: .leading, spacing: CASpacing.xs.value) {
@@ -158,8 +231,9 @@ public struct ActionEditor: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: CASpacing.xs.value)],
                           alignment: .leading, spacing: CASpacing.xs.value) {
                     ForEach(suggestions.prefix(12)) { app in
-                        AppChip(app: app, isSelected: draft.parameter[key] == app.bundleID) {
-                            draft.parameter[key] = app.bundleID
+                        AppChip(app: app, isSelected: model.contains(["bundleID": app.bundleID], in: draft)) {
+                            model.addApplication(["bundleID": app.bundleID, "name": app.name], to: &draft,
+                                                 focusedRow: nil)
                         }
                     }
                 }
@@ -269,6 +343,12 @@ public struct ActionEditor: View {
 
     // MARK: Helpers
 
+    /// Opens the application picker over the current rows; the picked app fills `row` when it is still empty.
+    private func openPicker(row: Int?) {
+        pickerRow = row
+        picker = ApplicationPickerModel(catalog: model.coordinator.applications, existing: draft.rows)
+    }
+
     /// Binding to one parameter; an absent key reads as "".
     private func parameter(_ key: String) -> Binding<String> {
         Binding(get: { draft.parameter[key] ?? "" }, set: { draft.parameter[key] = $0 })
@@ -284,7 +364,7 @@ public struct ActionEditor: View {
     }
 }
 
-/// A running application; selected when its bundle ID is the field's value.
+/// A running application; selected when it is already one of the rows.
 private struct AppChip: View {
     let app: ActionAppSuggestion
     let isSelected: Bool
@@ -309,6 +389,6 @@ private struct AppChip: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .help(app.bundleID)
+        .help(isSelected ? "\(app.name) is in the list" : "Add \(app.name)")
     }
 }

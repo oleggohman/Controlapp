@@ -7,6 +7,8 @@ public enum ActionFieldKind: Hashable, Sendable {
     /// Multi-line source text (scripts).
     case multiline(placeholder: String)
     case choice([RuleFieldChoice])
+    /// An installed application (stored as `bundleID` plus `name`), one row per app, picked by name.
+    case application
 }
 
 /// One editable parameter of an action type.
@@ -44,6 +46,12 @@ public struct ActionTypeInfo: Identifiable, Hashable, Sendable {
 
     public var id: String { type.rawValue }
 
+    /// Whether the action takes a list of apps (one row each) instead of a single parameter set.
+    public var isApplication: Bool { fields.contains { $0.kind == .application } }
+
+    /// Title of the button that adds a row.
+    public var addRowTitle: String { isApplication ? "Add application" : "Add" }
+
     public static let muteChoices: [RuleFieldChoice] = [
         RuleFieldChoice("on", "Mute"), RuleFieldChoice("off", "Unmute"), RuleFieldChoice("toggle", "Toggle"),
     ]
@@ -52,16 +60,16 @@ public struct ActionTypeInfo: Identifiable, Hashable, Sendable {
         RuleFieldChoice("on", "Turn on"), RuleFieldChoice("off", "Turn off"),
     ]
 
-    private static let bundleIDMessage = "Enter a bundle identifier, e.g. com.apple.Safari."
+    private static let applicationMessage = "Choose at least one application."
 
     /// Built-in types in the order the performer registers them.
     public static let catalog: [ActionTypeInfo] = [
         ActionTypeInfo(type: .openApplication, title: "Open application", systemImage: "arrow.up.forward.app",
-                       fields: [ActionField("bundleID", "Bundle identifier", .text(placeholder: "com.apple.Safari"),
-                                            invalidMessage: bundleIDMessage, suggestsApplications: true)]),
+                       fields: [ActionField("bundleID", "Applications (opened in order)", .application,
+                                            invalidMessage: applicationMessage, suggestsApplications: true)]),
         ActionTypeInfo(type: .quitApplication, title: "Quit application", systemImage: "xmark.app",
-                       fields: [ActionField("bundleID", "Bundle identifier", .text(placeholder: "com.apple.Safari"),
-                                            invalidMessage: bundleIDMessage, suggestsApplications: true)]),
+                       fields: [ActionField("bundleID", "Applications (quit in order)", .application,
+                                            invalidMessage: applicationMessage, suggestsApplications: true)]),
         ActionTypeInfo(type: .openURL, title: "Open URL", systemImage: "link",
                        fields: [ActionField("url", "URL", .text(placeholder: "https://example.com"),
                                             invalidMessage: "Enter a full URL with a scheme, e.g. https://example.com.")]),
@@ -125,6 +133,8 @@ public struct ActionValidationIssue: Hashable, Sendable {
     public static let delayField = "__delay"
     /// The type has no registered handler.
     public static let typeField = "__type"
+    /// Problems with the list of rows (open/quit without any application).
+    public static let rowsField = "__rows"
 
     public var field: String
     public var message: String
@@ -151,7 +161,7 @@ public struct ActionRow: Identifiable, Hashable, Sendable {
     public var enabled: Bool
 }
 
-/// A running application offered as a bundle ID suggestion.
+/// A running application offered as a suggestion for open/quit rows.
 public struct ActionAppSuggestion: Hashable, Sendable, Identifiable {
     public var bundleID: String
     public var name: String
@@ -182,10 +192,14 @@ public enum ActionTestResult: Hashable, Sendable {
 }
 
 /// Editable copy of an action for the add/edit sheet. `id == nil` means a new action.
+///
+/// Open/Quit Application edit one row per app (`bundleID` + `name`); every other type edits a single parameter
+/// set (`parameter`, the first row).
 public struct ActionDraft: Hashable, Sendable {
     public var id: UUID?
     public var type: ActionType
-    public var parameter: [String: String]
+    /// One dictionary per action object, in row order.
+    public var rows: [[String: String]]
     public var contextID: UUID?
     public var when: ActionWhen
     public var delay: TimeInterval
@@ -196,6 +210,7 @@ public struct ActionDraft: Hashable, Sendable {
         id: UUID? = nil,
         type: ActionType,
         parameter: [String: String]? = nil,
+        rows: [[String: String]]? = nil,
         contextID: UUID?,
         when: ActionWhen = .arrival,
         delay: TimeInterval = 0,
@@ -204,7 +219,7 @@ public struct ActionDraft: Hashable, Sendable {
     ) {
         self.id = id
         self.type = type
-        self.parameter = parameter ?? ActionTypeInfo.info(for: type)?.defaultParameter ?? [:]
+        self.rows = rows ?? [parameter ?? Self.defaultObject(for: type)]
         self.contextID = contextID
         self.when = when
         self.delay = delay
@@ -214,11 +229,41 @@ public struct ActionDraft: Hashable, Sendable {
 
     public var isNew: Bool { id == nil }
 
-    /// Switches to `type` and resets the parameters to its defaults (keys differ between types).
+    /// The first row: the parameters of a single-object type. Setting it replaces the first row.
+    public var parameter: [String: String] {
+        get { rows.first ?? [:] }
+        set {
+            if rows.isEmpty { rows = [newValue] } else { rows[0] = newValue }
+        }
+    }
+
+    /// Whether rows may be added (only app types take several objects).
+    public var canAddRow: Bool { ActionTypeInfo.info(for: type)?.isApplication == true }
+
+    /// Whether a row may be removed: the last row stays.
+    public var canRemoveRow: Bool { rows.count > 1 }
+
+    /// Appends a blank row, unless the type takes a single object.
+    public mutating func addRow() {
+        guard canAddRow else { return }
+        rows.append(Self.defaultObject(for: type))
+    }
+
+    /// Removes the row at `index`; out-of-range indices are ignored.
+    public mutating func removeRow(at index: Int) {
+        guard rows.indices.contains(index) else { return }
+        rows.remove(at: index)
+    }
+
+    /// Switches to `type` with one default row (keys differ between types).
     public mutating func changeType(to type: ActionType) {
         guard type != self.type else { return }
         self.type = type
-        parameter = ActionTypeInfo.info(for: type)?.defaultParameter ?? [:]
+        rows = [Self.defaultObject(for: type)]
+    }
+
+    static func defaultObject(for type: ActionType) -> [String: String] {
+        ActionTypeInfo.info(for: type)?.defaultParameter ?? [:]
     }
 }
 
@@ -261,8 +306,7 @@ public final class ActionEditorModel {
                 id: action.id,
                 typeTitle: info?.title ?? action.type.rawValue,
                 systemImage: info?.systemImage ?? "bolt",
-                description: action.description.isEmpty
-                    ? summary(type: action.type, parameter: Self.editorParameter(for: action)) : action.description,
+                description: label(action),
                 contextName: context?.name ?? "Unknown context",
                 contextColor: context?.iconColor,
                 when: action.when,
@@ -316,9 +360,30 @@ public final class ActionEditorModel {
 
     public func draft(for actionID: UUID) -> ActionDraft? {
         guard let action = coordinator.actions.first(where: { $0.id == actionID }) else { return nil }
-        return ActionDraft(id: action.id, type: action.type, parameter: Self.editorParameter(for: action),
+        return ActionDraft(id: action.id, type: action.type, rows: action.objects.isEmpty ? [[:]] : action.objects,
                            contextID: action.contextID, when: action.when, delay: action.delay,
-                           enabled: action.enabled, description: action.description)
+                           enabled: action.enabled, description: storedDescription(of: action) ?? "")
+    }
+
+    /// Adds an application picked in the application picker: it fills `focusedRow` when that row is empty, else
+    /// the first empty row, else it is appended. An app already in a row (case-insensitive bundle ID) is not
+    /// added again.
+    public func addApplication(_ object: [String: String], to draft: inout ActionDraft, focusedRow: Int?) {
+        guard !contains(object, in: draft) else { return }
+        let rows = draft.rows
+        if let focusedRow, rows.indices.contains(focusedRow), Self.isBlank(rows[focusedRow]) {
+            draft.rows[focusedRow] = object
+        } else if let index = rows.indices.first(where: { Self.isBlank(rows[$0]) }) {
+            draft.rows[index] = object
+        } else {
+            draft.rows.append(object)
+        }
+    }
+
+    /// Whether a row of `draft` holds the app of `object` (bundle ID compared case-insensitively).
+    public func contains(_ object: [String: String], in draft: ActionDraft) -> Bool {
+        let bundleID = Self.bundleID(of: object).lowercased()
+        return !bundleID.isEmpty && draft.rows.contains { Self.bundleID(of: $0).lowercased() == bundleID }
     }
 
     /// Regular apps seen by the running application source, sorted by name.
@@ -367,8 +432,11 @@ public final class ActionEditorModel {
             try performer.validate(item(from: draft, contextID: draft.contextID ?? UUID()))
             return nil
         } catch ActionError.invalidParameter(let key) {
-            let field = ActionTypeInfo.info(for: draft.type)?.fields.first { $0.key == key }
-            return ActionValidationIssue(field: key, message: field?.invalidMessage ?? "Check this value.")
+            let info = ActionTypeInfo.info(for: draft.type)
+            let field = info?.fields.first { $0.key == key }
+            // App rows are only ever blank or picked, so the only problem is a list without any app.
+            return ActionValidationIssue(field: info?.isApplication == true ? ActionValidationIssue.rowsField : key,
+                                         message: field?.invalidMessage ?? "Check this value.")
         } catch ActionError.unknownType {
             return ActionValidationIssue(field: ActionValidationIssue.typeField,
                                          message: "This action type is not available on this Mac.")
@@ -411,15 +479,16 @@ public final class ActionEditorModel {
 
     // MARK: Save / remove
 
-    /// Adds or updates the action (trimmed parameters, empty ones dropped, empty description replaced by a
-    /// summary). A new action becomes the selection. Returns false when the draft is invalid or the
-    /// coordinator rejects it (`errorMessage` explains why).
+    /// Adds or updates the action (see `objects(from:)`; an empty description is replaced by a summary, except
+    /// for open/quit, whose summary is generated at display time so it follows later row changes). A new action
+    /// becomes the selection. Returns false when the draft is invalid or the coordinator rejects it
+    /// (`errorMessage` explains why).
     @discardableResult
     public func save(_ draft: ActionDraft) -> Bool {
         guard isValid(draft), let contextID = draft.contextID else { return false }
         var action = item(from: draft, contextID: contextID)
-        if action.description.isEmpty {
-            action.description = summary(type: action.type, parameter: Self.editorParameter(for: action))
+        if action.description.isEmpty, ActionTypeInfo.info(for: action.type)?.isApplication != true {
+            action.description = summary(type: action.type, objects: action.objects)
         }
         do {
             if draft.isNew {
@@ -454,39 +523,76 @@ public final class ActionEditorModel {
         }
     }
 
-    // TODO(task 8b): the editor edits one row per app for Open/Quit Application. Until then a draft holds a
-    // single parameter set (the action's first object); further objects are not shown and are dropped on save.
-
-    /// The action's objects as the editor's single parameter set.
-    static func editorParameter(for action: ActionItem) -> [String: String] {
-        action.objects.first ?? [:]
-    }
-
-    /// The draft as an action with trimmed, non-empty parameters and a trimmed description.
+    /// The draft as an action with the objects of `objects(from:)` and a trimmed description.
     private func item(from draft: ActionDraft, contextID: UUID) -> ActionItem {
-        var parameter: [String: String] = [:]
-        for (key, text) in draft.parameter {
-            let trimmed = Self.trimmed(text)
-            if !trimmed.isEmpty { parameter[key] = trimmed }
-        }
-        return ActionItem(id: draft.id ?? UUID(), type: draft.type, objects: [parameter], contextID: contextID,
-                          when: draft.when, delay: draft.delay, enabled: draft.enabled,
-                          description: Self.trimmed(draft.description))
+        ActionItem(id: draft.id ?? UUID(), type: draft.type, objects: objects(from: draft), contextID: contextID,
+                   when: draft.when, delay: draft.delay, enabled: draft.enabled,
+                   description: Self.trimmed(draft.description))
     }
 
+    /// The draft's rows as action objects with trimmed, non-empty values. Open/quit: blank rows dropped and an app
+    /// listed once (case-insensitive bundle ID), in row order. Other known types: the first row only. Unknown
+    /// types keep their rows unchanged.
+    func objects(from draft: ActionDraft) -> [[String: String]] {
+        guard let info = ActionTypeInfo.info(for: draft.type) else { return draft.rows }
+        let cleaned = draft.rows.map { row in
+            row.compactMapValues { text -> String? in
+                let value = Self.trimmed(text)
+                return value.isEmpty ? nil : value
+            }
+        }
+        guard info.isApplication else { return [cleaned.first ?? [:]] }
+        var result: [[String: String]] = []
+        var seen: Set<String> = []
+        for object in cleaned where !Self.isBlank(object) {
+            let key = Self.bundleID(of: object).lowercased()
+            if key.isEmpty || seen.insert(key).inserted { result.append(object) }
+        }
+        return result
+    }
+
+    /// The description to show and edit: nil when empty or a summary generated by 1.0.0, which named apps by
+    /// bundle ID ("Open com.apple.Safari"); those are replaced by the current summary.
+    func storedDescription(of action: ActionItem) -> String? {
+        let text = Self.trimmed(action.description)
+        guard !text.isEmpty else { return nil }
+        if ActionTypeInfo.info(for: action.type)?.isApplication == true {
+            let verb = action.type == .quitApplication ? "Quit" : "Open"
+            let legacy = "\(verb) \(Self.bundleID(of: action.objects.first ?? [:]))"
+            if text == legacy { return nil }
+        }
+        return text
+    }
+
+    /// The action's description, or its generated summary.
     private func label(_ action: ActionItem) -> String {
-        action.description.isEmpty
-            ? summary(type: action.type, parameter: Self.editorParameter(for: action)) : action.description
+        storedDescription(of: action) ?? summary(type: action.type, objects: action.objects)
     }
 
     // MARK: Text
 
-    /// Human-readable action text built from the parameters, e.g. "Open https://example.com".
+    /// Human-readable action text built from the objects. Open/quit name their apps (blank rows skipped, the
+    /// first two by name and the rest counted: "Open Zoom, Slack +1"); other types describe their first object.
+    public func summary(type: ActionType, objects: [[String: String]]) -> String {
+        guard ActionTypeInfo.info(for: type)?.isApplication == true else {
+            return summary(type: type, parameter: objects.first ?? [:])
+        }
+        let verb = type == .quitApplication ? "Quit" : "Open"
+        let names = objects.filter { !Self.isBlank($0) }.map(displayName(of:))
+        guard !names.isEmpty else { return "\(verb) applications" }
+        let listed = names.prefix(Self.listedApplications).joined(separator: ", ")
+        let rest = names.count - Self.listedApplications
+        return "\(verb) " + (rest > 0 ? "\(listed) +\(rest)" : listed)
+    }
+
+    /// Apps named in a summary before the rest is counted ("Open Zoom, Slack +1").
+    private static let listedApplications = 2
+
+    /// Human-readable text of one parameter set, e.g. "Open https://example.com" (open/quit: one app).
     public func summary(type: ActionType, parameter: [String: String]) -> String {
         let value = { (key: String) in Self.trimmed(parameter[key]) }
         switch type {
-        case .openApplication: return "Open \(value("bundleID"))"
-        case .quitApplication: return "Quit \(value("bundleID"))"
+        case .openApplication, .quitApplication: return summary(type: type, objects: [parameter])
         case .openURL: return "Open \(value("url"))"
         case .shellScript: return "Run \(value("command"))"
         case .appleScript: return "Run AppleScript"
@@ -506,6 +612,27 @@ public final class ActionEditorModel {
             let pairs = parameter.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
             return ([type.rawValue] + pairs).joined(separator: " ")
         }
+    }
+
+    /// The display name of an app row: installed app, workspace lookup, stored `name`, else "Unknown application".
+    public func displayName(of object: [String: String]) -> String {
+        coordinator.applications.displayName(bundleID: Self.bundleID(of: object), storedName: object["name"])
+    }
+
+    /// Location of an app row's application (for its icon), nil when the app is not installed or the row is blank.
+    public func applicationURL(of object: [String: String]) -> URL? {
+        let bundleID = Self.bundleID(of: object)
+        guard !bundleID.isEmpty else { return nil }
+        return coordinator.applications.application(bundleID: bundleID)?.url
+    }
+
+    private static func bundleID(of object: [String: String]) -> String {
+        trimmed(object["bundleID"])
+    }
+
+    /// Whether every value of the row is blank.
+    public static func isBlank(_ row: [String: String]) -> Bool {
+        row.values.allSatisfy { trimmed($0).isEmpty }
     }
 
     private static func trimmed(_ text: String?) -> String {

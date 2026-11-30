@@ -258,7 +258,7 @@ public struct RuleEditor: View {
                 Spacer(minLength: CASpacing.xs.value)
                 if isBlank {
                     Button("Choose application…") { openPicker(row: row) }
-                        .buttonStyle(.ca(.inverted, size: .small))
+                        .buttonStyle(.ca(.secondary, size: .small))
                 }
             }
             .frame(minHeight: 32)
