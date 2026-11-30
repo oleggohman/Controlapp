@@ -1,0 +1,94 @@
+import Foundation
+
+/// Holds every evidence source and answers rule matches for the confidence engine.
+@MainActor
+public final class SourceRegistry {
+    public private(set) var sources: [any EvidenceSource] = []
+
+    public init(sources: [any EvidenceSource] = []) {
+        for source in sources {
+            register(source)
+        }
+    }
+
+    /// Adds `source`, replacing any source with the same ID.
+    public func register(_ source: any EvidenceSource) {
+        if let index = sources.firstIndex(where: { $0.id == source.id }) {
+            sources[index] = source
+        } else {
+            sources.append(source)
+        }
+    }
+
+    /// IDs of all registered sources (e.g. to enable everything on first launch).
+    public var allSourceIDs: Set<SourceID> {
+        Set(sources.map(\.id))
+    }
+
+    public func source(id: SourceID) -> (any EvidenceSource)? {
+        sources.first { $0.id == id }
+    }
+
+    /// The source evaluating `ruleType`; the first registered wins if several claim it.
+    public func source(for ruleType: RuleType) -> (any EvidenceSource)? {
+        sources.first { $0.ruleTypes.contains(ruleType) }
+    }
+
+    /// Evaluates `rule` (before `negate`). `nil` when no source handles the type, the source is disabled,
+    /// its status is not `.ok`, or the source has no data for the rule.
+    public func match(_ rule: Rule, enabledSources: Set<SourceID>) -> Bool? {
+        guard let source = source(for: rule.type),
+              enabledSources.contains(source.id),
+              source.status == .ok
+        else { return nil }
+        return source.matches(rule)
+    }
+
+    /// `match` bound to `enabledSources`, shaped for `ConfidenceEngine.guesses(rules:isMatch:tree:)`.
+    public func isMatch(enabledSources: Set<SourceID>) -> (Rule) -> Bool? {
+        { rule in self.match(rule, enabledSources: enabledSources) }
+    }
+
+    /// Starts enabled sources and stops the rest.
+    public func start(enabledSources: Set<SourceID>) {
+        for source in sources {
+            if enabledSources.contains(source.id) {
+                source.start()
+            } else {
+                source.stop()
+            }
+        }
+    }
+
+    public func stopAll() {
+        for source in sources {
+            source.stop()
+        }
+    }
+
+    /// Refreshes enabled sources one after another.
+    public func refresh(enabledSources: Set<SourceID>) async {
+        for source in sources where enabledSources.contains(source.id) {
+            await source.refresh()
+        }
+    }
+
+    public func rulesDidChange(_ rules: [Rule]) {
+        for source in sources {
+            source.rulesDidChange(rules)
+        }
+    }
+
+    /// The sources that need no system permissions or hardware access.
+    public static func logicSources(
+        runner: any CommandRunner = ProcessCommandRunner(),
+        prober: (any HostProber)? = nil
+    ) -> [any EvidenceSource] {
+        [
+            TimeOfDaySource(),
+            ContextEvidenceSource(),
+            ShellScriptSource(runner: runner),
+            HostAvailabilitySource(prober: prober ?? PingHostProber(runner: runner)),
+        ]
+    }
+}
