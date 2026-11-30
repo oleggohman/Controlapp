@@ -138,9 +138,9 @@
 - [x] tests pass (423 tests)
 
 ### Task 6: GitHub Pages feed
-- [ ] create `gh-pages` orphan branch in a worktree at `build/gh-pages` (outside sandbox; `git worktree add --orphan` if git ≥ 2.42 else `--detach` + `checkout --orphan`) with a valid empty RSS `appcast.xml` (Sparkle namespace) + `index.html`; push
-- [ ] enable Pages: `gh api -X POST repos/oleggohman/Controlapp/pages -f 'source[branch]=gh-pages' -f 'source[path]=/'`; wait until the feed URL returns 200 and parses
-- [ ] remove the gh-pages worktree when done (release.sh recreates it as needed)
+- [x] create `gh-pages` orphan branch in a worktree at `build/gh-pages` (outside sandbox; `git worktree add --orphan` if git ≥ 2.42 else `--detach` + `checkout --orphan`) with a valid empty RSS `appcast.xml` (Sparkle namespace) + `index.html`; push (git 2.54 `--orphan`; commit 89a338a "chore: initialize update feed" = `appcast.xml` (item-less RSS 2.0, title "ControlApp Updates", repo link) + `index.html` + empty `.nojekyll`; `xmllint --noout` ok; ReleaseTool on the file → 1; pushed to `origin/gh-pages`)
+- [x] enable Pages: `gh api -X POST repos/oleggohman/Controlapp/pages -f 'source[branch]=gh-pages' -f 'source[path]=/'`; wait until the feed URL returns 200 and parses (POST → 409 "already enabled": GitHub auto-enabled Pages on the `gh-pages` push; PUT with the same source → ok; status `built`, source gh-pages `/`, https enforced; feed URL 200 on first poll, byte-identical to the committed file, `xmllint --noout` ok; index 200; ReleaseTool → 1 from both `git show origin/gh-pages:appcast.xml` and the live URL)
+- [x] remove the gh-pages worktree when done (release.sh recreates it as needed) (`git worktree remove build/gh-pages`; local + remote `gh-pages` branch kept)
 
 ### Task 7: Review, merge, release v1.0.0
 - [ ] code-reviewer → review-fixer → re-review (max 3 rounds) on `feat/sparkle-auto-update`
