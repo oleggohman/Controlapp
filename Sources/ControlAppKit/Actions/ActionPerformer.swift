@@ -151,12 +151,12 @@ extension Dictionary where Key == String, Value == String {
     }
 
     /// Seconds from the optional `timeout` parameter, `defaultValue` when it is missing or blank; throws
-    /// `invalidParameter("timeout")` unless it is a finite number greater than 0.
+    /// `invalidParameter("timeout")` unless it is a number greater than 0 and at most `ActionItem.maximumTimeout`.
     func timeoutParameter(default defaultValue: TimeInterval) throws -> TimeInterval {
         guard let text = self["timeout"]?.trimmingCharacters(in: .whitespaces), !text.isEmpty else {
             return defaultValue
         }
-        guard let timeout = TimeInterval(text), timeout.isFinite, timeout > 0 else {
+        guard let timeout = TimeInterval(text), timeout > 0, timeout <= ActionItem.maximumTimeout else {
             throw ActionError.invalidParameter("timeout")
         }
         return timeout

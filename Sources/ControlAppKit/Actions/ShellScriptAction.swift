@@ -2,7 +2,7 @@ import Foundation
 
 /// Runs a shell command line with `/bin/sh -c`, killing it on timeout.
 ///
-/// Parameters: `command`; optional `timeout` in seconds (> 0, default 5). Nonzero exit throws
+/// Parameters: `command`; optional `timeout` in seconds (> 0, at most 3600, default 5). Nonzero exit throws
 /// `exitStatus`, expiry throws `timedOut`.
 public struct ShellScriptAction: ActionHandler {
     public static let defaultTimeout: TimeInterval = 5

@@ -152,9 +152,12 @@ struct AppActionsTests {
               (.appleScript, ["script": "\n "], "script"),
               (.appleScript, ["script": "beep", "timeout": "abc"], "timeout"),
               (.appleScript, ["script": "beep", "timeout": "-1"], "timeout"),
+              (.appleScript, ["script": "beep", "timeout": "3601"], "timeout"),
               (.shellScript, [:], "command"),
               (.shellScript, ["command": "true", "timeout": "abc"], "timeout"),
               (.shellScript, ["command": "true", "timeout": "0"], "timeout"),
+              (.shellScript, ["command": "true", "timeout": "3600.5"], "timeout"),
+              (.shellScript, ["command": "true", "timeout": "1e19"], "timeout"),
           ])
     func invalidParameter(type: ActionType, parameter: [String: String], key: String) async {
         let actuator = FakeSystemActuator()
@@ -194,6 +197,14 @@ struct ShellScriptActionTests {
         let runner = FakeCommandRunner(results: ["sleep 1": .exited(0)])
         try await performer(runner: runner).perform(item(.shellScript, ["command": "sleep 1", "timeout": "12.5"]))
         #expect(runner.calls.first?.timeout == 12.5)
+    }
+
+    @Test("the longest allowed timeout is accepted")
+    func maximumTimeout() async throws {
+        let runner = FakeCommandRunner(results: ["sleep 1": .exited(0)])
+        try await performer(runner: runner).perform(item(.shellScript, ["command": "sleep 1", "timeout": "3600"]))
+        #expect(runner.calls.first?.timeout == ActionItem.maximumTimeout)
+        #expect(ActionItem.maximumTimeout == 3600)
     }
 
     @Test("nonzero exit throws exitStatus")

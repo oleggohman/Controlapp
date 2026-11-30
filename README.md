@@ -160,8 +160,8 @@ Names, bundle IDs and other text compare case-insensitively, except the SSID.
 | `openApplication` | `bundleID` | launches or activates the app |
 | `quitApplication` | `bundleID` | asks the running app to quit |
 | `openURL` | `url` (with scheme) | opens it with the default handler |
-| `shellScript` | `command`, optional `timeout` (s, default 5) | runs `/bin/sh -c command`; killed on timeout; a nonzero exit is an error |
-| `appleScript` | `script`, optional `timeout` (s, default 5) | runs the script with `/usr/bin/osascript`, outside the app's main thread; killed on timeout; a script error is an error, reported with the message `osascript` printed |
+| `shellScript` | `command`, optional `timeout` (s, default 5, at most 3600) | runs `/bin/sh -c command`; killed on timeout; a nonzero exit is an error |
+| `appleScript` | `script`, optional `timeout` (s, default 5, at most 3600) | runs the script with `/usr/bin/osascript`, outside the app's main thread; killed on timeout; a script error is an error, reported with the message `osascript` printed |
 | `speak` | `text` | speaks with the system voice; stopped if it has not finished after 0.5 s per character (at least 30 s) |
 | `mute` | `state` (`on` = muted, `off`, `toggle`) | changes the default output device's mute state |
 | `notification` | `title`, optional `body` | posts a user notification; fails without waiting when the permission is missing |
