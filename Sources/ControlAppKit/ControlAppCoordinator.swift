@@ -34,7 +34,8 @@ public final class TaskActionScheduler: ActionScheduler {
 ///
 /// Each `tick()` refreshes the enabled evidence sources, computes per-context confidences, asks the
 /// switching engine for the new active set and, on change, schedules departure/arrival actions as
-/// planned by `TransitionPlanner`. Ticks come from a periodic timer and from system triggers (wake,
+/// planned by `TransitionPlanner`. Actions run strictly one after another; an action that has not started
+/// is dropped when a later change makes it moot (see `cancelSupersededActions`). Ticks come from a periodic timer and from system triggers (wake,
 /// network change, app launch/terminate/activate). Every edit is persisted immediately.
 @MainActor
 @Observable
@@ -63,6 +64,10 @@ public final class ControlAppCoordinator {
     @ObservationIgnored private let notifier: (any SystemControlActuator)?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var switching = SwitchingEngine()
+    /// Planned actions that have not started yet, per scheduled job.
+    @ObservationIgnored private var pendingActions: [UUID: [ScheduledAction]] = [:]
+    /// Tail of the action queue; each job waits for the one before it.
+    @ObservationIgnored private var actionQueue: Task<Void, Never>?
     @ObservationIgnored private var isTicking = false
     @ObservationIgnored private var tickRequested = false
 
@@ -96,6 +101,9 @@ public final class ControlAppCoordinator {
         for error in result.errors {
             let backup = error.backupURL.map { " (original kept as \($0.lastPathComponent))" } ?? ""
             log("Could not read \(error.file.fileName), using defaults\(backup): \(error.message)", level: .error)
+        }
+        for action in actions where !action.hasValidDelay {
+            log("Action \"\(Self.label(for: action))\" has an invalid delay and will not run", level: .warning)
         }
         if !settingsExisted || result.errors.contains(where: { $0.file == .settings }) {
             settings.enabledSources = registry.allSourceIDs
@@ -270,19 +278,27 @@ public final class ControlAppCoordinator {
         contextsDidChange()
     }
 
-    /// Updates name, color and (cycle-checked) parent.
+    /// Updates name, color and (cycle-checked) parent. A new parent is handled as in `reparentContext`.
     public func updateContext(_ item: ContextItem) throws {
+        let oldTree = tree
         try tree.update(item)
+        ancestorsDidChange(from: oldTree)
         contextsDidChange()
     }
 
+    /// Moves the context under `parentID` (cycle-checked). When that changes the ancestors of an active
+    /// context, the departure actions of the ancestors left and the arrival actions of the ancestors
+    /// entered run as in any other transition; the active set itself stays as it is.
     public func reparentContext(_ contextID: UUID, to parentID: UUID?) throws {
+        let oldTree = tree
         try tree.reparent(contextID, to: parentID)
+        ancestorsDidChange(from: oldTree)
         contextsDidChange()
     }
 
     /// Removes the context and its subtree, plus every rule and action referring to them, and clears
-    /// them from the default, persistent, active and forced sets. No actions run. Returns the removed IDs.
+    /// them from the default, persistent, active and forced sets. No actions run, and pending actions of
+    /// the removed contexts are dropped. Returns the removed IDs.
     @discardableResult
     public func removeContext(_ contextID: UUID) -> [UUID] {
         let removed = tree.remove(contextID)
@@ -304,10 +320,24 @@ public final class ControlAppCoordinator {
         activeContextIDs.subtract(removedSet)
         contextSource?.activeContextIDs = activeContextIDs
         switching.reset()
+        cancelSupersededActions()
         registry.rulesDidChange(rules)
         log("Removed \(removed.count) context(s)")
         contextsDidChange()
         return removed
+    }
+
+    /// Runs the transition implied by an edit of the tree: ancestors of active contexts that are no longer
+    /// ancestors are left (walking the tree as it was), new ancestors are entered (walking the new tree).
+    private func ancestorsDidChange(from oldTree: ContextTree) {
+        let oldClosure = oldTree.closure(activeContextIDs)
+        let newClosure = tree.closure(activeContextIDs)
+        guard oldClosure != newClosure else { return }
+        let left = oldClosure.subtracting(newClosure)
+        let entered = newClosure.subtracting(oldClosure)
+        cancelSupersededActions()
+        log("Context moved: left \(names(left)), entered \(names(entered))")
+        schedule(TransitionPlanner.plan(leaving: left, in: oldTree, entering: entered, in: tree, actions: actions))
     }
 
     private func contextsDidChange() {
@@ -376,6 +406,7 @@ public final class ControlAppCoordinator {
         settings.persistentContextIDs = newActive
         persist()
         log("\(reason) \(names(newActive))")
+        cancelSupersededActions()
         schedule(TransitionPlanner.plan(fromActive: old, toActive: newActive, tree: tree, actions: actions))
         notifySwitch(to: newActive)
     }
@@ -393,29 +424,74 @@ public final class ControlAppCoordinator {
         }
     }
 
-    /// Schedules one job per distinct fire time; a job performs its actions sequentially in planned order,
-    /// so simultaneous departures still finish before simultaneous arrivals start.
+    /// Schedules one job per distinct fire time. Jobs queue up behind each other and a job performs its
+    /// actions in planned order, so an action starts at its fire time or once every earlier action has
+    /// finished, whichever is later: departures always finish before arrivals start.
     private func schedule(_ plan: [ScheduledAction]) {
         var groups: [TimeInterval: [ScheduledAction]] = [:]
         for item in plan {
             groups[item.fireAfter, default: []].append(item)
         }
-        let performer = performer
         for delay in groups.keys.sorted() {
-            let items = groups[delay] ?? []
+            let jobID = UUID()
+            pendingActions[jobID] = groups[delay]
             scheduler.schedule(after: delay) { [weak self] in
-                for item in items {
-                    let label = item.action.description.isEmpty ? item.action.type.rawValue : item.action.description
-                    let phase = item.phase == .arrival ? "Arrival" : "Departure"
-                    do {
-                        try await performer.perform(item.action)
-                        self?.log("\(phase) action \"\(label)\" performed")
-                    } catch {
-                        self?.log("\(phase) action \"\(label)\" failed: \(error)", level: .error)
-                    }
-                }
+                await self?.runJob(jobID)
             }
         }
+    }
+
+    /// Appends the job to the action queue and waits until it has run.
+    private func runJob(_ jobID: UUID) async {
+        let previous = actionQueue
+        let task = Task { @MainActor [weak self] in
+            await previous?.value
+            await self?.performPendingActions(of: jobID)
+        }
+        actionQueue = task
+        await task.value
+    }
+
+    /// Performs what is left of the job, re-reading the pending list before each action so that actions
+    /// dropped while an earlier one was running are not performed.
+    private func performPendingActions(of jobID: UUID) async {
+        while let item = pendingActions[jobID]?.first {
+            pendingActions[jobID]?.removeFirst()
+            let label = Self.label(for: item.action)
+            let phase = item.phase == .arrival ? "Arrival" : "Departure"
+            do {
+                try await performer.perform(item.action)
+                log("\(phase) action \"\(label)\" performed")
+            } catch {
+                log("\(phase) action \"\(label)\" failed: \(error)", level: .error)
+            }
+        }
+        pendingActions[jobID] = nil
+    }
+
+    /// Drops planned actions that have not started and no longer fit the current state: arrivals of
+    /// contexts that are not active any more (or were removed) and departures of contexts that are active
+    /// again. Pending actions of contexts whose state did not change are kept.
+    private func cancelSupersededActions() {
+        let activeClosure = tree.closure(activeContextIDs)
+        var dropped = 0
+        for (jobID, items) in pendingActions {
+            let kept = items.filter { item in
+                guard tree.contains(item.action.contextID) else { return false }
+                let isActive = activeClosure.contains(item.action.contextID)
+                return item.phase == .arrival ? isActive : !isActive
+            }
+            dropped += items.count - kept.count
+            pendingActions[jobID] = kept
+        }
+        if dropped > 0 {
+            log("Dropped \(dropped) pending action(s) superseded by this change")
+        }
+    }
+
+    /// The action's description, or its type when it has none.
+    private static func label(for action: ActionItem) -> String {
+        action.description.isEmpty ? action.type.rawValue : action.description
     }
 
     private func recomputeConfidences() {

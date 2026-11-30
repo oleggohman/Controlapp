@@ -29,7 +29,8 @@ final class KeyedSource: EvidenceSource {
     }
 }
 
-/// Records the `name` parameter of every performed action; fails when `fail` is set.
+/// Records the `name` parameter of every performed action; fails when `fail` is set. With `slow` it
+/// records "<name>:start", waits briefly and only then records the name.
 final class RecordingActionHandler: ActionHandler, @unchecked Sendable {
     static let type: ActionType = "record"
 
@@ -46,29 +47,62 @@ final class RecordingActionHandler: ActionHandler, @unchecked Sendable {
 
     func perform(_ parameter: [String: String]) async throws {
         let name = try parameter.requiredParameter("name")
+        if parameter["slow"] != nil {
+            lock.withLock { _performed.append("\(name):start") }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         lock.withLock { _performed.append(name) }
         if parameter["fail"] != nil { throw ActionError.failed("boom") }
     }
 }
 
-/// Holds scheduled work until the test runs it, in fire-time order (ties keep scheduling order).
+/// Holds scheduled work until the test runs it or advances the fake clock; jobs run in fire-time order
+/// (ties keep scheduling order).
 @MainActor
 final class ManualScheduler: ActionScheduler {
-    private(set) var scheduled: [(delay: TimeInterval, work: @MainActor @Sendable () async -> Void)] = []
+    private var jobs: [(fireAt: TimeInterval, work: @MainActor @Sendable () async -> Void)] = []
     private(set) var history: [TimeInterval] = []
+    /// Seconds on the fake clock.
+    private(set) var now: TimeInterval = 0
 
     func schedule(after delay: TimeInterval, _ work: @escaping @MainActor @Sendable () async -> Void) {
-        scheduled.append((delay, work))
+        jobs.append((now + delay, work))
         history.append(delay)
     }
 
-    func runAll() async {
-        let jobs = scheduled.enumerated()
-            .sorted { $0.element.delay != $1.element.delay ? $0.element.delay < $1.element.delay : $0.offset < $1.offset }
-            .map(\.element)
-        scheduled = []
-        for job in jobs {
+    private func popNext(dueBy deadline: TimeInterval) -> (fireAt: TimeInterval, work: @MainActor @Sendable () async -> Void)? {
+        let due = jobs.enumerated().filter { $0.element.fireAt <= deadline }
+        guard let next = due.min(by: { $0.element.fireAt < $1.element.fireAt }) else { return nil }
+        return jobs.remove(at: next.offset)
+    }
+
+    /// Moves the clock forward by `interval`, running every job that comes due on the way, one after another.
+    func advance(by interval: TimeInterval) async {
+        let deadline = now + interval
+        while let job = popNext(dueBy: deadline) {
+            now = max(now, job.fireAt)
             await job.work()
+        }
+        now = deadline
+    }
+
+    /// Runs every pending job, one after another.
+    func runAll() async {
+        while let job = popNext(dueBy: .infinity) {
+            now = max(now, job.fireAt)
+            await job.work()
+        }
+    }
+
+    /// Starts every pending job in fire-time order without waiting for earlier ones, then waits for all of
+    /// them: what a real scheduler does when an action outlasts the gap to the next fire time.
+    func runAllConcurrently() async {
+        var tasks: [Task<Void, Never>] = []
+        while let job = popNext(dueBy: .infinity) {
+            tasks.append(Task { @MainActor in await job.work() })
+        }
+        for task in tasks {
+            await task.value
         }
     }
 }
@@ -185,10 +219,12 @@ private func keyedRule(_ key: String, _ contextID: UUID, confidence: Double = 0.
 }
 
 private func record(
-    _ name: String, _ contextID: UUID, when: ActionWhen = .arrival, delay: TimeInterval = 0, fail: Bool = false
+    _ name: String, _ contextID: UUID, when: ActionWhen = .arrival, delay: TimeInterval = 0, fail: Bool = false,
+    slow: Bool = false
 ) -> ActionItem {
     var parameter = ["name": name]
     if fail { parameter["fail"] = "1" }
+    if slow { parameter["slow"] = "1" }
     return ActionItem(type: RecordingActionHandler.type, parameter: parameter, contextID: contextID,
                       when: when, delay: delay)
 }
@@ -555,6 +591,174 @@ struct CoordinatorTests {
             performer: ActionPerformer(), scheduler: ManualScheduler(), timer: FakeTimer(), triggers: FakeTriggers())
         await coordinator.scanNearbyNetworks()
         #expect(probe.scans == 1)
+    }
+}
+
+@Suite("Coordinator action scheduling")
+@MainActor
+struct CoordinatorSchedulingTests {
+    let home = ContextItem(name: "Home")
+    let work = ContextItem(name: "Work")
+
+    @Test("pending actions of a superseded transition do not fire")
+    func supersededTransitionIsCancelled() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            actions: [
+                record("homeOut", home.id, when: .departure, delay: 1),
+                record("workIn", work.id),
+                record("workOut", work.id, when: .departure),
+            ],
+            settings: testSettings()
+        ))
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+
+        // Home → Work: homeOut at +1 s, workIn right after it.
+        coordinator.forceContext(work.id)
+        await harness.scheduler.advance(by: 0.3)
+        #expect(harness.handler.performed.isEmpty)
+
+        // Back to Home before anything fired: Home was never left, Work never entered.
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+
+        #expect(!harness.handler.performed.contains("homeOut"))
+        #expect(!harness.handler.performed.contains("workIn"))
+        #expect(coordinator.activeContextIDs == [home.id])
+    }
+
+    @Test("removing a context drops its pending actions")
+    func removedContextActionsAreCancelled() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            actions: [record("homeIn", home.id, delay: 1), record("workIn", work.id)],
+            settings: testSettings()
+        ))
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(home.id)
+        coordinator.removeContext(home.id)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed.isEmpty)
+    }
+
+    @Test("a later transition keeps pending actions of contexts that stay active")
+    func unrelatedPendingActionsSurvive() async throws {
+        var settings = testSettings()
+        settings.allowMultipleActiveContexts = true
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            rules: [keyedRule("h", home.id), keyedRule("w", work.id)],
+            actions: [record("homeIn", home.id, delay: 5), record("workIn", work.id)],
+            settings: settings
+        ))
+        let coordinator = harness.coordinator!
+        harness.source.matchingKeys = ["h"]
+        await coordinator.tick()
+        await harness.scheduler.advance(by: 1)
+        harness.source.matchingKeys = ["h", "w"]
+        await coordinator.tick()
+        #expect(coordinator.activeContextIDs == [home.id, work.id])
+
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed == ["workIn", "homeIn"])
+    }
+
+    @Test("a slow departure finishes before later departures and arrivals start")
+    func slowDepartureDelaysLaterActions() async throws {
+        var settings = testSettings()
+        settings.persistentContextIDs = [home.id]
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            actions: [
+                record("slowOut", home.id, when: .departure, delay: 0.2, slow: true),
+                record("fastOut", home.id, when: .departure, delay: 0.8),
+                record("workIn", work.id),
+            ],
+            settings: settings
+        ))
+        let coordinator = harness.coordinator!
+        await coordinator.start()
+        coordinator.forceContext(work.id)
+
+        await harness.scheduler.runAllConcurrently()
+
+        #expect(harness.handler.performed == ["slowOut:start", "slowOut", "fastOut", "workIn"])
+    }
+}
+
+@Suite("Coordinator reparenting")
+@MainActor
+struct CoordinatorReparentTests {
+    let home = ContextItem(name: "Home")
+    let work = ContextItem(name: "Work")
+    let away = ContextItem(name: "Away")
+
+    private func makeHarness(office: ContextItem) throws -> CoordinatorHarness {
+        try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, office, work, away],
+            actions: [
+                record("homeIn", home.id),
+                record("homeOut", home.id, when: .departure),
+                record("officeIn", office.id),
+                record("officeOut", office.id, when: .departure),
+                record("workIn", work.id),
+                record("workOut", work.id, when: .departure),
+            ],
+            settings: testSettings()
+        ))
+    }
+
+    @Test("moving an active context leaves its old ancestors and enters the new ones")
+    func reparentActiveContextRunsTransition() async throws {
+        let office = ContextItem(parentID: home.id, name: "Office")
+        let harness = try makeHarness(office: office)
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(office.id)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed == ["homeIn", "officeIn"])
+
+        try coordinator.reparentContext(office.id, to: work.id)
+        await harness.scheduler.runAll()
+
+        // Office itself stays active: only the ancestors change.
+        #expect(coordinator.activeContextIDs == [office.id])
+        #expect(harness.handler.performed == ["homeIn", "officeIn", "homeOut", "workIn"])
+
+        // Leaving later departs Office and Work, which was properly arrived at.
+        coordinator.forceContext(away.id)
+        await harness.scheduler.runAll()
+        #expect(harness.handler.performed == ["homeIn", "officeIn", "homeOut", "workIn", "officeOut", "workOut"])
+    }
+
+    @Test("changing the parent through an update runs the same transition")
+    func updateParentRunsTransition() async throws {
+        var office = ContextItem(parentID: home.id, name: "Office")
+        let harness = try makeHarness(office: office)
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(office.id)
+        await harness.scheduler.runAll()
+
+        office.parentID = nil
+        try coordinator.updateContext(office)
+        await harness.scheduler.runAll()
+
+        #expect(harness.handler.performed == ["homeIn", "officeIn", "homeOut"])
+    }
+
+    @Test("moving an inactive context runs nothing")
+    func reparentInactiveContextRunsNothing() async throws {
+        let office = ContextItem(parentID: home.id, name: "Office")
+        let harness = try makeHarness(office: office)
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(away.id)
+        await harness.scheduler.runAll()
+
+        try coordinator.reparentContext(office.id, to: work.id)
+        await harness.scheduler.runAll()
+
+        #expect(harness.handler.performed.isEmpty)
     }
 }
 
