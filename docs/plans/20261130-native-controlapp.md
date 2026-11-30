@@ -118,6 +118,8 @@ the authorization is undetermined).
 WiFi/network change, app launch/terminate notifications (via injectable `TriggerSource`).
 
 **Shell scripts** (source + action): run off main actor with timeout (default 5 s, kill on expiry).
+The `timeout` parameter of the shell and AppleScript actions must be greater than 0 and at most
+`ActionItem.maximumTimeout` (3600 s); anything else is `invalidParameter("timeout")`, in the editor and at run time.
 
 **AppleScript action**: run out of process with `/usr/bin/osascript -e <script>` through the same command runner,
 optional `timeout` parameter (default 5 s, kill on expiry); a nonzero exit is an error. Never runs on the main actor.

@@ -190,6 +190,9 @@ struct ActionEditorModelTests {
         #expect(issueFields(model, draft(.openURL, ["url": "example.com"])) == ["url"])
         #expect(issueFields(model, draft(.shellScript, ["command": "ls", "timeout": "0"])) == ["timeout"])
         #expect(issueFields(model, draft(.shellScript, ["command": "ls", "timeout": "abc"])) == ["timeout"])
+        #expect(issueFields(model, draft(.shellScript, ["command": "ls", "timeout": "3600"])).isEmpty)
+        #expect(issueFields(model, draft(.shellScript, ["command": "ls", "timeout": "3601"])) == ["timeout"])
+        #expect(issueFields(model, draft(.appleScript, ["script": "beep", "timeout": "1e19"])) == ["timeout"])
         #expect(issueFields(model, draft(.mute, ["state": "loud"])) == ["state"])
         #expect(issueFields(model, draft(.wifiPower, ["state": "toggle"])) == ["state"])
         #expect(issueFields(model, draft(.desktopBackground, ["path": "relative.jpg"])) == ["path"])
@@ -346,6 +349,19 @@ struct ActionEditorModelTests {
         #expect(ActionEditorModel.delayText(5) == "5 s")
         #expect(ActionEditorModel.delayText(60) == "1 min")
         #expect(ActionEditorModel.delayText(125) == "2 min 5 s")
+    }
+
+    @Test("delay text of a delay no action can have is a fixed text")
+    func delayTextOfInvalidDelay() {
+        // Possible only in a hand-edited file; 1e19 does not fit an Int.
+        #expect(ActionEditorModel.delayText(1e19) == "Invalid")
+        #expect(ActionEditorModel.delayText(.infinity) == "Invalid")
+        #expect(ActionEditorModel.delayText(.nan) == "Invalid")
+        #expect(ActionEditorModel.delayText(-1) == "Invalid")
+        #expect(ActionEditorModel.delayText(ActionItem.maximumDelay + 1) == "Invalid")
+        // Longer than the editor allows, but legal in a file.
+        #expect(ActionEditorModel.delayText(7200) == "120 min")
+        #expect(ActionEditorModel.delayText(ActionItem.maximumDelay) == "1440 min")
     }
 
     // MARK: Suggestions

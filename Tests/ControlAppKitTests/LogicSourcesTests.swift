@@ -282,6 +282,23 @@ struct ProcessCommandRunnerTests {
         #expect(output.errorOutput == String(repeating: "x", count: ProcessCommandRunner.errorOutputLimit))
     }
 
+    @Test("A finished run with captured standard error keeps no file descriptor open")
+    func capturingRunsReleaseTheirPipe() async {
+        let before = Self.openDescriptorCount()
+        // A long timeout: nothing may stay open until that deadline.
+        for _ in 0..<30 {
+            let output = await runner.runCapturingErrorOutput(
+                executable: "/bin/sh", arguments: ["-c", "echo oops >&2"], timeout: 3600)
+            #expect(output == CommandOutput(result: .exited(0), errorOutput: "oops\n"))
+        }
+        // Some slack for descriptors the test process opens on its own.
+        #expect(Self.openDescriptorCount() < before + 10)
+    }
+
+    private static func openDescriptorCount() -> Int {
+        (0..<getdtablesize()).count { fcntl($0, F_GETFD) != -1 }
+    }
+
     @Test("Kills the process when the timeout expires")
     func timeoutKills() async {
         let start = Date()

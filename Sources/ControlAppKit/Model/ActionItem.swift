@@ -62,6 +62,9 @@ public struct ActionItem: Identifiable, Codable, Hashable, Sendable {
     /// Longest delay an action may have (one day). The editor allows less; this bounds hand-edited files.
     public static let maximumDelay: TimeInterval = 86_400
 
+    /// Longest `timeout` (seconds, one hour) a script action may ask for, so a script is always killed in the end.
+    public static let maximumTimeout: TimeInterval = 3600
+
     /// False for a negative, non-finite or longer than `maximumDelay` delay (possible only in a hand-edited
     /// file); such actions never run.
     public var hasValidDelay: Bool {

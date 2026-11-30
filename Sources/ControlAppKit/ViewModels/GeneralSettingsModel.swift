@@ -93,10 +93,12 @@ public final class GeneralSettingsModel {
     public func stageUpdateInterval(_ value: TimeInterval) {
         stagedUpdateInterval = Self.clamp(value, to: Self.intervalRange)
         intervalCommit?.cancel()
-        intervalCommit = Task { [weak self, intervalCommitDelay] in
+        // Holds the model until the delay is over, so the staged value is saved even when the window that
+        // owns the model closes first.
+        intervalCommit = Task { [intervalCommitDelay] in
             try? await Task.sleep(for: intervalCommitDelay)
             guard !Task.isCancelled else { return }
-            self?.commitStagedUpdateInterval()
+            commitStagedUpdateInterval()
         }
     }
 

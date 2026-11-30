@@ -19,6 +19,7 @@ public struct GeneralPane: View {
             model.refreshLoginItemStatus()
             updates.refresh()
         }
+        .onDisappear { model.commitStagedUpdateInterval() }
     }
 }
 

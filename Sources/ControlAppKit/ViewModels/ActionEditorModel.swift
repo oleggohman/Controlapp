@@ -70,14 +70,14 @@ public struct ActionTypeInfo: Identifiable, Hashable, Sendable {
                            ActionField("command", "Command (run with /bin/sh -c)",
                                        .multiline(placeholder: "open -a Music"), invalidMessage: "Enter a command."),
                            ActionField("timeout", "Timeout in seconds (optional, default 5)", .text(placeholder: "5"),
-                                       invalidMessage: "Enter a number of seconds greater than 0, or leave it empty."),
+                                       invalidMessage: "Enter a number of seconds greater than 0 and at most 3600, or leave it empty."),
                        ]),
         ActionTypeInfo(type: .appleScript, title: "AppleScript", systemImage: "applescript",
                        fields: [
                            ActionField("script", "Script", .multiline(placeholder: "tell application \"Music\" to play"),
                                        invalidMessage: "Enter the AppleScript source."),
                            ActionField("timeout", "Timeout in seconds (optional, default 5)", .text(placeholder: "5"),
-                                       invalidMessage: "Enter a number of seconds greater than 0, or leave it empty."),
+                                       invalidMessage: "Enter a number of seconds greater than 0 and at most 3600, or leave it empty."),
                        ]),
         ActionTypeInfo(type: .speak, title: "Speak text", systemImage: "waveform",
                        fields: [ActionField("text", "Text to speak", .text(placeholder: "Welcome home"),
@@ -281,9 +281,11 @@ public final class ActionEditorModel {
         }
     }
 
-    /// "None", "2.5 s", "1 min", "1 min 30 s".
+    /// "None", "2.5 s", "1 min", "1 min 30 s"; "Invalid" for a delay no action can have (negative, not finite
+    /// or longer than `ActionItem.maximumDelay`, possible only in a hand-edited file).
     public static func delayText(_ delay: TimeInterval) -> String {
-        guard delay > 0, delay.isFinite else { return "None" }
+        guard delay.isFinite, delay >= 0, delay <= ActionItem.maximumDelay else { return "Invalid" }
+        guard delay > 0 else { return "None" }
         if delay < 60 { return "\(number(delay)) s" }
         let minutes = Int(delay / 60)
         let seconds = delay - Double(minutes * 60)
