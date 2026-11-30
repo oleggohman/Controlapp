@@ -220,8 +220,8 @@
 - Modify: `Sources/ControlAppUI/Panes/EvidenceSourcesPane.swift`
 - Modify: `Sources/ControlAppUI/PreviewFixtures.swift`
 
-- [ ] add icon `mic.fill` for `.microphone`; add source to preview fixtures
-- [ ] `swift build` succeeds (UI target has no unit tests); run `swift test --no-parallel`
+- [x] add icon `mic.fill` for `.microphone`; add source to preview fixtures
+- [x] `swift build` succeeds (UI target has no unit tests); run `swift test --no-parallel`
 
 ### Task 7: "Pause music" action — Apple Music and Spotify
 

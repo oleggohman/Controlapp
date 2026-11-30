@@ -181,6 +181,7 @@ private struct SourceRowView: View {
         case .mountedVolume: "externaldrive"
         case .usb: "cable.connector"
         case .audioOutput: "speaker.wave.2"
+        case .microphone: "mic.fill"
         default: "antenna.radiowaves.left.and.right"
         }
     }

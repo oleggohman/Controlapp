@@ -102,6 +102,10 @@ public enum PreviewFixtures {
             source(.mountedVolume, "Mounted Volume", [.mountedVolume]),
             source(.usb, "USB", [.usbDevice]),
             source(.audioOutput, "Audio Output", [.audioOutput]),
+            source(.microphone, "Microphone", [.microphoneInUse], suggestions: [
+                RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "us.zoom.xos"],
+                               description: "Microphone in use by zoom.us"),
+            ]),
             source(.hostAvailability, "Host Availability", [.hostAvailability], status: .noData),
             source(.shellScript, "Shell Script", [.shellScript]),
             ContextEvidenceSource(),
