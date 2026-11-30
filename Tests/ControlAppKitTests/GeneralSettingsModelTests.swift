@@ -132,6 +132,18 @@ struct GeneralSettingsModelTests {
         #expect(harness.store.load().configuration.settings.updateInterval == 22)
     }
 
+    @Test("a staged interval committed at quit, after the coordinator stopped, is still saved")
+    func stagedIntervalCommittedAfterStop() async throws {
+        let (harness, model, _) = try makeModel()
+        await harness.coordinator.start()
+        model.stageUpdateInterval(42)
+        // Quit order is not guaranteed: the app delegate may stop the coordinator first.
+        harness.coordinator.stop()
+        model.commitStagedUpdateInterval()
+        #expect(harness.store.load().configuration.settings.updateInterval == 42)
+        #expect(harness.timer.interval == nil)
+    }
+
     @Test("staged intervals are clamped and committing with nothing staged changes nothing")
     func stagedIntervalClamped() throws {
         let (harness, model, _) = try makeModel()
