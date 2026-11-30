@@ -69,20 +69,45 @@ source disabled, or source has no data.
 - smoothing on: `toActivate = target − current`, `toDeactivate = current − target`; each pending candidate set is intersected
   with the previous cycle's; changes are applied only for elements present in two consecutive cycles. `smoothCounter = 0`
   when nothing pending else 1. Smoothing off → apply immediately.
+- single mode with smoothing: a confirmed deactivation is held back only while a replacement activation is still
+  unconfirmed; with no activation candidate (target already active, e.g. two active contexts after multi mode was
+  turned off) the extra contexts are deactivated after the usual two cycles.
+- `minimumConfidence` is clamped to 0.5...1.0 when settings are decoded (same range as the General pane).
 
 **Transition** `plan(fromActive: Set<UUID>, toActive: Set<UUID>, tree, actions)`:
 - closure(S) = S ∪ ancestors(S). departures = closure(old) − closure(new), deepest first; arrivals = closure(new) − closure(old), shallowest first.
-- `.both` actions fire in either phase; disabled skipped.
+- `.both` actions fire in either phase; disabled skipped; actions with a negative or non-finite delay skipped
+  (and reported in the event log at load).
 - departure actions sorted by delay **descending**, each scheduled at its own delay; `maxDelay` = largest departure delay;
   arrival actions start after `maxDelay`, sorted ascending by delay, each at `maxDelay + delay`.
 - Launch: restored persistent context set without arrival actions. Manual force: full transition.
+- Execution: actions run strictly one after another. An action starts at its `fireAfter` or when the previous action
+  has finished, whichever is later, so all departures complete before the first arrival starts.
+- Superseded actions: a planned action that has not started is dropped when a later change (transition, context
+  moved, context removed) makes it moot — an arrival of a context no longer in closure(active) or no longer in the
+  tree, or a departure of a context that is in closure(active) again. Other pending actions are kept.
+- Reparenting (`reparentContext`, or `updateContext` with a new parent): if closure(active) changes, departure actions
+  run for `closure_old − closure_new` (walked in the old tree) and arrival actions for `closure_new − closure_old`
+  (walked in the new tree), with the usual delays; the active set itself is unchanged and no notification is posted.
+  Removing a context runs no actions.
 
-**Storage**: `~/Library/Application Support/ControlApp/{contexts,rules,actions,settings}.json` (dir injectable), atomic writes.
+**Storage**: `~/Library/Application Support/ControlApp/{contexts,rules,actions,settings}.json` (dir injectable).
+A save encodes and writes all four files to temporary files, then renames them into place (contexts last); a failure
+while encoding or writing leaves the previous save untouched.
+
+**Sources**: enabled sources refresh concurrently each tick. Shell-script and host-availability sources track only
+enabled rules. `start()` is idempotent for every source (only Wi-Fi implements it: it asks for Location only while
+the authorization is undetermined).
 
 **Triggers**: timer every `updateInterval`, plus immediate `tick()` on wake (`NSWorkspace.didWakeNotification`),
 WiFi/network change, app launch/terminate notifications (via injectable `TriggerSource`).
 
 **Shell scripts** (source + action): run off main actor with timeout (default 5 s, kill on expiry).
+
+**AppleScript action**: run out of process with `/usr/bin/osascript -e <script>` through the same command runner,
+optional `timeout` parameter (default 5 s, kill on expiry); a nonzero exit is an error. Never runs on the main actor.
+
+**Speak action**: stopped and reported as failed if speech has not ended after max(10 s, 0.2 s × characters).
 
 ## What Goes Where
 - **Implementation Steps**: code, tests, bundle script, docs in this repo.

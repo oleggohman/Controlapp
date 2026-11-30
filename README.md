@@ -38,7 +38,9 @@ offscreen and needs no window server permissions.
 ## Configuration
 
 All configuration is JSON in `~/Library/Application Support/ControlApp/`:
-`contexts.json`, `rules.json`, `actions.json`, `settings.json`. Writes are atomic. A file that cannot
+`contexts.json`, `rules.json`, `actions.json`, `settings.json`. A save writes all four to temporary
+files first and then renames them into place, so a save that fails leaves the previous one intact. A
+`minimumConfidence` outside 0.5–1.0 is clamped when the settings are read. A file that cannot
 be read or decoded is renamed to `<name>.json.bak` and replaced by defaults. Advanced → "Reveal in
 Finder" opens the folder.
 
@@ -86,12 +88,28 @@ This is a noisy-OR with a 3 % decay per tree level.
 target set is the best context at or above `minimumConfidence` (default 0.75), or, in multiple-context
 mode, every context at or above it. If the target set is empty and a default context is set, the
 default is applied straight away. If there is no default, the current set stays. With smoothing on,
-a change must survive two evaluations in a row before it is applied.
+a change must survive two evaluations in a row before it is applied. In single-context mode the
+current context is kept until its replacement is confirmed; extra active contexts (left over from
+multiple-context mode) are dropped after the usual two evaluations.
 
 **Transition.** Departures are the contexts left, including their ancestors, deepest first. Arrivals
 are the contexts entered, shallowest first. Departure actions run in descending delay order. Arrival
-actions start after the largest departure delay and run in ascending delay order. At launch the saved
-contexts are restored without running arrival actions. Forcing a context runs a full transition.
+actions start after the largest departure delay and run in ascending delay order. Actions run one at
+a time: an action starts at its planned time or when the action before it has finished, whichever is
+later, so every departure finishes before the first arrival starts. At launch the saved contexts are
+restored without running arrival actions. Forcing a context runs a full transition.
+
+An action that has not started yet is dropped when a later change makes it moot: an arrival action
+of a context that is no longer active (or was removed), or a departure action of a context that is
+active again. Pending actions of contexts whose state did not change are kept. Actions with a negative
+or non-finite `delay` (possible only in a hand-edited file) never run and are reported in the event log.
+
+Moving a context in the tree while it (or a descendant) is active is a transition too: the departure
+actions of the ancestors it leaves and the arrival actions of the ancestors it enters run; the active
+set itself does not change. Removing a context runs no actions.
+
+Enabled evidence sources are refreshed concurrently. Disabled shell-script and host rules are not
+run or pinged.
 
 ### Rule types
 
@@ -122,8 +140,8 @@ Names, bundle IDs and other text compare case-insensitively, except the SSID.
 | `quitApplication` | `bundleID` | asks the running app to quit |
 | `openURL` | `url` (with scheme) | opens it with the default handler |
 | `shellScript` | `command`, optional `timeout` (s, default 5) | runs `/bin/sh -c command`; killed on timeout; a nonzero exit is an error |
-| `appleScript` | `script` | compiles and runs the AppleScript |
-| `speak` | `text` | speaks with the system voice |
+| `appleScript` | `script`, optional `timeout` (s, default 5) | runs the script with `/usr/bin/osascript`, outside the app's main thread; killed on timeout; a script error is an error |
+| `speak` | `text` | speaks with the system voice; stopped if it has not finished after 0.2 s per character (at least 10 s) |
 | `mute` | `state` (`on` = muted, `off`, `toggle`) | changes the default output device's mute state |
 | `notification` | `title`, optional `body` | posts a user notification |
 | `desktopBackground` | `path` (absolute or `~` image file) | sets the desktop picture on every screen |
