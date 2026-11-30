@@ -170,6 +170,7 @@ struct ActionEditorModelTests {
             (.notification, ["title": "Hi", "body": "There"]),
             (.desktopBackground, ["path": "~/Pictures/a.jpg"]),
             (.wifiPower, ["state": "off"]),
+            (.pauseMusic, [:]),
         ]
         for (type, parameter) in valid {
             #expect(model.isValid(draft(type, parameter)), "\(type.rawValue) \(parameter)")

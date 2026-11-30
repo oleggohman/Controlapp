@@ -6,7 +6,7 @@ import Testing
 
 /// Records every actuator call; optionally fails all calls with `error`. `runningBundleIDs` answers
 /// `isApplicationRunning` (not recorded); AppleScript calls whose source contains `failingScriptMarker` throw
-/// `scriptError` after being recorded.
+/// `scriptError` after being recorded (`otherScriptError`, when set, instead: an error that is no `ActionError`).
 final class FakeSystemActuator: SystemActuator, @unchecked Sendable {
     enum Call: Hashable {
         case openApplication(String)
@@ -20,14 +20,15 @@ final class FakeSystemActuator: SystemActuator, @unchecked Sendable {
     private let error: ActionError?
     private let runningBundleIDs: Set<String>
     private let failingScriptMarker: String?
-    private let scriptError: ActionError
+    private let scriptError: any Error
 
     init(failingWith error: ActionError? = nil, runningBundleIDs: Set<String> = [],
-         failingScriptMarker: String? = nil, scriptError: ActionError = .failed("script failed")) {
+         failingScriptMarker: String? = nil, scriptError: ActionError = .failed("script failed"),
+         otherScriptError: (any Error)? = nil) {
         self.error = error
         self.runningBundleIDs = runningBundleIDs
         self.failingScriptMarker = failingScriptMarker
-        self.scriptError = scriptError
+        self.scriptError = otherScriptError ?? scriptError
     }
 
     var calls: [Call] {
@@ -242,6 +243,27 @@ struct PauseMusicActionTests {
                                           failingScriptMarker: "to pause", scriptError: .timedOut)
         await #expect(throws: ActionError.failed(
             "Could not pause Apple Music: timed out; Spotify: timed out")) {
+            try await performer(actuator: actuator).perform(item(.pauseMusic))
+        }
+    }
+
+    @Test("a nonzero exit without a message is reported as the exit status")
+    func exitStatusFailure() async {
+        let actuator = FakeSystemActuator(runningBundleIDs: ["com.apple.Music"],
+                                          failingScriptMarker: "to pause", scriptError: .exitStatus(1))
+        await #expect(throws: ActionError.failed("Could not pause Apple Music: exit status 1")) {
+            try await performer(actuator: actuator).perform(item(.pauseMusic))
+        }
+    }
+
+    @Test("an error that is no ActionError is reported with its description")
+    func foreignErrorFailure() async {
+        struct Unreachable: LocalizedError {
+            var errorDescription: String? { "player unreachable" }
+        }
+        let actuator = FakeSystemActuator(runningBundleIDs: ["com.spotify.client"],
+                                          failingScriptMarker: "to pause", otherScriptError: Unreachable())
+        await #expect(throws: ActionError.failed("Could not pause Spotify: player unreachable")) {
             try await performer(actuator: actuator).perform(item(.pauseMusic))
         }
     }

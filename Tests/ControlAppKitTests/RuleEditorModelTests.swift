@@ -322,6 +322,19 @@ struct RuleEditorModelTests {
         #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])
     }
 
+    // Accepted trade-off of the merge rule: the description is not rebuilt from the merged list.
+    @Test("a microphone suggestion merged into a listed draft without description names only the suggested app")
+    func applyMicrophoneSuggestionToListedDraftWithoutDescription() throws {
+        let (_, model) = try makeModel()
+        var draft = draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])
+        draft.description = "  "
+        let slack = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "com.tinyspeck.slackmacgap"],
+                                   description: "Microphone in use by Slack")
+        model.apply(slack, to: &draft)
+        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])
+        #expect(draft.description == "Microphone in use by Slack")
+    }
+
     @Test("a microphone suggestion applied to a draft of another type replaces it")
     func applyMicrophoneSuggestionToOtherType() throws {
         let (_, model) = try makeModel()
