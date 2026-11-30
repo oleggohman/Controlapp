@@ -76,8 +76,9 @@ public struct SwitchingEngine: Hashable, Sendable {
         pendingActivate = toActivate.subtracting(confirmedActivate)
         pendingDeactivate = toDeactivate.subtracting(confirmedDeactivate)
 
-        if !settings.allowMultipleActiveContexts, confirmedActivate.isEmpty {
-            // Single mode: never drop the current context unless its replacement is confirmed too.
+        if !settings.allowMultipleActiveContexts, !toActivate.isEmpty, confirmedActivate.isEmpty {
+            // Single mode: never drop the current context unless its replacement is confirmed too. With no
+            // replacement on the way (the target is already active) extra contexts are dropped normally.
             pendingDeactivate.formUnion(confirmedDeactivate)
             confirmedDeactivate = []
         }

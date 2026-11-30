@@ -58,4 +58,9 @@ public struct ActionItem: Identifiable, Codable, Hashable, Sendable {
         self.enabled = enabled
         self.description = description
     }
+
+    /// False for a negative or non-finite delay (possible only in a hand-edited file); such actions never run.
+    public var hasValidDelay: Bool {
+        delay.isFinite && delay >= 0
+    }
 }

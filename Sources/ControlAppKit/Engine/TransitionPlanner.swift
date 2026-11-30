@@ -26,7 +26,8 @@ public struct ScheduledAction: Hashable, Sendable {
 ///   shared ancestor is neither departed nor re-entered.
 /// - Departure actions are sorted by delay descending, each firing at its own delay.
 /// - Arrival actions start after the largest departure delay, sorted by delay ascending.
-/// - Ties keep the tree walk order (then the order of `actions`). Disabled actions are skipped.
+/// - Ties keep the tree walk order (then the order of `actions`). Disabled actions and actions whose
+///   delay is negative or not finite are skipped.
 public enum TransitionPlanner {
     public static func plan(
         fromActive: Set<UUID>,
@@ -36,8 +37,21 @@ public enum TransitionPlanner {
     ) -> [ScheduledAction] {
         let oldClosure = tree.closure(fromActive)
         let newClosure = tree.closure(toActive)
-        let departed = walkOrder(oldClosure.subtracting(newClosure), tree: tree, deepestFirst: true)
-        let arrived = walkOrder(newClosure.subtracting(oldClosure), tree: tree, deepestFirst: false)
+        return plan(leaving: oldClosure.subtracting(newClosure), in: tree,
+                    entering: newClosure.subtracting(oldClosure), in: tree, actions: actions)
+    }
+
+    /// Plans leaving and entering explicit context sets. The two trees differ when the tree itself was
+    /// edited (a context moved): departures walk the tree as it was, arrivals the tree as it is now.
+    public static func plan(
+        leaving: Set<UUID>,
+        in oldTree: ContextTree,
+        entering: Set<UUID>,
+        in newTree: ContextTree,
+        actions: [ActionItem]
+    ) -> [ScheduledAction] {
+        let departed = walkOrder(leaving, tree: oldTree, deepestFirst: true)
+        let arrived = walkOrder(entering, tree: newTree, deepestFirst: false)
 
         let departures = collect(actions, contexts: departed, phase: .departure)
             .stableSorted { $0.delay > $1.delay }
@@ -68,7 +82,7 @@ public enum TransitionPlanner {
     private static func collect(_ actions: [ActionItem], contexts: [UUID], phase: TransitionPhase) -> [ActionItem] {
         contexts.flatMap { contextID in
             actions.filter { action in
-                guard action.enabled, action.contextID == contextID else { return false }
+                guard action.enabled, action.hasValidDelay, action.contextID == contextID else { return false }
                 switch action.when {
                 case .both: return true
                 case .arrival: return phase == .arrival

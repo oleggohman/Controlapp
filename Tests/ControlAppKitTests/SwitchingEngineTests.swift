@@ -241,6 +241,31 @@ struct SwitchingEngineTests {
         }
     }
 
+    @Test("Single mode shrinks two active contexts to the winner after two cycles")
+    func singleModeShrinksMultipleActive() {
+        // Multi mode was switched off while two contexts were active.
+        var engine = SwitchingEngine()
+        let first = engine.evaluate(
+            guesses: guesses(home: 0.8, work: 0.9), currentActive: [home, work], settings: settings())
+        #expect(first.newActive == [home, work])
+        #expect(engine.smoothCounter == 1)
+        let second = engine.evaluate(
+            guesses: guesses(home: 0.8, work: 0.9), currentActive: [home, work], settings: settings())
+        #expect(second.newActive == [work])
+        #expect(second.changed)
+        #expect(engine.smoothCounter == 0)
+    }
+
+    @Test("Single mode still keeps the current context until its replacement is confirmed")
+    func singleModeHoldsCurrentWhileReplacementPending() {
+        var engine = SwitchingEngine()
+        // Home is a deactivation candidate for two cycles, but the replacement changes in between.
+        _ = engine.evaluate(guesses: guesses(work: 0.9), currentActive: [home], settings: settings())
+        let decision = engine.evaluate(guesses: guesses(cafe: 0.9), currentActive: [home], settings: settings())
+        #expect(decision.newActive == [home])
+        #expect(!decision.changed)
+    }
+
     @Test("Empty guesses with nothing active stay empty")
     func emptyInput() {
         var engine = SwitchingEngine()

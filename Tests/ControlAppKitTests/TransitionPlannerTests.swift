@@ -148,6 +148,20 @@ struct TransitionPlannerTests {
         #expect(plan.map(\.fireAfter) == [0, 1])
     }
 
+    @Test("Actions with a negative or non-finite delay are skipped")
+    func invalidDelaysSkipped() {
+        let actions = [
+            action(office, .departure, delay: .nan, "out-nan"),
+            action(office, .departure, delay: -3, "out-negative"),
+            action(office, .departure, delay: 1, "out-ok"),
+            action(kitchen, .arrival, delay: .infinity, "in-infinite"),
+            action(kitchen, .arrival, "in-ok"),
+        ]
+        let plan = TransitionPlanner.plan(fromActive: [office.id], toActive: [kitchen.id], tree: tree, actions: actions)
+        #expect(labels(plan) == ["out-ok", "in-ok"])
+        #expect(plan.map(\.fireAfter) == [1, 1])
+    }
+
     @Test("No change produces an empty plan")
     func noChange() {
         let actions = [action(home, .both, "home"), action(office, .both, "office")]

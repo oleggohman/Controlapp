@@ -116,6 +116,18 @@ struct ModelCodingTests {
         #expect(try roundTrip(s) == s)
     }
 
+    @Test("Settings decoding clamps the minimum confidence to its allowed range")
+    func settingsClampsMinimumConfidence() throws {
+        func decoded(_ value: String) throws -> Double {
+            let json = "{\"minimumConfidence\":\(value)}"
+            return try JSONDecoder().decode(Settings.self, from: Data(json.utf8)).minimumConfidence
+        }
+        #expect(try decoded("1.5") == 1.0)
+        #expect(try decoded("0.1") == 0.5)
+        #expect(try decoded("-2") == 0.5)
+        #expect(try decoded("0.8") == 0.8)
+    }
+
     @Test("Settings decoding fills missing keys with defaults")
     func settingsPartialDecode() throws {
         let json = #"{"minimumConfidence":0.5,"menuBarDisplay":"nameOnly"}"#

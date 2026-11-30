@@ -32,7 +32,7 @@ public struct ContextOption: Identifiable, Hashable, Sendable {
 @Observable
 public final class GeneralSettingsModel {
     /// Allowed minimum confidence for switching.
-    public static let thresholdRange: ClosedRange<Double> = 0.5...1.0
+    public static let thresholdRange: ClosedRange<Double> = Settings.minimumConfidenceRange
     /// Allowed seconds between periodic evaluations.
     public static let intervalRange: ClosedRange<TimeInterval> = 1...300
 

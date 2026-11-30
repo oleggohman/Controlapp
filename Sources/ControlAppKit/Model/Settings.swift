@@ -9,6 +9,9 @@ public enum MenuBarDisplay: String, Codable, CaseIterable, Hashable, Sendable {
 
 /// User preferences. Decoding tolerates missing keys by falling back to defaults.
 public struct Settings: Codable, Hashable, Sendable {
+    /// Allowed `minimumConfidence`; stored values outside it are clamped when decoding.
+    public static let minimumConfidenceRange: ClosedRange<Double> = 0.5...1.0
+
     public var enableSwitching = true
     public var switchSmoothing = true
     public var minimumConfidence = 0.75
@@ -38,7 +41,10 @@ public struct Settings: Codable, Hashable, Sendable {
         let d = Settings()
         enableSwitching = try c.decodeIfPresent(Bool.self, forKey: .enableSwitching) ?? d.enableSwitching
         switchSmoothing = try c.decodeIfPresent(Bool.self, forKey: .switchSmoothing) ?? d.switchSmoothing
-        minimumConfidence = try c.decodeIfPresent(Double.self, forKey: .minimumConfidence) ?? d.minimumConfidence
+        let confidence = try c.decodeIfPresent(Double.self, forKey: .minimumConfidence) ?? d.minimumConfidence
+        // A hand-edited value above 1 would silently stop all switching.
+        let range = Self.minimumConfidenceRange
+        minimumConfidence = min(max(confidence, range.lowerBound), range.upperBound)
         useDefaultContext = try c.decodeIfPresent(Bool.self, forKey: .useDefaultContext) ?? d.useDefaultContext
         defaultContextID = try c.decodeIfPresent(UUID.self, forKey: .defaultContextID)
         allowMultipleActiveContexts =
