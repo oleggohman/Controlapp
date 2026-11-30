@@ -73,6 +73,8 @@ private final class SweepHarness {
             ActionItem(type: .quitApplication, objects: [["bundleID": unknownApp]], contextID: home.id,
                        description: "Quit \(unknownApp)"),
             ActionItem(type: .pauseMusic, contextID: home.id),
+            // A type this version does not know (e.g. from a newer config): its values are never shown.
+            ActionItem(type: "thirdParty", objects: [["bundleID": unknownApp]], contextID: home.id),
             // Logged at load: its delay is invalid.
             ActionItem(type: .openApplication, objects: [["bundleID": zoom]], contextID: work.id, delay: -1,
                        description: "Open \(zoom)"),
@@ -122,7 +124,7 @@ struct VisibilitySweepTests {
         BundleIDVisibility.assertNone(in: messages, fixtures: sweepFixtures)
         #expect(!messages.contains { $0.contains("openApplication") || $0.contains("quitApplication") },
                 "raw action types in the log: \(messages)")
-        #expect(messages.contains { $0.contains("action \"Open Zoom, Slack +1\" failed") && $0.contains("Slack") })
+        #expect(messages.contains("Arrival action \"Open Zoom, Slack +1\" failed: Could not open Slack"))
         #expect(messages.contains("Arrival action \"Quit Mail\" performed"))
         #expect(messages.contains("Arrival action \"Open Safari\" performed"))
         #expect(messages.contains { $0.contains("action \"Open Unknown application\" failed") })
@@ -130,6 +132,8 @@ struct VisibilitySweepTests {
             "Arrival action \"Quit Unknown application\" failed: Could not quit Unknown application"))
         #expect(messages.contains { $0.contains("action \"Pause music\" failed") && $0.contains("Spotify") })
         #expect(messages.contains { $0.contains("Action \"Open Zoom\" has an invalid delay") })
+        #expect(messages.contains(
+            "Arrival action \"thirdParty\" failed: No handler for the action type “thirdParty”."))
         // The coordinator logs no rule lines (matches and transitions name contexts only).
         #expect(messages.contains("Switched to Home"))
         // The Advanced pane shows the same lines.
@@ -170,6 +174,7 @@ struct VisibilitySweepTests {
 
         #expect(rules.rows.map(\.description).contains("Safari is running"))
         #expect(actions.rows.map(\.description).contains("Quit Mail"))
+        #expect(actions.rows.map(\.description).contains("thirdParty"))
         BundleIDVisibility.assertNone(in: strings, fixtures: sweepFixtures)
     }
 
