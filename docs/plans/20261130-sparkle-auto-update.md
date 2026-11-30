@@ -128,14 +128,14 @@
 - [x] tests pass (423 tests)
 
 ### Task 5b: Release scripts (dry-run verified)
-**Files:** Create `scripts/bump-version.sh`, `scripts/release.sh`, `docs/RELEASING.md`
-- [ ] bump-version.sh (edits Info.plist via plutil using the helper); release.sh per Solution Overview (dirty-tree / HEAD==origin/main / version guards; dry-run modifies nothing tracked)
-- [ ] notary profile creation per Solution Overview (temp p8 with trap if needed; never echo values)
-- [ ] run `scripts/release.sh 1.0.0 --dry-run`: verify Developer ID + runtime flag (`codesign -dv`), `codesign --verify --deep --strict --verbose=2`, entitlements present (`codesign -d --entitlements -`), appcast item has `sparkle:edSignature`, `sparkle:version`=1, length, url prefix; `sign_update --verify` ok
-- [ ] confirm `generate_appcast` keeps items whose archives are not in the staging dir: run it on a fixture appcast with one fake older item + new zip, check the old item survives (pass `--maximum-versions` explicitly if needed)
-- [ ] `--reuse-bundle` path verified on the dry-run output (signature + version re-check, no rebuild)
-- [ ] RELEASING.md (incl. per-run download-url-prefix note, Keychain prompts, key backup)
-- [x] tests pass (406 tests)
+**Files:** Create `scripts/bump-version.sh`, `scripts/release.sh`, `scripts/release-lib.sh` (shared feed/notary helpers), `docs/RELEASING.md`; Modify `Tests/ControlAppKitTests/InfoPlistTests.swift` (version test pins the shape X.Y.Z + build ≥ 1, since bump-version.sh rewrites the values)
+- [x] bump-version.sh (edits Info.plist via plutil using the helper); release.sh per Solution Overview (dirty-tree / HEAD==origin/main / version guards; dry-run modifies nothing tracked) (feed: `ls-remote --exit-code` 2 = empty feed, any other git error aborts — verified with an `insteadOf` to an invalid host → exit 1, not build 1; bump-version tested on a `$TMPDIR` plist copy → 1.0.1 (1); dirty tree → "working tree is dirty", HEAD≠origin/main real run → refused; `git status` clean after all runs)
+- [x] notary profile creation per Solution Overview (temp p8 with trap if needed; never echo values) (`ensure_notary_profile` in release-lib.sh, real run only; verified with a fake `xcrun` shim: .p8 path used directly; PEM contents → mode-600 temp file removed on success and failure; garbage / missing var → error. Profile `ControlApp` does not exist yet (Keychain lookup rc 44) → `notarytool history` not run; nothing sent to Apple)
+- [x] run `scripts/release.sh 1.0.0 --dry-run`: verify Developer ID + runtime flag (`codesign -dv`), `codesign --verify --deep --strict --verbose=2`, entitlements present (`codesign -d --entitlements -`), appcast item has `sparkle:edSignature`, `sparkle:version`=1, length, url prefix; `sign_update --verify` ok (Authority=Developer ID Application, TeamIdentifier=6QYNDF2363, flags=0x10000(runtime), secure timestamp; both entitlements; item 1.0.0 (1), length 2250134 = zip size, url `.../releases/download/v1.0.0/ControlApp-1.0.0.zip`; `sign_update --verify` rc 0, tampered signature rc 1; Keychain key = SUPublicEDKey checked by the script; no Keychain prompt)
+- [x] confirm `generate_appcast` keeps items whose archives are not in the staging dir: run it on a fixture appcast with one fake older item + new zip, check the old item survives (pass `--maximum-versions` explicitly if needed) (fixture with three older items 0.7/0.8/0.9: all kept with URLs + signatures unchanged, both with `--maximum-versions 0` and the default 3; release.sh passes `0` and checks count = published + 1)
+- [x] `--reuse-bundle` path verified on the dry-run output (signature + version re-check, no rebuild) (`--dry-run --reuse-bundle`: CDHash and executable mtime unchanged; refuses a tampered bundle (codesign) and a bundle from another commit (`build/release/source-commit` ≠ HEAD))
+- [x] RELEASING.md (incl. per-run download-url-prefix note, Keychain prompts, key backup)
+- [x] tests pass (423 tests)
 
 ### Task 6: GitHub Pages feed
 - [ ] create `gh-pages` orphan branch in a worktree at `build/gh-pages` (outside sandbox; `git worktree add --orphan` if git ≥ 2.42 else `--detach` + `checkout --orphan`) with a valid empty RSS `appcast.xml` (Sparkle namespace) + `index.html`; push

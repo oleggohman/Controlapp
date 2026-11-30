@@ -62,7 +62,12 @@ runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `app
   https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/` only applies to items it creates
   in that run; published items keep their URLs. So the archives directory must hold only the new zip
   plus the published `appcast.xml` — `release.sh` recreates `build/release/archives/` every run. It also
-  passes `--maximum-versions 0`, so items whose archives are not in the directory are never pruned.
+  passes `--maximum-versions 0`, so items whose archives are not in the directory are never pruned
+  (verified with Sparkle 2.10.1: three older feed items survived unchanged, URLs and signatures
+  included, both with `0` and with the default of 3), and the script fails if the item count is not
+  "published + 1".
+- **Architecture.** `swift build -c release` builds for the host only, so on Apple silicon the archive
+  is arm64 and `generate_appcast` adds `sparkle:hardwareRequirements` `arm64` to the item.
 - **Feed source.** The published feed is read from git (`origin/gh-pages:appcast.xml`), not over HTTP.
   A missing `gh-pages` branch or file means an empty feed; any git/network error aborts.
 - **Keychain prompts.** `codesign`, `generate_keys`, `generate_appcast`, `sign_update` and `notarytool`
