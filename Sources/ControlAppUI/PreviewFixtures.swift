@@ -173,14 +173,25 @@ public enum PreviewFixtures {
     /// Sample installed apps, found by bundle ID (the index stays empty until a picker refreshes it).
     /// Paths of apps missing on this Mac fall back to the generic application icon.
     private static var applications: ApplicationCatalog {
-        let apps = [
-            ("us.zoom.xos", "zoom.us", "/Applications/zoom.us.app"),
-            ("com.tinyspeck.slackmacgap", "Slack", "/Applications/Slack.app"),
-            ("com.apple.Safari", "Safari", "/Applications/Safari.app"),
-            ("com.apple.FaceTime", "FaceTime", "/System/Applications/FaceTime.app"),
-        ].map { InstalledApplication(bundleID: $0.0, name: $0.1, url: URL(fileURLWithPath: $0.2)) }
-        return ApplicationCatalog(enumerator: FixedApplicationEnumerator(apps), lookup: FixedApplicationLookup(apps))
+        ApplicationCatalog(enumerator: FixedApplicationEnumerator(installedApplications),
+                           lookup: FixedApplicationLookup(installedApplications))
     }
+
+    /// The sample apps already indexed, so a picker shows results without waiting for a scan (snapshots).
+    public static func makeIndexedApplicationCatalog() -> ApplicationCatalog {
+        ApplicationCatalog(enumerator: FixedApplicationEnumerator(installedApplications),
+                           lookup: FixedApplicationLookup(installedApplications),
+                           index: ApplicationIndex(apps: installedApplications))
+    }
+
+    private static let installedApplications = [
+        ("us.zoom.xos", "zoom.us", "/Applications/zoom.us.app"),
+        ("com.tinyspeck.slackmacgap", "Slack", "/Applications/Slack.app"),
+        ("com.apple.Safari", "Safari", "/Applications/Safari.app"),
+        ("com.apple.FaceTime", "FaceTime", "/System/Applications/FaceTime.app"),
+        ("com.apple.systempreferences", "System Settings", "/System/Applications/System Settings.app"),
+        ("com.apple.screenshot.launcher", "Screenshot", "/System/Applications/Utilities/Screenshot.app"),
+    ].map { InstalledApplication(bundleID: $0.0, name: $0.1, url: URL(fileURLWithPath: $0.2)) }
 
     /// Login item service that only remembers the flag.
     public static func makeLoginItemService(enabled: Bool = false) -> any LoginItemService {

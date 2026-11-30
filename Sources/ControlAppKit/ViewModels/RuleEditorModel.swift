@@ -462,6 +462,14 @@ public final class RuleEditorModel {
         }
     }
 
+    /// Adds an application picked in the application picker: it fills `focusedRow` when that row is empty, else
+    /// the first empty row, else it is appended. An app already in a row (case-insensitive bundle ID) is not
+    /// added again. Unlike `apply(_:to:focusedRow:)` the description is left alone.
+    public func addApplication(_ object: [String: String], to draft: inout RuleDraft, focusedRow: Int?) {
+        guard !draft.rows.contains(where: { Self.sameObject($0, object, type: draft.type) }) else { return }
+        insert(object, into: &draft, focusedRow: focusedRow)
+    }
+
     /// Puts `object` into the focused empty row, the first empty row, or a new row. The single row of a NEW
     /// draft still holding the type's default object (e.g. a new time-of-day rule) counts as empty; a saved
     /// rule's row is never overwritten.

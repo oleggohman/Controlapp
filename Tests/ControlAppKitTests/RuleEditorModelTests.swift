@@ -991,4 +991,34 @@ struct RuleEditorModelTests {
         let (_, model) = try makeModel()
         #expect(model.contextOptions.map(\.name) == ["Home", "Work"])
     }
+
+    @Test("a picked application fills the focused blank row, else the first blank one, else is appended")
+    func addApplicationFillsOrAppends() throws {
+        let (_, model) = try makeModel()
+        var rules = draft(.microphoneInUse, rows: [zoom, [:], [:]])
+        model.addApplication(slack, to: &rules, focusedRow: 2)
+        #expect(rules.rows == [zoom, [:], slack])
+
+        model.addApplication(["bundleID": "com.apple.Safari", "name": "Safari"], to: &rules, focusedRow: 0)
+        #expect(rules.rows == [zoom, ["bundleID": "com.apple.Safari", "name": "Safari"], slack])
+
+        let mail = ["bundleID": "com.apple.mail", "name": "Mail"]
+        model.addApplication(mail, to: &rules, focusedRow: nil)
+        #expect(rules.rows.last == mail)
+        #expect(rules.rows.count == 4)
+    }
+
+    @Test("a picked application already in the list (case-insensitive bundle ID) is not added again")
+    func addApplicationSkipsDuplicates() throws {
+        let (_, model) = try makeModel()
+        var rules = draft(.runningApplication, rows: [zoom, [:]])
+        rules.description = ""
+        model.addApplication(["bundleID": "US.ZOOM.XOS", "name": "zoom.us"], to: &rules, focusedRow: 1)
+        #expect(rules.rows == [zoom, [:]])
+        // A picked app never sets a suggested description.
+        model.addApplication(slack, to: &rules, focusedRow: 1)
+        #expect(rules.rows == [zoom, slack])
+        #expect(rules.description.isEmpty)
+        #expect(!rules.descriptionFromSuggestion)
+    }
 }

@@ -14,6 +14,10 @@ public struct RuleEditor: View {
     @State private var isScanning = false
     /// Row whose field was edited or focused last; suggestions fill it when it is empty.
     @State private var focusedRow: Int?
+    /// Open application picker; kept here so its message survives the file panel.
+    @State private var picker: ApplicationPickerModel?
+    /// Row the open picker fills (when still empty); nil adds a row.
+    @State private var pickerRow: Int?
 
     public init(model: RuleEditorModel, draft: RuleDraft, onDone: @escaping () -> Void) {
         self.model = model
@@ -47,6 +51,16 @@ public struct RuleEditor: View {
         .padding(.vertical, CASpacing.l.value)
         .frame(width: 560)
         .background(Color.caSurface)
+        .sheet(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })) {
+            if let picker {
+                ApplicationPicker(model: picker) { object in
+                    model.addApplication(object, to: &draft, focusedRow: pickerRow)
+                    self.picker = nil
+                } onCancel: {
+                    self.picker = nil
+                }
+            }
+        }
     }
 
     /// Everything between the title and the buttons.
@@ -167,7 +181,9 @@ public struct RuleEditor: View {
                 addTitle: info.addRowTitle,
                 listIssue: model.visibleIssue(for: RuleValidationIssue.rowsField, row: nil, in: draft,
                                               showingAll: showAllIssues),
-                onAdd: { draft.addRow() },
+                onAdd: {
+                    if info.isApplication { openPicker(row: nil) } else { draft.addRow() }
+                },
                 onRemove: removeRow,
                 issues: { index in model.visibleIssues(row: index, in: draft, showingAll: showAllIssues) },
                 row: { index in
@@ -241,10 +257,8 @@ public struct RuleEditor: View {
                     .truncationMode(.tail)
                 Spacer(minLength: CASpacing.xs.value)
                 if isBlank {
-                    // TODO(task 7c): ApplicationPicker replaces this placeholder (search by name or pick an .app).
-                    Button("Choose application…") {}
+                    Button("Choose application…") { openPicker(row: row) }
                         .buttonStyle(.ca(.inverted, size: .small))
-                        .disabled(true)
                 }
             }
             .frame(minHeight: 32)
@@ -338,6 +352,13 @@ public struct RuleEditor: View {
         })
     }
 
+    /// Opens the application picker over the current rows; the picked app fills `row` when it is still empty.
+    private func openPicker(row: Int?) {
+        if let row { focusedRow = row }
+        pickerRow = row
+        picker = ApplicationPickerModel(catalog: model.coordinator.applications, existing: draft.rows)
+    }
+
     /// Removes a row and keeps `focusedRow` pointing at the same row.
     private func removeRow(_ index: Int) {
         draft.removeRow(at: index)
@@ -429,7 +450,7 @@ private struct SuggestionChip: View {
 }
 
 /// Icon of an installed app, or the generic application icon when the app is not found.
-private struct ApplicationIcon: View {
+struct ApplicationIcon: View {
     let url: URL?
 
     var body: some View {

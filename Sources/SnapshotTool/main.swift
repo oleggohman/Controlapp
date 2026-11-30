@@ -118,6 +118,28 @@ enum SceneRegistry {
             draft.addRow()
             return AnyView(RuleEditor(model: model, draft: draft) {})
         }),
+        ("rule-editor-microphone-two", {
+            // A new microphone rule with two picked apps: no blank row, "Add application" opens the picker.
+            let model = RuleEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            let draft = RuleDraft(type: .microphoneInUse,
+                                  rows: [["bundleID": "us.zoom.xos", "name": "zoom.us"],
+                                         ["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"]],
+                                  contextID: PreviewFixtures.workID)
+            return AnyView(RuleEditor(model: model, draft: draft) {})
+        }),
+        ("application-picker", {
+            // Query "s" with Slack already in the list: ranked results, folders, highlight, "Added" mark.
+            let model = ApplicationPickerModel(catalog: PreviewFixtures.makeIndexedApplicationCatalog(),
+                                               existing: [["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"]])
+            model.query = "s"
+            return AnyView(ApplicationPicker(model: model, onPick: { _ in }, onCancel: {}))
+        }),
+        ("application-picker-empty", {
+            // No match for the query: the empty-state text.
+            let model = ApplicationPickerModel(catalog: PreviewFixtures.makeIndexedApplicationCatalog())
+            model.query = "Xcode"
+            return AnyView(ApplicationPicker(model: model, onPick: { _ in }, onCancel: {}))
+        }),
         ("actions", {
             let model = ActionEditorModel(coordinator: PreviewFixtures.makeCoordinator())
             model.selectedID = model.rows.first?.id

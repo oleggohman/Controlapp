@@ -132,16 +132,19 @@ public struct FixedApplicationLookup: ApplicationLookup {
 public final class ApplicationCatalog {
     public static let unknownName = "Unknown application"
 
-    public private(set) var index = ApplicationIndex(apps: [])
+    public private(set) var index: ApplicationIndex
 
     @ObservationIgnored private let enumerator: any ApplicationEnumerating
     @ObservationIgnored private let lookup: any ApplicationLookup
     /// Lookup answers per lowercased bundle ID (nil = not found); cleared by `refresh()`.
     @ObservationIgnored private var lookupCache: [String: InstalledApplication?] = [:]
 
-    public init(enumerator: any ApplicationEnumerating, lookup: any ApplicationLookup) {
+    /// `index` seeds the catalog before the first `refresh()` (previews and snapshots); empty by default.
+    public init(enumerator: any ApplicationEnumerating, lookup: any ApplicationLookup,
+                index: ApplicationIndex = ApplicationIndex(apps: [])) {
         self.enumerator = enumerator
         self.lookup = lookup
+        self.index = index
     }
 
     /// Scans the real application folders and asks `NSWorkspace` for the rest.
