@@ -246,11 +246,11 @@
 "Apple Music and Spotify". Design notes kept in "Pause music action" for a possible later plan.
 
 ### Task 9: Verify acceptance criteria
-- [ ] rule with `[us.zoom.xos, com.tinyspeck.slackmacgap, com.microsoft.teams2]` matches when any (incl. helpers) captures; not otherwise
-- [ ] `pauseMusic` pauses Apple Music when playing; no launch when not running
-- [ ] existing configs decode unchanged (ModelCodingTests pass)
-- [ ] run `swift build` and full `swift test --no-parallel`; show output
-- [ ] build the app (`scripts/build-app.sh`) and run it; enable "Microphone" in Evidence Sources (existing install keeps new sources off); confirm status OK
+- [x] rule with `[us.zoom.xos, com.tinyspeck.slackmacgap, com.microsoft.teams2]` matches when any (incl. helpers) captures; not otherwise — added `MicrophoneSourceTests.meetingAppsRuleMatchesTeamsHelperOnly` (three apps vs `com.microsoft.teams2.helper` / unrelated captures); also covered by `helperProcessMatchesListedApp`, `nothingCapturingIsFalse`, `otherAppCapturingIsFalse`, `matchingIsCaseInsensitive`, `AppRuleOwnsTests.helperProcessesMatchByDottedPrefix`, `prefixWithoutDotDoesNotMatch`
+- [x] `pauseMusic` pauses Apple Music when playing; no launch when not running — `PauseMusicActionTests.musicRunning`, `spotifyRunning`, `bothRunning`, `neitherRunning` (no script, no launch), `musicFailure`, `bothFail`, `metadata`; real Music app not scripted (manual, see Post-Completion)
+- [x] existing configs decode unchanged (ModelCodingTests pass) — `✔ Suite "Model coding and defaults" passed`
+- [x] run `swift build` and full `swift test --no-parallel`; show output — `swift build`: `Build complete!`, 0 warnings; `swift test --no-parallel`: `✔ Test run with 435 tests in 57 suites passed`, 0 failures, 0 warnings
+- [x] build the app (`scripts/build-app.sh`) and run it; enable "Microphone" in Evidence Sources (existing install keeps new sources off); confirm status OK — `scripts/build-app.sh` produced `build/ControlApp.app` (release build complete, `codesign --verify --strict` OK; `build/` is gitignored) (launch/UI check skipped - manual, see Post-Completion)
 
 ### Task 10: [Final] Update documentation
 - [ ] README: `microphoneInUse` row in "Rule types" table (parameter `bundleIDs`, helper matching, WebKit/Safari and Chrome-prefix limitations), trigger list mention, note that existing installs must enable the Microphone source; `pauseMusic` row in "Action types" table (Apple Music and Spotify only; Automation permission per app); Permissions section update

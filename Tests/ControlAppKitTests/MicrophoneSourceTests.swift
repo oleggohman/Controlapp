@@ -165,6 +165,15 @@ struct MicrophoneSourceTests {
         #expect(source.matches(micRule("\(zoomID), \(slackID)")) == true)
     }
 
+    /// Acceptance: a rule listing the three meeting apps matches a Teams helper capture and nothing else.
+    @Test func meetingAppsRuleMatchesTeamsHelperOnly() async {
+        let meetingApps = "us.zoom.xos, com.tinyspeck.slackmacgap, com.microsoft.teams2"
+        let (teams, _, _) = await source(capturing: ["com.microsoft.teams2.helper"])
+        #expect(teams.matches(micRule(meetingApps)) == true)
+        let (other, _, _) = await source(capturing: ["com.apple.VoiceMemos", "com.microsoft.teams2x"])
+        #expect(other.matches(micRule(meetingApps)) == false)
+    }
+
     @Test func nothingCapturingIsFalse() async {
         let (source, _, _) = await source(capturing: [])
         #expect(source.matches(micRule("\(zoomID), \(slackID)")) == false)
