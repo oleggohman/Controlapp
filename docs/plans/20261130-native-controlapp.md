@@ -73,11 +73,13 @@ source disabled, or source has no data.
   unconfirmed; with no activation candidate (target already active, e.g. two active contexts after multi mode was
   turned off) the extra contexts are deactivated after the usual two cycles.
 - `minimumConfidence` is clamped to 0.5...1.0 when settings are decoded (same range as the General pane).
+- `updateInterval` is clamped to 1...300 s when settings are decoded (`Settings.updateIntervalRange`, shared with the
+  General pane); `TaskRepeatingTimer` clamps to the same range, so no interval is too long to sleep for.
 
 **Transition** `plan(fromActive: Set<UUID>, toActive: Set<UUID>, tree, actions)`:
 - closure(S) = S ∪ ancestors(S). departures = closure(old) − closure(new), deepest first; arrivals = closure(new) − closure(old), shallowest first.
-- `.both` actions fire in either phase; disabled skipped; actions with a negative or non-finite delay skipped
-  (and reported in the event log at load).
+- `.both` actions fire in either phase; disabled skipped; actions with a negative, non-finite or longer than
+  86400 s delay (`ActionItem.maximumDelay`) skipped (and reported in the event log at load).
 - departure actions sorted by delay **descending**, each scheduled at its own delay; `maxDelay` = largest departure delay;
   arrival actions start after `maxDelay`, sorted ascending by delay, each at `maxDelay + delay`.
 - Launch: restored persistent context set without arrival actions. Manual force: full transition.
@@ -86,6 +88,19 @@ source disabled, or source has no data.
 - Superseded actions: a planned action that has not started is dropped when a later change (transition, context
   moved, context removed) makes it moot — an arrival of a context no longer in closure(active) or no longer in the
   tree, or a departure of a context that is in closure(active) again. Other pending actions are kept.
+- Bounce netting: when a change drops every pending action of a context's arrival phase before any of them had its
+  turn, the context is left out of the departures of the plan made for that change (it was never entered); when it
+  drops every pending action of a departure phase that had not begun, the context is left out of the arrivals (it was
+  never left). Home → Work → Home within Home's departure delay therefore runs nothing; the same holds for moving a
+  context away and back. A phase has "begun" once one of its actions was taken off the queue; then the counterpart
+  runs as usual. A context with no actions for the phase has nothing pending and is never netted out.
+- Lookup at fire time: a pending action is identified by id and read from the current `actions` when its turn comes.
+  It runs in its current form; it is skipped and logged when it no longer exists, is disabled, has an invalid delay,
+  belongs to another context, or no longer fires in the planned phase.
+- Action watchdog: `perform` is raced against a time limit (`withTimeout`); on expiry the coordinator logs an error
+  and goes on with the next action, the abandoned task is cancelled but not waited for. Limit = `actionTimeout`
+  (60 s, injectable), or `ActionHandler.timeLimit(parameter) + 5 s` when that is longer (shell/AppleScript timeout,
+  speech allowance), so self-limiting handlers stop themselves first.
 - Reparenting (`reparentContext`, or `updateContext` with a new parent): if closure(active) changes, departure actions
   run for `closure_old − closure_new` (walked in the old tree) and arrival actions for `closure_new − closure_old`
   (walked in the new tree), with the usual delays; the active set itself is unchanged and no notification is posted.
@@ -106,8 +121,19 @@ WiFi/network change, app launch/terminate notifications (via injectable `Trigger
 
 **AppleScript action**: run out of process with `/usr/bin/osascript -e <script>` through the same command runner,
 optional `timeout` parameter (default 5 s, kill on expiry); a nonzero exit is an error. Never runs on the main actor.
+The runner keeps the first 4 KB of standard error for this call (`runCapturingErrorOutput`; shell rules and shell
+actions still discard all output); a script error throws `ActionError.failed(<that text>)`, `exitStatus` only when
+nothing was printed.
 
-**Speak action**: stopped and reported as failed if speech has not ended after max(10 s, 0.2 s × characters).
+**Speak action**: stopped and reported as failed if speech has not ended after max(30 s, 0.5 s × characters)
+(`SpeakAction.speechTimeout`); the race is `withTimeout`, whose cancellation stops the synthesizer.
+
+**Notification action**: checks the authorization status and throws when not authorized instead of awaiting
+`requestAuthorization` (an unanswered prompt would block the action queue); when undetermined it starts the
+request without waiting. Authorization is requested at coordinator start when notifications are enabled.
+
+**General pane interval**: stepper and field changes are staged in `GeneralSettingsModel.stageUpdateInterval` and
+saved after 300 ms without a further change (macOS reports no begin/end of a held stepper).
 
 ## What Goes Where
 - **Implementation Steps**: code, tests, bundle script, docs in this repo.

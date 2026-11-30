@@ -32,6 +32,9 @@ offscreen and needs no window server permissions.
   and Rules panes show a "Grant access" link.
 - **Automation (Apple Events)**: requested the first time an AppleScript action controls another app.
 - **Notifications**: used for "Switched to …" notices (General → Notifications) and the Notification action.
+  ControlApp asks at launch when the notices are on. A Notification action never waits for the prompt:
+  without permission it fails with a message in the event log (and brings the prompt up if you were
+  never asked), so the next one works once you allow it.
 - The bundle is ad-hoc signed, so its code identity changes with every build. macOS may ask for the
   permissions again after a rebuild.
 
@@ -40,7 +43,8 @@ offscreen and needs no window server permissions.
 All configuration is JSON in `~/Library/Application Support/ControlApp/`:
 `contexts.json`, `rules.json`, `actions.json`, `settings.json`. A save writes all four to temporary
 files first and then renames them into place, so a save that fails leaves the previous one intact. A
-`minimumConfidence` outside 0.5–1.0 is clamped when the settings are read. A file that cannot
+`minimumConfidence` outside 0.5–1.0 or an `updateInterval` outside 1–300 s is clamped when the settings
+are read. A file that cannot
 be read or decoded is renamed to `<name>.json.bak` and replaced by defaults. Advanced → "Reveal in
 Finder" opens the folder.
 
@@ -101,8 +105,25 @@ restored without running arrival actions. Forcing a context runs a full transiti
 
 An action that has not started yet is dropped when a later change makes it moot: an arrival action
 of a context that is no longer active (or was removed), or a departure action of a context that is
-active again. Pending actions of contexts whose state did not change are kept. Actions with a negative
-or non-finite `delay` (possible only in a hand-edited file) never run and are reported in the event log.
+active again. Pending actions of contexts whose state did not change are kept. Actions with a `delay`
+that is negative, not finite or longer than one day (possible only in a hand-edited file) never run and
+are reported in the event log.
+
+Leaving a context and coming back before anything happened runs nothing. When a change drops all
+pending arrival actions of a context before the first of them had its turn, that context counts as
+never entered and its departure actions are skipped in that change; likewise a context whose pending
+departure actions were all dropped counts as never left and its arrival actions are skipped. Example:
+Home → Work → Home within the delay of Home's departure action runs no action at all. Once one action
+of the phase had its turn, the counterpart runs as usual. A context without actions for the phase has
+nothing pending, so its counterpart always runs.
+
+A pending action is looked up again when its turn comes. It runs as it is configured at that moment,
+and it is skipped (with a line in the event log) when it was removed, disabled, or moved to another
+context or phase in the meantime.
+
+An action that does not return is given up on after 60 s, with an error in the event log, and the next
+action starts; the action itself is not stopped. Script and speak actions stop themselves at their own
+limit; for them the wait is that limit plus 5 s when this is longer than 60 s.
 
 Moving a context in the tree while it (or a descendant) is active is a transition too: the departure
 actions of the ancestors it leaves and the arrival actions of the ancestors it enters run; the active
@@ -140,14 +161,15 @@ Names, bundle IDs and other text compare case-insensitively, except the SSID.
 | `quitApplication` | `bundleID` | asks the running app to quit |
 | `openURL` | `url` (with scheme) | opens it with the default handler |
 | `shellScript` | `command`, optional `timeout` (s, default 5) | runs `/bin/sh -c command`; killed on timeout; a nonzero exit is an error |
-| `appleScript` | `script`, optional `timeout` (s, default 5) | runs the script with `/usr/bin/osascript`, outside the app's main thread; killed on timeout; a script error is an error |
-| `speak` | `text` | speaks with the system voice; stopped if it has not finished after 0.2 s per character (at least 10 s) |
+| `appleScript` | `script`, optional `timeout` (s, default 5) | runs the script with `/usr/bin/osascript`, outside the app's main thread; killed on timeout; a script error is an error, reported with the message `osascript` printed |
+| `speak` | `text` | speaks with the system voice; stopped if it has not finished after 0.5 s per character (at least 30 s) |
 | `mute` | `state` (`on` = muted, `off`, `toggle`) | changes the default output device's mute state |
-| `notification` | `title`, optional `body` | posts a user notification |
+| `notification` | `title`, optional `body` | posts a user notification; fails without waiting when the permission is missing |
 | `desktopBackground` | `path` (absolute or `~` image file) | sets the desktop picture on every screen |
 | `wifiPower` | `state` (`on` or `off`) | turns the Wi-Fi radio on or off |
 
-Every action also has `when` (arrival, departure, both), `delay` (0–3600 s), `enabled` and a description.
+Every action also has `when` (arrival, departure, both), `delay` (0–3600 s in the editor; a hand-edited
+file may go up to 86400 s), `enabled` and a description.
 The Actions pane can run an action straight away with "Test action".
 
 ## Not implemented yet
