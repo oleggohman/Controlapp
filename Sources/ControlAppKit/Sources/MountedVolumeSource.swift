@@ -29,10 +29,9 @@ public final class MountedVolumeSource: EvidenceSource {
         volumes = await probe.mountedVolumes()
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        guard rule.type == .mountedVolume, let volumes,
-              let name = HardwareRule.normalized(rule.objects.first?["name"])
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .mountedVolume, let volumes,
+              let name = HardwareRule.normalized(object["name"])
         else { return nil }
         return volumes.contains { HardwareRule.normalized($0.name) == name }
     }

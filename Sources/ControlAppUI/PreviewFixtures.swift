@@ -202,9 +202,9 @@ private final class PreviewEvidenceSource: EvidenceSource, ApplicationSuggesting
         self.fixedApplications = applications
     }
 
-    func matches(_ rule: Rule) -> Bool? {
+    func matches(object: [String: String], type: RuleType) -> Bool? {
         guard status == .ok else { return nil }
-        return matchingTypes.contains(rule.type)
+        return matchingTypes.contains(type)
     }
 
     /// Fixed suggestions so the rule editor has something to offer.

@@ -151,6 +151,30 @@ struct ContextOutlineModelTests {
             + "together with 3 rules and 2 actions. This cannot be undone.")
     }
 
+    @Test("remove confirmation counts only rules that end up without objects, like the removal")
+    func removalSummaryCountsPerObject() throws {
+        let deskObject = ["context": deskID.uuidString]
+        let officeObject = ["context": officeID.uuidString]
+        let homeObject = ["context": home.id.uuidString]
+        let rules = [
+            // Loses Desk but keeps Home → trimmed, not counted.
+            Rule(type: .contextActive, objects: [deskObject, homeObject], contextID: home.id),
+            // Every object is removed → counted.
+            Rule(type: .contextActive, objects: [deskObject, officeObject], contextID: home.id),
+            // Already empty → untouched, not counted.
+            Rule(type: .contextActive, objects: [], contextID: home.id),
+            keyed("a", officeID),
+        ]
+        let (harness, model) = try makeModel(rules: rules)
+        let summary = try #require(model.removalSummary(for: officeID))
+        #expect(summary.ruleCount == 2)
+
+        let before = harness.coordinator.rules.count
+        model.remove(officeID)
+        #expect(before - harness.coordinator.rules.count == summary.ruleCount)
+        #expect(harness.coordinator.rules.first?.objects == [homeObject])
+    }
+
     @Test("remove confirmation for a leaf without rules or actions")
     func removalSummaryLeaf() throws {
         let (_, model) = try makeModel(actions: [action(work.id)])

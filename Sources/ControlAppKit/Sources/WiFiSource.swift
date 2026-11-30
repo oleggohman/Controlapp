@@ -59,15 +59,14 @@ public final class WiFiSource: EvidenceSource {
         nearby = await probe.nearbyNetworks()
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
         guard status == .ok, let current else { return nil }
-        switch rule.type {
+        switch type {
         case .wifiSSID:
-            // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-            guard let ssid = rule.objects.first?["ssid"], !ssid.isEmpty else { return nil }
+            guard let ssid = object["ssid"], !ssid.isEmpty else { return nil }
             return current.contains { $0.ssid == ssid }
         case .wifiBSSID:
-            guard let bssid = Self.normalizedBSSID(rule.objects.first?["bssid"]) else { return nil }
+            guard let bssid = Self.normalizedBSSID(object["bssid"]) else { return nil }
             return current.contains { Self.normalizedBSSID($0.bssid) == bssid }
         default:
             return nil

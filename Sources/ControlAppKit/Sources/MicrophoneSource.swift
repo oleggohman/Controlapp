@@ -53,13 +53,13 @@ public final class MicrophoneSource: EvidenceSource {
         }
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        guard rule.type == .microphoneInUse, let capturing else { return nil }
-        let apps = MicrophoneRule.bundleIDs(of: rule)
-        guard !apps.isEmpty else { return nil }
-        return apps.contains { app in
-            capturing.contains { AppRule.owns(processBundleID: $0, appBundleID: app) }
-        }
+    /// One object = one app (`bundleID`); `SourceRegistry.match` combines the apps of a rule.
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .microphoneInUse, let capturing,
+              let app = object[MicrophoneRule.bundleIDKey]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !app.isEmpty
+        else { return nil }
+        return capturing.contains { AppRule.owns(processBundleID: $0, appBundleID: app) }
     }
 
     public func suggestions() -> [RuleSuggestion] {

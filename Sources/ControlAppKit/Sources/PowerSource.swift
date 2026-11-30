@@ -29,10 +29,9 @@ public final class PowerSource: EvidenceSource {
         state = await probe.powerSource()
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        guard rule.type == .power, let state,
-              let text = HardwareRule.normalized(rule.objects.first?["source"]),
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .power, let state,
+              let text = HardwareRule.normalized(object["source"]),
               let wanted = PowerSourceState(rawValue: text)
         else { return nil }
         return state == wanted

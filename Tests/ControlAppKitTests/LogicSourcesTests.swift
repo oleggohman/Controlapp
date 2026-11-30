@@ -412,7 +412,7 @@ final class StubSource: EvidenceSource {
     func start() { started = true }
     func stop() { started = false }
     func refresh() async { refreshCount += 1 }
-    func matches(_ rule: Rule) -> Bool? { result }
+    func matches(object: [String: String], type: RuleType) -> Bool? { result }
     func rulesDidChange(_ rules: [Rule]) { lastRules = rules }
 }
 
@@ -552,5 +552,5 @@ final class WaitingSource: EvidenceSource {
         log.events.append("\(id.rawValue):end")
     }
 
-    func matches(_ rule: Rule) -> Bool? { nil }
+    func matches(object: [String: String], type: RuleType) -> Bool? { nil }
 }

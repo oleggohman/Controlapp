@@ -30,11 +30,10 @@ public final class MonitorSource: EvidenceSource {
         displays = await probe.connectedDisplays()
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        guard rule.type == .monitor, let displays else { return nil }
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        let name = HardwareRule.normalized(rule.objects.first?["name"])
-        let displayID = HardwareRule.normalized(rule.objects.first?["id"])
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .monitor, let displays else { return nil }
+        let name = HardwareRule.normalized(object["name"])
+        let displayID = HardwareRule.normalized(object["id"])
         guard name != nil || displayID != nil else { return nil }
         return displays.contains { display in
             (name == nil || HardwareRule.normalized(display.name) == name)

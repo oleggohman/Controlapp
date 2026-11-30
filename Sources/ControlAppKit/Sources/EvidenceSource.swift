@@ -26,7 +26,8 @@ public struct RuleSuggestion: Hashable, Sendable {
 /// Something that observes the environment and decides whether rules match.
 ///
 /// Sources are main-actor objects owned by the coordinator. Slow work (processes, network) happens in
-/// `refresh()`, which awaits off-main helpers; `matches(_:)` only reads cached state and must be cheap.
+/// `refresh()`, which awaits off-main helpers; `matches(object:type:)` only reads cached state and must be cheap.
+/// A source answers for ONE object of a rule; `SourceRegistry.match` combines the objects (ANY).
 @MainActor
 public protocol EvidenceSource: AnyObject {
     var id: SourceID { get }
@@ -44,8 +45,9 @@ public protocol EvidenceSource: AnyObject {
     func refresh() async
     /// Rule set changed; sources that probe per rule (scripts, hosts) update what they track. Default: no-op.
     func rulesDidChange(_ rules: [Rule])
-    /// Evaluates `rule` (before `negate`). `nil` when the rule cannot be evaluated: no data yet or bad parameters.
-    func matches(_ rule: Rule) -> Bool?
+    /// Evaluates one object of a rule of `type` (before `negate`). `nil` when the object cannot be evaluated:
+    /// no data yet, a type the source does not handle, or bad parameters.
+    func matches(object: [String: String], type: RuleType) -> Bool?
     /// Rules the user may want to add based on what the source currently sees. Default: none.
     func suggestions() -> [RuleSuggestion]
 }

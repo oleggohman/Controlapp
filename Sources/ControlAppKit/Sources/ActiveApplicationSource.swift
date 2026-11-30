@@ -37,10 +37,9 @@ public final class ActiveApplicationSource: EvidenceSource {
         hasData = true
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        guard rule.type == .activeApplication, hasData,
-              let bundleID = AppRule.normalizedBundleID(rule.objects.first?["bundleID"])
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .activeApplication, hasData,
+              let bundleID = AppRule.normalizedBundleID(object["bundleID"])
         else { return nil }
         return AppRule.normalizedBundleID(frontmost?.bundleID) == bundleID
     }

@@ -17,9 +17,9 @@ public final class ContextEvidenceSource: EvidenceSource {
 
     public init() {}
 
-    public func matches(_ rule: Rule) -> Bool? {
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        guard let text = rule.objects.first?["context"], let contextID = UUID(uuidString: text) else { return nil }
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .contextActive, let text = object["context"], let contextID = UUID(uuidString: text)
+        else { return nil }
         return activeContextIDs.contains(contextID)
     }
 

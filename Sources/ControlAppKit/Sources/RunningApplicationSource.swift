@@ -30,10 +30,9 @@ public final class RunningApplicationSource: EvidenceSource, ApplicationSuggesti
         running = await probe.runningApplications()
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        guard rule.type == .runningApplication, let running,
-              let bundleID = AppRule.normalizedBundleID(rule.objects.first?["bundleID"])
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .runningApplication, let running,
+              let bundleID = AppRule.normalizedBundleID(object["bundleID"])
         else { return nil }
         return running.contains { AppRule.normalizedBundleID($0.bundleID) == bundleID }
     }

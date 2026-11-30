@@ -30,14 +30,13 @@ public final class USBSource: EvidenceSource {
         devices = await probe.usbDevices()
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        guard rule.type == .usbDevice, let devices,
-              let vendor = Self.parseID(rule.objects.first?["vendorID"])
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .usbDevice, let devices,
+              let vendor = Self.parseID(object["vendorID"])
         else { return nil }
         var product: Int?
-        if HardwareRule.normalized(rule.objects.first?["productID"]) != nil {
-            guard let parsed = Self.parseID(rule.objects.first?["productID"]) else { return nil }
+        if HardwareRule.normalized(object["productID"]) != nil {
+            guard let parsed = Self.parseID(object["productID"]) else { return nil }
             product = parsed
         }
         return devices.contains { $0.vendorID == vendor && (product == nil || $0.productID == product) }

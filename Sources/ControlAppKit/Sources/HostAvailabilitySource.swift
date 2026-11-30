@@ -53,7 +53,8 @@ public final class HostAvailabilitySource: EvidenceSource {
     }
 
     public func rulesDidChange(_ rules: [Rule]) {
-        hosts = Set(rules.filter { $0.type == .hostAvailability && $0.enabled }.compactMap(Self.host))
+        hosts = Set(rules.filter { $0.type == .hostAvailability && $0.enabled }
+            .flatMap(\.objects).compactMap(Self.host))
         results = results.filter { hosts.contains($0.key) }
     }
 
@@ -76,14 +77,13 @@ public final class HostAvailabilitySource: EvidenceSource {
         }
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        guard let host = Self.host(of: rule) else { return nil }
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .hostAvailability, let host = Self.host(of: object) else { return nil }
         return results[host]
     }
 
-    private static func host(of rule: Rule) -> String? {
-        // TODO(task 5): track and evaluate every object's host; today only the first object is used.
-        guard let host = rule.objects.first?["host"]?.trimmingCharacters(in: .whitespaces), !host.isEmpty
+    private static func host(of object: [String: String]) -> String? {
+        guard let host = object["host"]?.trimmingCharacters(in: .whitespaces), !host.isEmpty
         else { return nil }
         return host
     }

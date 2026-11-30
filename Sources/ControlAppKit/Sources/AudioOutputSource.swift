@@ -33,10 +33,9 @@ public final class AudioOutputSource: EvidenceSource {
         available = await probe.outputDevices()
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        guard rule.type == .audioOutput, let current,
-              let name = HardwareRule.normalized(rule.objects.first?["name"])
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .audioOutput, let current,
+              let name = HardwareRule.normalized(object["name"])
         else { return nil }
         return HardwareRule.normalized(current.name) == name
     }

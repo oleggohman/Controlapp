@@ -26,7 +26,8 @@ public final class ShellScriptSource: EvidenceSource {
     }
 
     public func rulesDidChange(_ rules: [Rule]) {
-        commands = Set(rules.filter { $0.type == .shellScript && $0.enabled }.compactMap(Self.command))
+        commands = Set(rules.filter { $0.type == .shellScript && $0.enabled }
+            .flatMap(\.objects).compactMap(Self.command))
         results = results.filter { commands.contains($0.key) }
     }
 
@@ -55,14 +56,13 @@ public final class ShellScriptSource: EvidenceSource {
         }
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        guard let command = Self.command(of: rule) else { return nil }
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .shellScript, let command = Self.command(of: object) else { return nil }
         return results[command]
     }
 
-    private static func command(of rule: Rule) -> String? {
-        // TODO(task 5): track and evaluate every object's command; today only the first object is used.
-        guard let command = rule.objects.first?["command"], !command.trimmingCharacters(in: .whitespaces).isEmpty
+    private static func command(of object: [String: String]) -> String? {
+        guard let command = object["command"], !command.trimmingCharacters(in: .whitespaces).isEmpty
         else { return nil }
         return command
     }

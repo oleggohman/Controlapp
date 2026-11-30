@@ -26,11 +26,11 @@ public final class TimeOfDaySource: EvidenceSource {
     /// Index + 1 = `Calendar` weekday number (1 = Sunday).
     static let weekdayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
 
-    public func matches(_ rule: Rule) -> Bool? {
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        guard let day = rule.objects.first?["day"]?.lowercased(), Self.dayValues.contains(day),
-              let start = Self.minutes(rule.objects.first?["start"]),
-              let end = Self.minutes(rule.objects.first?["end"])
+    /// Each object is one range (`day`, `start`, `end`).
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .timeOfDay, let day = object["day"]?.lowercased(), Self.dayValues.contains(day),
+              let start = Self.minutes(object["start"]),
+              let end = Self.minutes(object["end"])
         else { return nil }
 
         let date = now()

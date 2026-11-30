@@ -345,22 +345,17 @@ public final class ControlAppCoordinator {
         contextsDidChange()
     }
 
-    /// Removes the context and its subtree, plus every rule and action referring to them, and clears
-    /// them from the default, persistent, active and forced sets. No actions run, and pending actions of
-    /// the removed contexts are dropped. Returns the removed IDs.
+    /// Removes the context and its subtree, plus every rule and action on them, and clears them from the
+    /// default, persistent, active and forced sets. "Context is active" rules lose the objects referring
+    /// to them and go only when no object is left (see `rulesAfterRemoving`). No actions run, and pending
+    /// actions of the removed contexts are dropped. Returns the removed IDs.
     @discardableResult
     public func removeContext(_ contextID: UUID) -> [UUID] {
         let removed = tree.remove(contextID)
         guard !removed.isEmpty else { return [] }
         let removedSet = Set(removed)
 
-        rules.removeAll { rule in
-            if removedSet.contains(rule.contextID) { return true }
-            // TODO(task 5): drop only the objects referencing a removed context; today the first object decides.
-            guard rule.type == .contextActive, let text = rule.objects.first?["context"],
-                  let referenced = UUID(uuidString: text) else { return false }
-            return removedSet.contains(referenced)
-        }
+        rules = Self.rulesAfterRemoving(contexts: removedSet, from: rules).kept
         actions.removeAll { removedSet.contains($0.contextID) }
         if let defaultID = settings.defaultContextID, removedSet.contains(defaultID) {
             settings.defaultContextID = nil
@@ -375,6 +370,27 @@ public final class ControlAppCoordinator {
         log("Removed \(removed.count) context(s)")
         contextsDidChange()
         return removed
+    }
+
+    /// `rules` once the contexts in `removed` are gone: rules on them are dropped; "context is active" rules
+    /// lose the objects referring to them and are dropped only when that leaves no object (a rule that had
+    /// none to begin with is kept). `removedCount` is the number of dropped rules.
+    nonisolated static func rulesAfterRemoving(
+        contexts removed: Set<UUID>, from rules: [Rule]
+    ) -> (kept: [Rule], removedCount: Int) {
+        var kept: [Rule] = []
+        for var rule in rules where !removed.contains(rule.contextID) {
+            if rule.type == .contextActive {
+                let remaining = rule.objects.filter { object in
+                    guard let text = object["context"], let referenced = UUID(uuidString: text) else { return true }
+                    return !removed.contains(referenced)
+                }
+                if remaining.isEmpty, !rule.objects.isEmpty { continue }
+                rule.objects = remaining
+            }
+            kept.append(rule)
+        }
+        return (kept, rules.count - kept.count)
     }
 
     /// Runs the transition implied by an edit of the tree: ancestors of active contexts that are no longer

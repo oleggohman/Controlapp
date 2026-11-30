@@ -102,9 +102,8 @@ public final class IPAddressSource: EvidenceSource {
         addresses = await probe.interfaceAddresses()
     }
 
-    public func matches(_ rule: Rule) -> Bool? {
-        // TODO(task 5): evaluate every object (ANY); today only the first object is used.
-        guard let addresses, let text = rule.objects.first?["network"], let network = IPNetwork(text)
+    public func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard type == .ipAddress, let addresses, let text = object["network"], let network = IPNetwork(text)
         else { return nil }
         return addresses.contains { network.contains($0.address) }
     }

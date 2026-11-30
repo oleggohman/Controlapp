@@ -34,14 +34,31 @@ public final class SourceRegistry {
         sources.first { $0.ruleTypes.contains(ruleType) }
     }
 
-    /// Evaluates `rule` (before `negate`). `nil` when no source handles the type, the source is disabled,
-    /// its status is not `.ok`, or the source has no data for the rule.
+    /// Evaluates `rule` (before `negate`): it matches when ANY of its objects matches (see `anyMatch`).
+    /// `nil` when no source handles the type, the source is disabled, its status is not `.ok`, or the
+    /// objects give no definite answer.
     public func match(_ rule: Rule, enabledSources: Set<SourceID>) -> Bool? {
         guard let source = source(for: rule.type),
               enabledSources.contains(source.id),
               source.status == .ok
         else { return nil }
-        return source.matches(rule)
+        return Self.anyMatch(rule.objects) { source.matches(object: $0, type: rule.type) }
+    }
+
+    /// Kleene OR over the per-object results: any `true` → `true`; else any `nil` → `nil`; else `false`.
+    /// An empty list cannot be evaluated → `nil`.
+    public static func anyMatch(
+        _ objects: [[String: String]], _ matches: ([String: String]) -> Bool?
+    ) -> Bool? {
+        var unknown = objects.isEmpty
+        for object in objects {
+            switch matches(object) {
+            case true?: return true
+            case nil: unknown = true
+            case false?: break
+            }
+        }
+        return unknown ? nil : false
     }
 
     /// `match` bound to `enabledSources`, shaped for `ConfidenceEngine.guesses(rules:isMatch:tree:)`.

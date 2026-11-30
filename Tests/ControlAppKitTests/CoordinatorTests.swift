@@ -23,8 +23,8 @@ final class KeyedSource: EvidenceSource {
     func refresh() async { refreshCount += 1 }
     func rulesDidChange(_ rules: [Rule]) { lastRules = rules }
 
-    func matches(_ rule: Rule) -> Bool? {
-        guard let key = rule.objects.first?["key"] else { return nil }
+    func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard let key = object["key"] else { return nil }
         return matchingKeys.contains(key)
     }
 }
@@ -484,6 +484,41 @@ struct CoordinatorTests {
         #expect(saved.rules == [workRule])
         #expect(saved.actions == [workAction])
         #expect(saved.settings.defaultContextID == nil)
+    }
+
+    @Test("removing a context drops only the context-active objects that refer to it")
+    func removeContextDropsReferencingObjects() async throws {
+        let office = ContextItem(parentID: home.id, name: "Office")
+        let gym = ContextItem(name: "Gym")
+        let homeObject = ["context": home.id.uuidString]
+        let officeObject = ["context": office.id.uuidString]
+        let gymObject = ["context": gym.id.uuidString]
+        let badObject = ["context": "nope"]
+        // Mixed: loses the Office object but keeps Gym.
+        let mixed = Rule(type: .contextActive, objects: [officeObject, gymObject], contextID: work.id)
+        // Every object refers to the removed subtree → the rule goes.
+        let onlyRemoved = Rule(type: .contextActive, objects: [homeObject, officeObject], contextID: work.id)
+        // Unparseable objects stay with the surviving ones.
+        let withBad = Rule(type: .contextActive, objects: [badObject, homeObject], contextID: gym.id)
+        // Nothing to drop: an already-empty rule is not touched.
+        let empty = Rule(type: .contextActive, objects: [], contextID: work.id)
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, office, work, gym],
+            rules: [mixed, onlyRemoved, withBad, empty, keyedRule("h", home.id)],
+            settings: testSettings()
+        ))
+        let coordinator = harness.coordinator!
+        await coordinator.start()
+
+        coordinator.removeContext(home.id)
+
+        var trimmedMixed = mixed
+        trimmedMixed.objects = [gymObject]
+        var trimmedBad = withBad
+        trimmedBad.objects = [badObject]
+        #expect(coordinator.rules == [trimmedMixed, trimmedBad, empty])
+        #expect(harness.store.load().configuration.rules == [trimmedMixed, trimmedBad, empty])
+        #expect(harness.source.lastRules == [trimmedMixed, trimmedBad, empty])
     }
 
     @Test("edits are persisted and rule edits reach the sources")
