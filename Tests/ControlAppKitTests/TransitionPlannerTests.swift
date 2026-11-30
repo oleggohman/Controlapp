@@ -148,10 +148,11 @@ struct TransitionPlannerTests {
         #expect(plan.map(\.fireAfter) == [0, 1])
     }
 
-    @Test("Actions with a negative or non-finite delay are skipped")
+    @Test("Actions with a negative, non-finite or absurdly long delay are skipped")
     func invalidDelaysSkipped() {
         let actions = [
             action(office, .departure, delay: .nan, "out-nan"),
+            action(office, .departure, delay: 1e19, "out-huge"),
             action(office, .departure, delay: -3, "out-negative"),
             action(office, .departure, delay: 1, "out-ok"),
             action(kitchen, .arrival, delay: .infinity, "in-infinite"),

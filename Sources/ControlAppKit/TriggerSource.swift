@@ -91,8 +91,10 @@ public final class TaskRepeatingTimer: RepeatingTimer {
 
     public func start(interval: TimeInterval, _ handler: @escaping @MainActor () async -> Void) {
         stop()
-        // Guard against zero/negative intervals spinning the main actor.
-        let seconds = interval.isFinite ? max(1, interval) : 10
+        // Guard against zero/negative intervals spinning the main actor and against intervals too long
+        // to sleep for (`Duration` traps on them).
+        let range = Settings.updateIntervalRange
+        let seconds = interval.isFinite ? min(max(range.lowerBound, interval), range.upperBound) : 10
         task = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(seconds))

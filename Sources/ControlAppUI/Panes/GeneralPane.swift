@@ -20,12 +20,11 @@ public struct GeneralPane: View {
 /// The pane's cards without header or scrolling; rendered on its own by the snapshot tool.
 public struct GeneralPaneContent: View {
     @Bindable private var model: GeneralSettingsModel
-    /// Values while the slider is dragged or the stepper is held; saved once when the gesture ends
-    /// instead of rewriting the configuration at every step.
+    /// Value while the slider is dragged; saved once when the drag ends instead of rewriting the
+    /// configuration at every step. (The interval has no such state: macOS reports no begin or end for
+    /// a held stepper, so the model debounces it, see `stageUpdateInterval`.)
     @State private var thresholdDraft: Double?
-    @State private var intervalDraft: TimeInterval?
     @State private var isEditingThreshold = false
-    @State private var isEditingInterval = false
 
     public init(model: GeneralSettingsModel) {
         self.model = model
@@ -170,14 +169,8 @@ public struct GeneralPaneContent: View {
 
     private var steppedInterval: Binding<TimeInterval> {
         Binding(
-            get: { intervalDraft ?? model.updateInterval },
-            set: { newValue in
-                if isEditingInterval {
-                    intervalDraft = newValue
-                } else {
-                    model.updateInterval = newValue
-                }
-            }
+            get: { model.displayedUpdateInterval },
+            set: { model.stageUpdateInterval($0) }
         )
     }
 
@@ -197,14 +190,8 @@ public struct GeneralPaneContent: View {
                     .czInputChrome(focused: false)
                 Text("s")
                     .foregroundStyle(Color.czSecondaryText)
-                Stepper("Seconds", value: steppedInterval, in: GeneralSettingsModel.intervalRange, step: 1) { editing in
-                    isEditingInterval = editing
-                    if !editing, let draft = intervalDraft {
-                        model.updateInterval = draft
-                        intervalDraft = nil
-                    }
-                }
-                .labelsHidden()
+                Stepper("Seconds", value: steppedInterval, in: GeneralSettingsModel.intervalRange, step: 1)
+                    .labelsHidden()
             }
         }
     }

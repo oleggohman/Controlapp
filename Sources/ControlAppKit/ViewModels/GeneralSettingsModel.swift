@@ -34,17 +34,26 @@ public final class GeneralSettingsModel {
     /// Allowed minimum confidence for switching.
     public static let thresholdRange: ClosedRange<Double> = Settings.minimumConfidenceRange
     /// Allowed seconds between periodic evaluations.
-    public static let intervalRange: ClosedRange<TimeInterval> = 1...300
+    public static let intervalRange: ClosedRange<TimeInterval> = Settings.updateIntervalRange
 
     /// Why the last start-at-login change failed; nil after a success.
     public private(set) var loginItemError: String?
 
     @ObservationIgnored public let coordinator: ControlAppCoordinator
     @ObservationIgnored private let loginItems: any LoginItemService
+    @ObservationIgnored private let intervalCommitDelay: Duration
+    @ObservationIgnored private var intervalCommit: Task<Void, Never>?
+    /// Interval chosen in the UI but not saved yet.
+    private var stagedUpdateInterval: TimeInterval?
 
-    public init(coordinator: ControlAppCoordinator, loginItems: any LoginItemService) {
+    /// `intervalCommitDelay` is how long `stageUpdateInterval` waits for further changes before saving.
+    public init(
+        coordinator: ControlAppCoordinator, loginItems: any LoginItemService,
+        intervalCommitDelay: Duration = .milliseconds(300)
+    ) {
         self.coordinator = coordinator
         self.loginItems = loginItems
+        self.intervalCommitDelay = intervalCommitDelay
     }
 
     private var settings: Settings { coordinator.settings }
@@ -71,6 +80,33 @@ public final class GeneralSettingsModel {
     public var updateInterval: TimeInterval {
         get { Self.clamp(settings.updateInterval, to: Self.intervalRange) }
         set { update { $0.updateInterval = Self.clamp(newValue, to: Self.intervalRange) } }
+    }
+
+    /// The interval to show: the staged value while one is waiting to be saved.
+    public var displayedUpdateInterval: TimeInterval {
+        stagedUpdateInterval ?? updateInterval
+    }
+
+    /// Takes a new interval from a control that changes in quick steps (a held stepper) and saves it once
+    /// no further change has arrived for the commit delay, instead of rewriting the configuration and
+    /// restarting the timer at every step.
+    public func stageUpdateInterval(_ value: TimeInterval) {
+        stagedUpdateInterval = Self.clamp(value, to: Self.intervalRange)
+        intervalCommit?.cancel()
+        intervalCommit = Task { [weak self, intervalCommitDelay] in
+            try? await Task.sleep(for: intervalCommitDelay)
+            guard !Task.isCancelled else { return }
+            self?.commitStagedUpdateInterval()
+        }
+    }
+
+    /// Saves the staged interval now; does nothing when none is staged.
+    public func commitStagedUpdateInterval() {
+        intervalCommit?.cancel()
+        intervalCommit = nil
+        guard let staged = stagedUpdateInterval else { return }
+        stagedUpdateInterval = nil
+        updateInterval = staged
     }
 
     // MARK: Default context

@@ -59,8 +59,12 @@ public struct ActionItem: Identifiable, Codable, Hashable, Sendable {
         self.description = description
     }
 
-    /// False for a negative or non-finite delay (possible only in a hand-edited file); such actions never run.
+    /// Longest delay an action may have (one day). The editor allows less; this bounds hand-edited files.
+    public static let maximumDelay: TimeInterval = 86_400
+
+    /// False for a negative, non-finite or longer than `maximumDelay` delay (possible only in a hand-edited
+    /// file); such actions never run.
     public var hasValidDelay: Bool {
-        delay.isFinite && delay >= 0
+        delay.isFinite && delay >= 0 && delay <= Self.maximumDelay
     }
 }

@@ -11,6 +11,8 @@ public enum MenuBarDisplay: String, Codable, CaseIterable, Hashable, Sendable {
 public struct Settings: Codable, Hashable, Sendable {
     /// Allowed `minimumConfidence`; stored values outside it are clamped when decoding.
     public static let minimumConfidenceRange: ClosedRange<Double> = 0.5...1.0
+    /// Allowed `updateInterval` in seconds; stored values outside it are clamped when decoding.
+    public static let updateIntervalRange: ClosedRange<TimeInterval> = 1...300
 
     public var enableSwitching = true
     public var switchSmoothing = true
@@ -53,7 +55,10 @@ public struct Settings: Codable, Hashable, Sendable {
             try c.decodeIfPresent(Bool.self, forKey: .restorePersistentContext) ?? d.restorePersistentContext
         persistentContextIDs =
             try c.decodeIfPresent(Set<UUID>.self, forKey: .persistentContextIDs) ?? d.persistentContextIDs
-        updateInterval = try c.decodeIfPresent(TimeInterval.self, forKey: .updateInterval) ?? d.updateInterval
+        let interval = try c.decodeIfPresent(TimeInterval.self, forKey: .updateInterval) ?? d.updateInterval
+        // A hand-edited 0 would evaluate non-stop; a huge value cannot be slept for.
+        let intervalRange = Self.updateIntervalRange
+        updateInterval = min(max(interval, intervalRange.lowerBound), intervalRange.upperBound)
         menuBarDisplay = try c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay) ?? d.menuBarDisplay
         enabledSources = try c.decodeIfPresent(Set<SourceID>.self, forKey: .enabledSources) ?? d.enabledSources
         notificationsEnabled =

@@ -27,12 +27,14 @@ struct GeneralSettingsModelTests {
     let work = ContextItem(name: "Work")
 
     private func makeModel(
-        contexts: [ContextItem] = [], settings: Settings = Settings()
+        contexts: [ContextItem] = [], settings: Settings = Settings(),
+        intervalCommitDelay: Duration = .seconds(60)
     ) throws -> (CoordinatorHarness, GeneralSettingsModel, FakeLoginItemService) {
         let harness = try CoordinatorHarness(configuration: Configuration(
             contexts: contexts, rules: [], actions: [], settings: settings))
         let loginItems = FakeLoginItemService()
-        let model = GeneralSettingsModel(coordinator: harness.coordinator, loginItems: loginItems)
+        let model = GeneralSettingsModel(
+            coordinator: harness.coordinator, loginItems: loginItems, intervalCommitDelay: intervalCommitDelay)
         return (harness, model, loginItems)
     }
 
@@ -75,6 +77,54 @@ struct GeneralSettingsModelTests {
         model.updateInterval = 30
         #expect(harness.timer.interval == 30)
         harness.coordinator.stop()
+    }
+
+    @Test("a staged interval is shown at once but not saved while changes keep coming")
+    func stagedIntervalIsNotSavedAtOnce() throws {
+        let (harness, model, _) = try makeModel()
+        // What a held stepper does: one change per auto-repeat step.
+        for value in stride(from: 11.0, through: 27.0, by: 1) {
+            model.stageUpdateInterval(value)
+        }
+        #expect(model.displayedUpdateInterval == 27)
+        #expect(harness.coordinator.settings.updateInterval == 10)
+        #expect(harness.store.load().configuration.settings.updateInterval == 10)
+
+        model.commitStagedUpdateInterval()
+        #expect(model.displayedUpdateInterval == 27)
+        #expect(harness.coordinator.settings.updateInterval == 27)
+        #expect(harness.store.load().configuration.settings.updateInterval == 27)
+    }
+
+    @Test("a staged interval is saved once the changes stop")
+    func stagedIntervalIsSavedWhenIdle() async throws {
+        let (harness, model, _) = try makeModel(intervalCommitDelay: .milliseconds(30))
+        await harness.coordinator.start()
+        model.stageUpdateInterval(20)
+        model.stageUpdateInterval(21)
+        model.stageUpdateInterval(22)
+        #expect(harness.timer.interval == 10)
+
+        for _ in 0..<200 where harness.coordinator.settings.updateInterval != 22 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(harness.coordinator.settings.updateInterval == 22)
+        #expect(harness.timer.interval == 22)
+        #expect(model.displayedUpdateInterval == 22)
+        harness.coordinator.stop()
+    }
+
+    @Test("staged intervals are clamped and committing with nothing staged changes nothing")
+    func stagedIntervalClamped() throws {
+        let (harness, model, _) = try makeModel()
+        model.commitStagedUpdateInterval()
+        #expect(harness.coordinator.settings.updateInterval == 10)
+        model.stageUpdateInterval(999)
+        #expect(model.displayedUpdateInterval == 300)
+        model.stageUpdateInterval(.nan)
+        #expect(model.displayedUpdateInterval == 1)
+        model.commitStagedUpdateInterval()
+        #expect(harness.coordinator.settings.updateInterval == 1)
     }
 
     // MARK: Simple settings

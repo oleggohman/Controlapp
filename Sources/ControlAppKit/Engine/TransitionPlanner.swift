@@ -27,7 +27,7 @@ public struct ScheduledAction: Hashable, Sendable {
 /// - Departure actions are sorted by delay descending, each firing at its own delay.
 /// - Arrival actions start after the largest departure delay, sorted by delay ascending.
 /// - Ties keep the tree walk order (then the order of `actions`). Disabled actions and actions whose
-///   delay is negative or not finite are skipped.
+///   delay is negative, not finite or longer than `ActionItem.maximumDelay` are skipped.
 public enum TransitionPlanner {
     public static func plan(
         fromActive: Set<UUID>,
@@ -81,14 +81,19 @@ public enum TransitionPlanner {
     /// Enabled actions of `contexts` that fire in `phase`, grouped in context order.
     private static func collect(_ actions: [ActionItem], contexts: [UUID], phase: TransitionPhase) -> [ActionItem] {
         contexts.flatMap { contextID in
-            actions.filter { action in
-                guard action.enabled, action.hasValidDelay, action.contextID == contextID else { return false }
-                switch action.when {
-                case .both: return true
-                case .arrival: return phase == .arrival
-                case .departure: return phase == .departure
-                }
-            }
+            actions.filter { $0.contextID == contextID && $0.fires(in: phase) }
+        }
+    }
+}
+
+extension ActionItem {
+    /// Whether the action may run in `phase`: enabled, with a valid delay, and set to fire in that phase.
+    func fires(in phase: TransitionPhase) -> Bool {
+        guard enabled, hasValidDelay else { return false }
+        switch when {
+        case .both: return true
+        case .arrival: return phase == .arrival
+        case .departure: return phase == .departure
         }
     }
 }

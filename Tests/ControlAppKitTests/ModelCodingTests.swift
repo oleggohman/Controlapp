@@ -69,6 +69,21 @@ struct ModelCodingTests {
         #expect(action.enabled)
     }
 
+    @Test("a delay is valid from 0 to one day")
+    func actionDelayBounds() {
+        func isValid(_ delay: TimeInterval) -> Bool {
+            ActionItem(type: ActionType("speak"), contextID: UUID(), delay: delay).hasValidDelay
+        }
+        #expect(isValid(0))
+        #expect(isValid(86_400))
+        #expect(!isValid(86_401))
+        // Finite, but more seconds than `Duration` can hold.
+        #expect(!isValid(1e19))
+        #expect(!isValid(-1))
+        #expect(!isValid(.nan))
+        #expect(!isValid(.infinity))
+    }
+
     @Test("ActionWhen encodes as stable strings")
     func actionWhenRawValues() throws {
         let data = try JSONEncoder().encode([ActionWhen.arrival, .departure, .both])
@@ -126,6 +141,19 @@ struct ModelCodingTests {
         #expect(try decoded("0.1") == 0.5)
         #expect(try decoded("-2") == 0.5)
         #expect(try decoded("0.8") == 0.8)
+    }
+
+    @Test("Settings decoding clamps the update interval to its allowed range")
+    func settingsClampsUpdateInterval() throws {
+        func decoded(_ value: String) throws -> TimeInterval {
+            let json = "{\"updateInterval\":\(value)}"
+            return try JSONDecoder().decode(Settings.self, from: Data(json.utf8)).updateInterval
+        }
+        #expect(try decoded("1e19") == 300)
+        #expect(try decoded("301") == 300)
+        #expect(try decoded("0") == 1)
+        #expect(try decoded("-5") == 1)
+        #expect(try decoded("30") == 30)
     }
 
     @Test("Settings decoding fills missing keys with defaults")
