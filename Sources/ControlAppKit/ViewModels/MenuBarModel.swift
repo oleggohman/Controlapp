@@ -16,7 +16,7 @@ public struct MenuBarForceEntry: Identifiable, Hashable, Sendable {
 }
 
 /// Backs the menu-bar extra: label (icon colour + title), header with the active contexts,
-/// "Force context" entries, sticky and switching toggles and "Evaluate now".
+/// "Force context" entries, sticky and switching toggles, "Evaluate now" and "Check for Updates…".
 @MainActor
 @Observable
 public final class MenuBarModel {
@@ -26,9 +26,12 @@ public final class MenuBarModel {
     public static let indentUnit = "    "
 
     @ObservationIgnored public let coordinator: ControlAppCoordinator
+    /// Shared with the General pane; nil disables "Check for Updates…".
+    @ObservationIgnored public let updates: UpdatesSettingsModel?
 
-    public init(coordinator: ControlAppCoordinator) {
+    public init(coordinator: ControlAppCoordinator, updates: UpdatesSettingsModel? = nil) {
         self.coordinator = coordinator
+        self.updates = updates
     }
 
     private var tree: ContextTree { coordinator.tree }
@@ -131,5 +134,19 @@ public final class MenuBarModel {
     /// Re-evaluates the rules immediately.
     public func evaluateNow() async {
         await coordinator.tick()
+    }
+
+    // MARK: Updates
+
+    public let checkForUpdatesTitle = "Check for Updates…"
+
+    /// False while a check or an update session is in progress, or without an updater.
+    public var canCheckForUpdates: Bool {
+        updates?.canCheckForUpdates ?? false
+    }
+
+    /// Starts a user-initiated check; does nothing while a check is not possible.
+    public func checkForUpdates() {
+        updates?.checkForUpdates()
     }
 }

@@ -8,7 +8,7 @@ public extension MainWindow {
 }
 
 /// Menu of the menu-bar extra (`.menu` style): active contexts, Force context, sticky and switching
-/// toggles, Evaluate now, Open ControlApp… and Quit.
+/// toggles, Evaluate now, Check for Updates…, Open ControlApp… and Quit.
 public struct MenuBarContent: View {
     @Bindable private var model: MenuBarModel
     @Environment(\.openWindow) private var openWindow
@@ -46,6 +46,12 @@ public struct MenuBarContent: View {
         }
         .keyboardShortcut("e")
         Divider()
+        Button(model.checkForUpdatesTitle) {
+            // A menu-bar app is not active; bring it forward so Sparkle's dialog shows on top.
+            NSApp.activate()
+            model.checkForUpdates()
+        }
+        .disabled(!model.canCheckForUpdates)
         Button("Open ControlApp…") {
             openWindow(id: MainWindow.sceneID)
             NSApp.activate()
@@ -127,6 +133,7 @@ public struct MenuBarPreview: View {
                 row(model.switchingToggleTitle)
                 row("Evaluate now", shortcut: "⌘E")
                 separator
+                row(model.checkForUpdatesTitle, enabled: model.canCheckForUpdates)
                 row("Open ControlApp…", shortcut: "⌘,")
                 row("Quit ControlApp", shortcut: "⌘Q")
             }

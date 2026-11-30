@@ -1,33 +1,40 @@
 import SwiftUI
 import ControlAppKit
 
-/// Switching behaviour, default context and app preferences.
+/// Switching behaviour, default context, app preferences and software updates.
 public struct GeneralPane: View {
     @Bindable private var model: GeneralSettingsModel
+    private let updates: UpdatesSettingsModel
 
-    public init(model: GeneralSettingsModel) {
+    public init(model: GeneralSettingsModel, updates: UpdatesSettingsModel) {
         self.model = model
+        self.updates = updates
     }
 
     public var body: some View {
         PaneContainer(.general) {
-            GeneralPaneContent(model: model)
+            GeneralPaneContent(model: model, updates: updates)
         }
-        .onAppear { model.refreshLoginItemStatus() }
+        .onAppear {
+            model.refreshLoginItemStatus()
+            updates.refresh()
+        }
     }
 }
 
 /// The pane's cards without header or scrolling; rendered on its own by the snapshot tool.
 public struct GeneralPaneContent: View {
     @Bindable private var model: GeneralSettingsModel
+    @Bindable private var updates: UpdatesSettingsModel
     /// Value while the slider is dragged; saved once when the drag ends instead of rewriting the
     /// configuration at every step. (The interval has no such state: macOS reports no begin or end for
     /// a held stepper, so the model debounces it, see `stageUpdateInterval`.)
     @State private var thresholdDraft: Double?
     @State private var isEditingThreshold = false
 
-    public init(model: GeneralSettingsModel) {
+    public init(model: GeneralSettingsModel, updates: UpdatesSettingsModel) {
         self.model = model
+        self.updates = updates
     }
 
     public var body: some View {
@@ -35,6 +42,7 @@ public struct GeneralPaneContent: View {
             switchingCard
             defaultContextCard
             applicationCard
+            updatesCard
         }
     }
 
@@ -114,6 +122,31 @@ public struct GeneralPaneContent: View {
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .fixedSize()
+                }
+            }
+        }
+    }
+
+    private var updatesCard: some View {
+        CZCard("Updates") {
+            SettingsRows {
+                Toggle(isOn: $updates.automaticallyChecksForUpdates) {
+                    SettingLabel("Check for updates automatically",
+                                 caption: "Look for a new version once a day and ask before installing it.")
+                }
+                Toggle(isOn: $updates.automaticallyDownloadsUpdates) {
+                    SettingLabel("Install updates automatically",
+                                 caption: "Download and install new versions without asking.")
+                }
+                .disabled(!updates.canChangeAutomaticDownloads)
+                HStack(spacing: CZSpacing.s.value) {
+                    SettingLabel("Software update", caption: updates.lastCheckText)
+                    Spacer(minLength: CZSpacing.s.value)
+                    Button("Check Now") {
+                        updates.checkForUpdates()
+                    }
+                    .buttonStyle(.cz(.secondary, size: .small))
+                    .disabled(!updates.canCheckForUpdates)
                 }
             }
         }

@@ -8,7 +8,9 @@ import ControlAppUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let coordinator = ControlAppCoordinator.live()
     let loginItems: any LoginItemService = MainAppLoginItemService()
-    private(set) lazy var menuBarModel = MenuBarModel(coordinator: coordinator)
+    /// Starts Sparkle's scheduled checks; shared by the General pane and the menu.
+    let updates = UpdatesSettingsModel(controller: SparkleUpdateController())
+    private(set) lazy var menuBarModel = MenuBarModel(coordinator: coordinator, updates: updates)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { await coordinator.start() }
@@ -34,7 +36,11 @@ struct ControlAppMain: App {
         .menuBarExtraStyle(.menu)
 
         Window("ControlApp", id: MainWindow.sceneID) {
-            MainWindow(coordinator: appDelegate.coordinator, loginItems: appDelegate.loginItems)
+            MainWindow(
+                coordinator: appDelegate.coordinator,
+                loginItems: appDelegate.loginItems,
+                updates: appDelegate.updates
+            )
         }
         .defaultLaunchBehavior(.suppressed)
         .windowResizability(.contentMinSize)

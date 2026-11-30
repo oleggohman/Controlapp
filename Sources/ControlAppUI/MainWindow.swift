@@ -8,6 +8,7 @@ public struct MainWindow: View {
     private let coordinator: ControlAppCoordinator
     @State private var selection: MainPane
     @State private var generalModel: GeneralSettingsModel
+    private let updatesModel: UpdatesSettingsModel
     @State private var contextsModel: ContextOutlineModel
     @State private var rulesModel: RuleEditorModel
     @State private var actionsModel: ActionEditorModel
@@ -17,9 +18,11 @@ public struct MainWindow: View {
     public init(
         coordinator: ControlAppCoordinator,
         loginItems: any LoginItemService,
+        updates: UpdatesSettingsModel,
         selection: MainPane = .general
     ) {
         self.coordinator = coordinator
+        updatesModel = updates
         _selection = State(initialValue: selection)
         _generalModel = State(initialValue: GeneralSettingsModel(coordinator: coordinator, loginItems: loginItems))
         _contextsModel = State(initialValue: ContextOutlineModel(coordinator: coordinator))
@@ -46,7 +49,7 @@ public struct MainWindow: View {
     private var content: some View {
         switch selection {
         case .general:
-            GeneralPane(model: generalModel)
+            GeneralPane(model: generalModel, updates: updatesModel)
         case .contexts:
             ContextsPane(model: contextsModel)
         case .rules:

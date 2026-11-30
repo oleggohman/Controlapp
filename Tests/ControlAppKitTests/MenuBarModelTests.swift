@@ -151,6 +151,36 @@ struct MenuBarModelTests {
         #expect(harness.coordinator.settings.enableSwitching)
     }
 
+    // MARK: Updates
+
+    @Test("'Check for Updates…' is enabled only while the updater can check")
+    func checkForUpdatesEnablement() throws {
+        let (harness, _) = try makeModel()
+        let controller = FakeUpdateController(canCheck: false)
+        let updates = UpdatesSettingsModel(controller: controller)
+        let model = MenuBarModel(coordinator: harness.coordinator, updates: updates)
+        #expect(model.checkForUpdatesTitle == "Check for Updates…")
+        #expect(!model.canCheckForUpdates)
+        model.checkForUpdates()
+        #expect(controller.checkCount == 0)
+
+        controller.simulateChange { $0.canCheckForUpdates = true }
+        #expect(model.canCheckForUpdates)
+        model.checkForUpdates()
+        #expect(controller.checkCount == 1)
+
+        // A check in progress disables the item again.
+        controller.simulateChange { $0.canCheckForUpdates = false }
+        #expect(!model.canCheckForUpdates)
+    }
+
+    @Test("without an updater the item is disabled")
+    func checkForUpdatesWithoutUpdater() throws {
+        let (_, model) = try makeModel()
+        #expect(!model.canCheckForUpdates)
+        model.checkForUpdates()
+    }
+
     @Test("evaluate now runs a tick")
     func evaluateNow() async throws {
         let (harness, model) = try makeModel()

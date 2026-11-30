@@ -156,6 +156,14 @@ public enum PreviewFixtures {
     public static func makeLoginItemService(enabled: Bool = false) -> any LoginItemService {
         PreviewLoginItemService(isEnabled: enabled)
     }
+
+    /// Updates settings over a `NoUpdateController` (never checks, so "Check Now" stays disabled).
+    /// The sample last check is 2027-01-15 08:00 UTC, shown in UTC so snapshots are stable.
+    public static func makeUpdatesModel(lastCheck: Date? = Date(timeIntervalSince1970: 1_800_000_000))
+        -> UpdatesSettingsModel {
+        UpdatesSettingsModel(controller: NoUpdateController(lastCheck: lastCheck),
+                             timeZone: TimeZone(identifier: "UTC")!)
+    }
 }
 
 /// Evidence source with a fixed status that matches the rules whose type is in `matchingTypes`

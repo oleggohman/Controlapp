@@ -17,7 +17,8 @@ enum SceneRegistry {
             AnyView(
                 MainWindow(
                     coordinator: PreviewFixtures.makeCoordinator(),
-                    loginItems: PreviewFixtures.makeLoginItemService()
+                    loginItems: PreviewFixtures.makeLoginItemService(),
+                    updates: PreviewFixtures.makeUpdatesModel()
                 )
                 .frame(width: 1040, height: 760)
             )
@@ -30,7 +31,7 @@ enum SceneRegistry {
             model.useDefaultContext = true
             model.startAtLogin = true
             return AnyView(
-                GeneralPaneContent(model: model)
+                GeneralPaneContent(model: model, updates: PreviewFixtures.makeUpdatesModel())
                     .padding(CZSpacing.xl.value)
                     .frame(width: 760)
                     .background(Color.czSecondarySurface)
@@ -111,7 +112,8 @@ enum SceneRegistry {
             )
         }),
         ("menu-bar", {
-            let model = MenuBarModel(coordinator: PreviewFixtures.makeCoordinator())
+            let model = MenuBarModel(
+                coordinator: PreviewFixtures.makeCoordinator(), updates: PreviewFixtures.makeUpdatesModel())
             model.stickForcedContexts = true
             return AnyView(MenuBarPreview(model: model).background(Color.czSecondarySurface))
         }),
