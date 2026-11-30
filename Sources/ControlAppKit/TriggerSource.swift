@@ -9,6 +9,8 @@ public enum TriggerEvent: String, CaseIterable, Hashable, Sendable {
     case applicationLaunched
     case applicationTerminated
     case applicationActivated
+    /// The set of processes capturing microphone input changed.
+    case microphoneChange
 }
 
 /// Delivers `TriggerEvent`s to the coordinator. Injectable so tests can fire events directly.
@@ -27,14 +29,16 @@ public protocol RepeatingTimer: AnyObject {
     func stop()
 }
 
-/// `TriggerSource` backed by NSWorkspace notifications (wake, app launch/terminate/activate) and
-/// `NWPathMonitor` (network changes). Thin adapter, not unit-tested.
+/// `TriggerSource` backed by NSWorkspace notifications (wake, app launch/terminate/activate),
+/// `NWPathMonitor` (network changes) and `MicrophoneActivityObserver` (microphone capture changes).
+/// Thin adapter, not unit-tested.
 @MainActor
 public final class SystemTriggerSource: TriggerSource {
     private var observers: [NSObjectProtocol] = []
     private var pathMonitor: NWPathMonitor?
     /// `NWPathMonitor` reports the current path right after starting; that is not a change.
     private var sawInitialPath = false
+    private var microphoneObserver: MicrophoneActivityObserver?
 
     public init() {}
 
@@ -69,6 +73,12 @@ public final class SystemTriggerSource: TriggerSource {
         }
         monitor.start(queue: .main)
         pathMonitor = monitor
+
+        let microphone = MicrophoneActivityObserver {
+            Task { await handler(.microphoneChange) }
+        }
+        microphone.start()
+        microphoneObserver = microphone
     }
 
     public func stop() {
@@ -79,6 +89,8 @@ public final class SystemTriggerSource: TriggerSource {
         observers = []
         pathMonitor?.cancel()
         pathMonitor = nil
+        microphoneObserver?.stop()
+        microphoneObserver = nil
     }
 }
 

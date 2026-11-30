@@ -194,7 +194,7 @@ public struct CoreAudioProcessProbe: MicrophoneProbe {
     }
 
     /// Every CoreAudio process object; `nil` when the HAL query fails.
-    private static func processObjects() -> [AudioObjectID]? {
+    static func processObjects() -> [AudioObjectID]? {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var address = address(kAudioHardwarePropertyProcessObjectList)
         var size: UInt32 = 0
@@ -206,12 +206,12 @@ public struct CoreAudioProcessProbe: MicrophoneProbe {
         return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
     }
 
-    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+    static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
                                    mElement: kAudioObjectPropertyElementMain)
     }
 
-    private static func isRunningInput(_ process: AudioObjectID) -> Bool {
+    static func isRunningInput(_ process: AudioObjectID) -> Bool {
         var address = address(kAudioProcessPropertyIsRunningInput)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)

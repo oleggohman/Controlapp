@@ -193,12 +193,14 @@
 - Modify: `Tests/ControlAppKitTests/CoordinatorTests.swift`
 - Create: `Tests/ControlAppKitTests/MicrophoneActivityObserverTests.swift`
 
-- [ ] add a `fire(.microphoneChange)` line to the existing `triggersTick` test (`CoordinatorTests.swift` ~406)
-- [ ] write tests for the pure part of the observer: `MicrophoneActivityObserver.diff(old:new:)` (added/removed object IDs); fire check is inline `!=`
-- [ ] add `TriggerEvent.microphoneChange`
-- [ ] implement `MicrophoneActivityObserver` per Solution Overview (stored blocks, same queue on removal, diff re-attach, fire on capturing-set change only); `SystemTriggerSource.start/stop` owns it
-- [ ] verify strict-concurrency build (`swift build`) has no new warnings
-- [ ] run `swift test --no-parallel` - must pass before task 5
+- [x] add a `fire(.microphoneChange)` line to the existing `triggersTick` test (`CoordinatorTests.swift` ~406)
+- [x] write tests for the pure part of the observer: `MicrophoneActivityObserver.diff(old:new:)` (added/removed object IDs); fire check is inline `!=`
+- [x] add `TriggerEvent.microphoneChange`
+- [x] implement `MicrophoneActivityObserver` per Solution Overview (stored blocks, same queue on removal, diff re-attach, fire on capturing-set change only); `SystemTriggerSource.start/stop` owns it
+  - reuses `CoreAudioProcessProbe.processObjects/isRunningInput/address` (made internal) instead of duplicating HAL reads;
+    manual run 2026-11-30 outside the sandbox: `start()` saw 45 process objects, baseline did not fire, `stop()` clean.
+- [x] verify strict-concurrency build (`swift build`) has no new warnings
+- [x] run `swift test --no-parallel` - must pass before task 5
 
 ### Task 5: Rule editor support
 
