@@ -9,7 +9,8 @@ public protocol SystemActuator: Sendable {
     func openURL(_ url: URL) async throws
     /// Asks every running instance of `bundleID` to quit; no-op if none runs.
     func quitApplication(bundleID: String) async throws
-    /// Compiles and runs AppleScript `source`, stopping it after `timeout` seconds.
+    /// Compiles and runs AppleScript `source`, stopping it after `timeout` seconds. A script error throws
+    /// `failed` with the script's error message (`exitStatus` when there is none).
     func runAppleScript(_ source: String, timeout: TimeInterval) async throws
 }
 
@@ -51,10 +52,15 @@ public struct WorkspaceSystemActuator: SystemActuator {
     /// Runs the script in an `osascript` process rather than in-process with `NSAppleScript`, which has to
     /// run on the main thread and cannot be interrupted: a script that waits (`delay`, a dialog, an app
     /// that does not answer) would freeze the UI and all evaluation. The process is killed on timeout.
+    /// A script error is reported with the message `osascript` printed.
     public func runAppleScript(_ source: String, timeout: TimeInterval) async throws {
-        switch await runner.run(executable: "/usr/bin/osascript", arguments: ["-e", source], timeout: timeout) {
+        let output = await runner.runCapturingErrorOutput(
+            executable: "/usr/bin/osascript", arguments: ["-e", source], timeout: timeout)
+        switch output.result {
         case .exited(0): return
-        case .exited(let status): throw ActionError.exitStatus(status)
+        case .exited(let status):
+            let message = output.errorOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw message.isEmpty ? ActionError.exitStatus(status) : ActionError.failed(message)
         case .timedOut: throw ActionError.timedOut
         case .failed(let reason): throw ActionError.failed(reason)
         }

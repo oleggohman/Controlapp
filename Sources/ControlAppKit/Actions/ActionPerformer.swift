@@ -24,6 +24,14 @@ public protocol ActionHandler: Sendable {
     func validate(_ parameter: [String: String]) throws
     /// Performs the action. Implementations validate first and throw `ActionError` on failure.
     func perform(_ parameter: [String: String]) async throws
+    /// Longest time `perform` can take for `parameter` when the handler stops itself (script timeout,
+    /// speech allowance); nil when it sets no limit.
+    func timeLimit(_ parameter: [String: String]) -> TimeInterval?
+}
+
+public extension ActionHandler {
+    /// Default: no limit of its own.
+    func timeLimit(_ parameter: [String: String]) -> TimeInterval? { nil }
 }
 
 /// Registry of action handlers keyed by type; the coordinator calls `perform(_:)` for each scheduled action.
@@ -60,6 +68,11 @@ public struct ActionPerformer: Sendable {
     public func perform(_ item: ActionItem) async throws {
         guard let handler = handlers[item.type] else { throw ActionError.unknownType(item.type) }
         try await handler.perform(item.parameter)
+    }
+
+    /// The limit `item`'s handler sets itself, if any (see `ActionHandler.timeLimit`).
+    public func timeLimit(for item: ActionItem) -> TimeInterval? {
+        handlers[item.type]?.timeLimit(item.parameter)
     }
 
     /// Handlers for opening/quitting apps, opening URLs and running scripts. Dependencies default to the

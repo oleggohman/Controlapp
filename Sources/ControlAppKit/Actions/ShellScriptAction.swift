@@ -20,6 +20,10 @@ public struct ShellScriptAction: ActionHandler {
         _ = try Self.arguments(parameter)
     }
 
+    public func timeLimit(_ parameter: [String: String]) -> TimeInterval? {
+        try? parameter.timeoutParameter(default: Self.defaultTimeout)
+    }
+
     public func perform(_ parameter: [String: String]) async throws {
         let (command, timeout) = try Self.arguments(parameter)
         switch await runner.run(executable: "/bin/sh", arguments: ["-c", command], timeout: timeout) {

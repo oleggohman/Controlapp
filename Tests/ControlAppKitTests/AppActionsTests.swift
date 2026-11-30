@@ -235,6 +235,16 @@ struct WorkspaceSystemActuatorTests {
         #expect(runner.calls.first?.timeout == 7)
     }
 
+    @Test("a failing AppleScript is reported with what osascript printed")
+    func appleScriptErrorText() async {
+        let runner = FakeCommandRunner(
+            results: ["error \"boom\" number 42": .exited(1)],
+            errorOutputs: ["error \"boom\" number 42": "6:12: execution error: boom (42)\n"])
+        await #expect(throws: ActionError.failed("6:12: execution error: boom (42)")) {
+            try await WorkspaceSystemActuator(runner: runner).runAppleScript("error \"boom\" number 42", timeout: 5)
+        }
+    }
+
     @Test("a hung AppleScript is reported as timed out, a failing one by its exit status")
     func appleScriptFailures() async {
         let runner = FakeCommandRunner(results: [

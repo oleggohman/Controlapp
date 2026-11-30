@@ -13,7 +13,8 @@ public protocol SystemControlActuator: Sendable {
     func isOutputMuted() async throws -> Bool
     /// Mutes or unmutes the default output device.
     func setOutputMuted(_ muted: Bool) async throws
-    /// Posts a user notification, asking for permission on first use.
+    /// Posts a user notification. Never waits for the permission prompt: without permission it throws
+    /// (and, if the user was never asked, brings the prompt up for next time).
     func postNotification(title: String, body: String) async throws
     /// Asks for notification permission up front; never throws (a refusal surfaces on the next post).
     func requestNotificationAuthorization() async
@@ -36,16 +37,13 @@ public struct MacSystemControlActuator: SystemControlActuator {
     // MARK: Speech
 
     public func speak(_ text: String) async throws {
-        let timeout = Self.speechTimeout(for: text)
-        guard await SpeechSession.speak(text, timeout: timeout) else {
+        let timeout = SpeakAction.speechTimeout(for: text)
+        do {
+            try await withTimeout(timeout) { await SpeechSession.speak(text) }
+        } catch is TimeoutExpired {
+            // Cancelling the abandoned task stops the synthesizer.
             throw ActionError.failed("Speech did not finish within \(Int(timeout)) s and was stopped")
         }
-    }
-
-    /// Longest time speaking `text` may take before it is stopped: 0.2 s per character (several times
-    /// the normal speaking rate), at least 10 s.
-    static func speechTimeout(for text: String) -> TimeInterval {
-        max(10, Double(text.count) * 0.2)
     }
 
     // MARK: Mute
@@ -111,16 +109,21 @@ public struct MacSystemControlActuator: SystemControlActuator {
             throw ActionError.failed("Notifications require the app bundle")
         }
         let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional:
+            break
+        case .notDetermined:
+            // Ask, but do not wait for the answer: an unanswered prompt must not hold up the caller.
+            Task { await requestNotificationAuthorization() }
+            throw ActionError.failed("Notification permission has not been granted yet")
+        default:
+            throw ActionError.failed("Notifications are not allowed")
+        }
         do {
-            guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                throw ActionError.failed("Notifications are not allowed")
-            }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
             try await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
-        } catch let error as ActionError {
-            throw error
         } catch {
             throw ActionError.failed(error.localizedDescription)
         }
@@ -158,8 +161,8 @@ public struct MacSystemControlActuator: SystemControlActuator {
     }
 }
 
-/// Keeps an `AVSpeechSynthesizer` alive until its utterance finishes or the timeout expires, then resumes
-/// the caller.
+/// Keeps an `AVSpeechSynthesizer` alive until its utterance finishes or the task is cancelled, then
+/// resumes the caller.
 @MainActor
 private final class SpeechSession: NSObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
@@ -167,28 +170,29 @@ private final class SpeechSession: NSObject, AVSpeechSynthesizerDelegate {
     /// Sessions in flight; a session removes itself when done.
     private static var active: Set<SpeechSession> = []
 
-    /// Returns false when the synthesizer reported neither the end nor a cancellation within `timeout`
-    /// seconds, so speech was stopped; the caller is never left waiting for a delegate call.
-    static func speak(_ text: String, timeout: TimeInterval) async -> Bool {
+    /// Returns when the synthesizer reported the end or a cancellation of the utterance. Cancelling the
+    /// calling task stops speech and returns as well (the caller's timeout relies on that).
+    static func speak(_ text: String) async {
         let session = SpeechSession()
         active.insert(session)
-        var timedOut = false
-        let watchdog = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(timeout))
-            // Nothing to do when the utterance already ended (the continuation is gone).
-            guard !Task.isCancelled, session.continuation != nil else { return }
-            timedOut = true
-            session.synthesizer.stopSpeaking(at: .immediate)
-            session.finish()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                // Cancelled before it began: the handler below has run already, or finds nothing to stop.
+                guard !Task.isCancelled else {
+                    continuation.resume()
+                    return
+                }
+                session.continuation = continuation
+                session.synthesizer.delegate = session
+                session.synthesizer.speak(AVSpeechUtterance(string: text))
+            }
+        } onCancel: {
+            Task { @MainActor in
+                session.synthesizer.stopSpeaking(at: .immediate)
+                session.finish()
+            }
         }
-        await withCheckedContinuation { continuation in
-            session.continuation = continuation
-            session.synthesizer.delegate = session
-            session.synthesizer.speak(AVSpeechUtterance(string: text))
-        }
-        watchdog.cancel()
         active.remove(session)
-        return !timedOut
     }
 
     private func finish() {

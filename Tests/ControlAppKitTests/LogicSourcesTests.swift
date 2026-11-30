@@ -8,10 +8,12 @@ import Testing
 final class FakeCommandRunner: CommandRunner, @unchecked Sendable {
     private let lock = NSLock()
     private var results: [String: CommandResult]
+    private let errorOutputs: [String: String]
     private var _calls: [(executable: String, arguments: [String], timeout: TimeInterval)] = []
 
-    init(results: [String: CommandResult] = [:]) {
+    init(results: [String: CommandResult] = [:], errorOutputs: [String: String] = [:]) {
         self.results = results
+        self.errorOutputs = errorOutputs
     }
 
     var calls: [(executable: String, arguments: [String], timeout: TimeInterval)] {
@@ -23,6 +25,13 @@ final class FakeCommandRunner: CommandRunner, @unchecked Sendable {
             _calls.append((executable, arguments, timeout))
             return results[arguments.last ?? ""] ?? .failed("no canned result")
         }
+    }
+
+    func runCapturingErrorOutput(
+        executable: String, arguments: [String], timeout: TimeInterval
+    ) async -> CommandOutput {
+        let result = await run(executable: executable, arguments: arguments, timeout: timeout)
+        return CommandOutput(result: result, errorOutput: errorOutputs[arguments.last ?? ""] ?? "")
     }
 }
 
@@ -255,6 +264,22 @@ struct ProcessCommandRunnerTests {
     func exitStatus() async {
         #expect(await runner.run(executable: "/bin/sh", arguments: ["-c", "exit 0"], timeout: 5) == .exited(0))
         #expect(await runner.run(executable: "/bin/sh", arguments: ["-c", "exit 3"], timeout: 5) == .exited(3))
+    }
+
+    @Test("Standard error is captured on request")
+    func capturesErrorOutput() async {
+        let output = await runner.runCapturingErrorOutput(
+            executable: "/bin/sh", arguments: ["-c", "echo ignored; echo oops >&2; exit 3"], timeout: 5)
+        #expect(output == CommandOutput(result: .exited(3), errorOutput: "oops\n"))
+    }
+
+    @Test("Captured standard error is cut at the limit and a chatty process still finishes")
+    func errorOutputIsBounded() async {
+        // Far more than a pipe buffer holds: the process would block if nobody kept reading.
+        let output = await runner.runCapturingErrorOutput(
+            executable: "/bin/sh", arguments: ["-c", "head -c 300000 /dev/zero | tr '\\0' x >&2; exit 2"], timeout: 10)
+        #expect(output.result == .exited(2))
+        #expect(output.errorOutput == String(repeating: "x", count: ProcessCommandRunner.errorOutputLimit))
     }
 
     @Test("Kills the process when the timeout expires")
