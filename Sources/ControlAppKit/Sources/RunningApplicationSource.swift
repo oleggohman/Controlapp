@@ -61,6 +61,15 @@ enum AppRule {
         return trimmed.lowercased()
     }
 
+    /// Whether the process with `processBundleID` belongs to the app `appBundleID`: the IDs are equal, or the
+    /// process is a helper whose ID starts with `appBundleID + "."` (e.g. `com.tinyspeck.slackmacgap.helper`).
+    /// Case-insensitive; empty IDs never match.
+    static func owns(processBundleID: String, appBundleID: String) -> Bool {
+        guard let process = normalizedBundleID(processBundleID),
+              let app = normalizedBundleID(appBundleID) else { return false }
+        return process == app || process.hasPrefix(app + ".")
+    }
+
     /// The regular apps, deduplicated by bundle ID, sorted by display name.
     static func regularApplications(_ apps: [RunningApp]) -> [RunningApp] {
         var seen: Set<String> = []
