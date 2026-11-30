@@ -1,3 +1,4 @@
+import ControlAppKit
 import Foundation
 import Testing
 
@@ -51,11 +52,14 @@ struct InfoPlistTests {
     func executableName() throws {
         #expect(try loadPlist()["CFBundleExecutable"] as? String == "ControlApp")
     }
-    @Test("Version is 1.0.0 (build 1)")
+    // scripts/bump-version.sh rewrites both values on every release, so only their shape is pinned here.
+    @Test("Version is X.Y.Z with a positive integer build")
     func version() throws {
         let plist = try loadPlist()
-        #expect(plist["CFBundleShortVersionString"] as? String == "1.0.0")
-        #expect(plist["CFBundleVersion"] as? String == "1")
+        let short = try #require(plist["CFBundleShortVersionString"] as? String)
+        #expect(SemanticVersion(short) != nil)
+        let build = try #require(plist["CFBundleVersion"] as? String)
+        #expect(Int(build).map { $0 >= 1 } == true)
     }
 
     @Test("Sparkle feed URL points at the GitHub Pages appcast")
