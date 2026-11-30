@@ -225,6 +225,20 @@ struct ShellScriptSourceTests {
         #expect(source.matches(rule("ok")) == nil)
     }
 
+    @Test("Disabled shell rules are not run")
+    func disabledRulesNotRun() async {
+        let runner = FakeCommandRunner(results: ["on": .exited(0), "off": .exited(0)])
+        let source = ShellScriptSource(runner: runner)
+        var disabled = rule("off")
+        disabled.enabled = false
+        source.rulesDidChange([rule("on"), disabled])
+
+        await source.refresh()
+
+        #expect(runner.calls.map { $0.arguments.last } == ["on"])
+        #expect(source.matches(disabled) == nil)
+    }
+
     @Test("Default timeout is 5 seconds")
     func defaultTimeout() {
         #expect(ShellScriptSource.defaultTimeout == 5)
@@ -283,6 +297,20 @@ struct HostAvailabilitySourceTests {
         #expect(source.matches(rule("10.0.0.9")) == false)
         #expect(source.matches(rule("ghost")) == nil)
         #expect(Set(prober.probed) == ["nas.local", "10.0.0.9", "ghost"])
+    }
+
+    @Test("Hosts of disabled rules are not probed")
+    func disabledRulesNotProbed() async {
+        let prober = FakeHostProber(["on.local": true, "off.local": true])
+        let source = HostAvailabilitySource(prober: prober)
+        var disabled = rule("off.local")
+        disabled.enabled = false
+        source.rulesDidChange([rule("on.local"), disabled])
+
+        await source.refresh()
+
+        #expect(prober.probed == ["on.local"])
+        #expect(source.matches(disabled) == nil)
     }
 
     @Test("Empty host cannot be evaluated and is not probed")
@@ -401,6 +429,18 @@ struct SourceRegistryTests {
         #expect(!a.started && !b.started)
     }
 
+    @Test("Enabled sources refresh concurrently, so a slow one does not hold up the rest")
+    func refreshIsConcurrent() async {
+        let log = RefreshLog()
+        let slow = WaitingSource(id: "slow", log: log, waitsFor: "fast")
+        let fast = WaitingSource(id: "fast", log: log, waitsFor: nil)
+        let registry = SourceRegistry(sources: [slow, fast])
+
+        await registry.refresh(enabledSources: ["slow", "fast"])
+
+        #expect(log.events == ["slow:start", "fast:start", "fast:end", "slow:end"])
+    }
+
     @Test("Rule changes are forwarded to every source")
     func rulesForwarded() {
         let registry = SourceRegistry(sources: [a, b])
@@ -421,4 +461,42 @@ struct SourceRegistryTests {
         #expect(registry.source(for: .shellScript)?.id == .shellScript)
         #expect(registry.source(for: .hostAvailability)?.id == .hostAvailability)
     }
+}
+
+/// Order of refresh starts and ends across sources.
+@MainActor
+final class RefreshLog {
+    var events: [String] = []
+}
+
+/// A source whose refresh does not return until the source named `waitsFor` has finished its own
+/// (it gives up after a bounded number of yields so a serial registry fails the test instead of hanging).
+@MainActor
+final class WaitingSource: EvidenceSource {
+    let id: SourceID
+    let name = "Waiting"
+    let ruleTypes: [RuleType] = []
+    let status: SourceStatus = .ok
+    private let log: RefreshLog
+    private let waitsFor: String?
+
+    init(id: SourceID, log: RefreshLog, waitsFor: String?) {
+        self.id = id
+        self.log = log
+        self.waitsFor = waitsFor
+    }
+
+    func refresh() async {
+        log.events.append("\(id.rawValue):start")
+        if let waitsFor {
+            var remaining = 1000
+            while !log.events.contains("\(waitsFor):end"), remaining > 0 {
+                await Task.yield()
+                remaining -= 1
+            }
+        }
+        log.events.append("\(id.rawValue):end")
+    }
+
+    func matches(_ rule: Rule) -> Bool? { nil }
 }

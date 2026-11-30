@@ -1,6 +1,6 @@
 import Foundation
 
-/// Runs the command of every shell-script rule on refresh; exit status 0 = match.
+/// Runs the command of every enabled shell-script rule on refresh; exit status 0 = match.
 ///
 /// Parameters: `command` = shell command line, run with `/bin/sh -c`. A command that times out is
 /// killed and does not match; one that cannot be launched (or has not run yet) has no data.
@@ -15,7 +15,7 @@ public final class ShellScriptSource: EvidenceSource {
 
     private let runner: any CommandRunner
     private let timeout: TimeInterval
-    /// Commands of the current shell-script rules.
+    /// Commands of the current enabled shell-script rules.
     private var commands: Set<String> = []
     /// Last result per command; absent = no data.
     private var results: [String: Bool] = [:]
@@ -26,7 +26,7 @@ public final class ShellScriptSource: EvidenceSource {
     }
 
     public func rulesDidChange(_ rules: [Rule]) {
-        commands = Set(rules.filter { $0.type == .shellScript }.compactMap(Self.command))
+        commands = Set(rules.filter { $0.type == .shellScript && $0.enabled }.compactMap(Self.command))
         results = results.filter { commands.contains($0.key) }
     }
 

@@ -53,7 +53,7 @@ public final class HostAvailabilitySource: EvidenceSource {
     }
 
     public func rulesDidChange(_ rules: [Rule]) {
-        hosts = Set(rules.filter { $0.type == .hostAvailability }.compactMap(Self.host))
+        hosts = Set(rules.filter { $0.type == .hostAvailability && $0.enabled }.compactMap(Self.host))
         results = results.filter { hosts.contains($0.key) }
     }
 

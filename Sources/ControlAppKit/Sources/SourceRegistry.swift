@@ -66,10 +66,16 @@ public final class SourceRegistry {
         }
     }
 
-    /// Refreshes enabled sources one after another.
+    /// Refreshes enabled sources concurrently, so one slow source (a shell script, a ping) does not delay
+    /// the others. Returns when all have finished.
     public func refresh(enabledSources: Set<SourceID>) async {
-        for source in sources where enabledSources.contains(source.id) {
-            await source.refresh()
+        // Main-actor tasks rather than a task group: sources are not Sendable. They interleave at their
+        // suspension points, which is where the slow off-main work happens.
+        let refreshes = sources.filter { enabledSources.contains($0.id) }.map { source in
+            Task { await source.refresh() }
+        }
+        for refresh in refreshes {
+            await refresh.value
         }
     }
 
