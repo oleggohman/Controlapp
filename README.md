@@ -67,7 +67,8 @@ SwiftPM package with four targets:
 | `SnapshotTool` | executable | headless PNG renderer for the UI (offscreen `NSHostingView` + `cacheDisplay`) |
 
 Every system access sits behind a small protocol (probes, actuators, `CommandRunner`, `TriggerSource`,
-`LoginItemService`), and tests replace it with a fake. The real adapters are thin and are not unit-tested.
+`LoginItemService`), and tests replace it with a fake. The real adapters are thin and are not unit-tested,
+except `CoreAudioMicrophoneHAL`, whose listener registry is tested with injected HAL calls.
 
 ### Engine pipeline
 
