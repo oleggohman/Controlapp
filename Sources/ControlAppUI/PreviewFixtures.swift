@@ -6,6 +6,9 @@ import ControlAppKit
 /// Nothing here touches the real system; actions only reach no-op actuators.
 @MainActor
 public enum PreviewFixtures {
+    /// Fixed sidebar version label so main-window snapshots don't depend on the build.
+    public static let versionText = "Version 9.8.7 (65)"
+
     /// Stable IDs so panes can refer to the sample contexts.
     public static let homeID = UUID(uuidString: "00000000-0000-0000-0000-00000000A001")!
     public static let workID = UUID(uuidString: "00000000-0000-0000-0000-00000000A002")!

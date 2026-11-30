@@ -6,6 +6,7 @@ public struct MainWindow: View {
     public static let minimumSize = CGSize(width: 900, height: 620)
 
     private let coordinator: ControlAppCoordinator
+    private let versionText: String
     @State private var selection: MainPane
     @State private var generalModel: GeneralSettingsModel
     private let updatesModel: UpdatesSettingsModel
@@ -19,9 +20,11 @@ public struct MainWindow: View {
         coordinator: ControlAppCoordinator,
         loginItems: any LoginItemService,
         updates: UpdatesSettingsModel,
-        selection: MainPane = .general
+        selection: MainPane = .general,
+        versionText: String = AppVersion.current
     ) {
         self.coordinator = coordinator
+        self.versionText = versionText
         updatesModel = updates
         _selection = State(initialValue: selection)
         _generalModel = State(initialValue: GeneralSettingsModel(coordinator: coordinator, loginItems: loginItems))
@@ -34,7 +37,7 @@ public struct MainWindow: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            Sidebar(selection: $selection, coordinator: coordinator)
+            Sidebar(selection: $selection, coordinator: coordinator, versionText: versionText)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.caSecondarySurface)

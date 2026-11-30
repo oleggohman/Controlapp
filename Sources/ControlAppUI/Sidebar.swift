@@ -42,10 +42,12 @@ public enum MainPane: String, CaseIterable, Identifiable, Hashable, Sendable {
 }
 
 /// Dark-blue navigation column: app title, one item per pane (the selected one as a blue pill)
-/// and the active contexts at the bottom.
+/// and the active contexts at the bottom, followed by the app version.
 struct Sidebar: View {
     @Binding var selection: MainPane
     let coordinator: ControlAppCoordinator
+    /// App version label (`AppVersion.current` in the app; fixed in snapshots).
+    let versionText: String
 
     static let width: Double = 240
 
@@ -60,6 +62,12 @@ struct Sidebar: View {
             }
             Spacer(minLength: CASpacing.m.value)
             activeContexts
+            Text(versionText)
+                .font(.system(size: 12))
+                .foregroundStyle(Color(CAColorToken.mediumBlue))
+                .lineLimit(1)
+                .padding(.horizontal, CASpacing.xs.value)
+                .padding(.top, CASpacing.xs.value)
         }
         .padding(.horizontal, CASpacing.s.value)
         .padding(.top, CASpacing.xl.value)

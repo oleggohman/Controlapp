@@ -21,7 +21,8 @@ enum SceneRegistry {
                 MainWindow(
                     coordinator: PreviewFixtures.makeCoordinator(),
                     loginItems: PreviewFixtures.makeLoginItemService(),
-                    updates: PreviewFixtures.makeUpdatesModel()
+                    updates: PreviewFixtures.makeUpdatesModel(),
+                    versionText: PreviewFixtures.versionText
                 )
                 .frame(width: 1040, height: 760)
             )
