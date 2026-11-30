@@ -120,9 +120,9 @@
 
 ### Task 5a: Version helper + ReleaseTool CLI
 **Files:** Create `Sources/ControlAppKit/Release/ReleaseVersioning.swift`, `Tests/ControlAppKitTests/ReleaseVersioningTests.swift`, `Sources/ReleaseTool/main.swift` (exe target); Modify `Package.swift`
-- [ ] failing tests first: next build = max+1; 1 for missing/empty appcast; reject X.Y.Z ≤ latest; reject malformed versions; parse appcast items (sparkle:version, shortVersionString)
-- [ ] implement helper + ReleaseTool CLI (`next-build --appcast <file|-> --version X.Y.Z`, empty input = empty feed)
-- [x] tests pass (406 tests)
+- [x] failing tests first: next build = max+1; 1 for missing/empty appcast; reject X.Y.Z ≤ latest; reject malformed versions; parse appcast items (sparkle:version, shortVersionString) (red: `cannot find 'SemanticVersion' / 'ReleaseVersioning' in scope`; also covers numeric compare 1.10.0 > 1.9.0, latest = max across items, item-less RSS, child-element and enclosure-attribute shapes, delta enclosures ignored, malformed XML / missing or non-integer build fail closed)
+- [x] implement helper + ReleaseTool CLI (`next-build --appcast <file|-> --version X.Y.Z`, empty input = empty feed) (stdout = build number only; missing file / empty stdin = build 1; exit 1 = rejected version or malformed appcast, exit 2 = usage; verified on the built binary)
+- [x] tests pass (423 tests)
 
 ### Task 5b: Release scripts (dry-run verified)
 **Files:** Create `scripts/bump-version.sh`, `scripts/release.sh`, `docs/RELEASING.md`

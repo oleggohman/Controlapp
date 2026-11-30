@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "ControlAppUI", targets: ["ControlAppUI"]),
         .executable(name: "ControlApp", targets: ["ControlApp"]),
         .executable(name: "SnapshotTool", targets: ["SnapshotTool"]),
+        .executable(name: "ReleaseTool", targets: ["ReleaseTool"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
@@ -30,6 +31,10 @@ let package = Package(
         .executableTarget(
             name: "SnapshotTool",
             dependencies: ["ControlAppKit", "ControlAppUI"]
+        ),
+        .executableTarget(
+            name: "ReleaseTool",
+            dependencies: ["ControlAppKit"]
         ),
         .testTarget(
             name: "ControlAppKitTests",
