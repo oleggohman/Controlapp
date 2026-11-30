@@ -2,23 +2,27 @@ import CoreAudio
 import Foundation
 
 /// Watches CoreAudio process objects and calls `onChange` when the set of processes capturing microphone input
-/// changes. Thin adapter around HAL property listeners, not unit-tested (only `diff` is).
+/// changes. The HAL is reached through `MicrophoneHAL`, which tests replace with a fake.
 ///
 /// - The system-object listener on `kAudioHardwarePropertyProcessObjectList` only re-attaches per-process
 ///   listeners; the list changes on any audio playback, so it does not fire by itself.
 /// - Each process object gets a listener on `kAudioProcessPropertyIsRunningInput`.
 /// - After any callback the capturing set is recomputed; `onChange` fires only when it differs from the previous
 ///   one. The set computed in `start()` is the baseline and does not fire.
+/// - When the audio service restarts (`kAudioHardwarePropertyServiceRestarted`) the HAL has dropped every
+///   listener and the process objects are new: all listeners are re-established, the baseline is retaken and
+///   `onChange` fires once, since changes may have been missed.
 @MainActor
 final class MicrophoneActivityObserver {
+    private let hal: any MicrophoneHAL
     private let onChange: @MainActor () -> Void
-    /// Listener blocks must be removed with the same block instance and queue they were added with.
-    private var systemBlock: AudioObjectPropertyListenerBlock?
-    private var processBlocks: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
+    /// Tokens of the listeners on the system object.
+    private var systemTokens: [AudioListenerToken] = []
+    private var processTokens: [AudioObjectID: AudioListenerToken] = [:]
     private var capturing: Set<AudioObjectID> = []
-    private let queue = DispatchQueue.main
 
-    init(onChange: @escaping @MainActor () -> Void) {
+    init(hal: (any MicrophoneHAL)? = nil, onChange: @escaping @MainActor () -> Void) {
+        self.hal = hal ?? CoreAudioMicrophoneHAL()
         self.onChange = onChange
     }
 
@@ -30,30 +34,50 @@ final class MicrophoneActivityObserver {
 
     func start() {
         stop()
-        var address = CoreAudioProcessProbe.address(kAudioHardwarePropertyProcessObjectList)
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.processListChanged() }
-        }
-        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, block)
-            == noErr {
-            systemBlock = block
+        attachAll()
+    }
+
+    func stop() {
+        detachAll()
+        capturing = []
+    }
+
+    private func attachAll() {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        let listeners: [(AudioObjectPropertySelector, @MainActor (MicrophoneActivityObserver) -> Void)] = [
+            (kAudioHardwarePropertyProcessObjectList, { $0.processListChanged() }),
+            (kAudioHardwarePropertyServiceRestarted, { $0.serviceRestarted() }),
+        ]
+        for (selector, action) in listeners {
+            let token = hal.addListener(object: system, selector: selector) { [weak self] in
+                guard let self else { return }
+                action(self)
+            }
+            if let token {
+                systemTokens.append(token)
+            }
         }
         syncProcessListeners()
         // Baseline: whatever is capturing right now is not a change.
         capturing = currentCapturing()
     }
 
-    func stop() {
-        if let systemBlock {
-            var address = CoreAudioProcessProbe.address(kAudioHardwarePropertyProcessObjectList)
-            _ = AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue,
-                                                       systemBlock)
+    private func detachAll() {
+        for token in systemTokens {
+            hal.removeListener(token)
         }
-        systemBlock = nil
-        for process in Array(processBlocks.keys) {
+        systemTokens = []
+        for process in Array(processTokens.keys) {
             detach(process)
         }
-        capturing = []
+    }
+
+    /// The HAL dropped its listeners; removing the stale ones first is best-effort and keeps it from ever
+    /// holding two sets.
+    private func serviceRestarted() {
+        detachAll()
+        attachAll()
+        onChange()
     }
 
     private func processListChanged() {
@@ -68,8 +92,8 @@ final class MicrophoneActivityObserver {
     /// Attaches listeners to new process objects and drops those of vanished ones.
     /// A failed HAL query keeps the current listeners.
     private func syncProcessListeners() {
-        guard let processes = CoreAudioProcessProbe.processObjects() else { return }
-        let change = Self.diff(old: Set(processBlocks.keys), new: Set(processes))
+        guard let processes = hal.processObjects() else { return }
+        let change = Self.diff(old: Set(processTokens.keys), new: Set(processes))
         for process in change.removed {
             detach(process)
         }
@@ -79,25 +103,19 @@ final class MicrophoneActivityObserver {
     }
 
     private func attach(_ process: AudioObjectID) {
-        var address = CoreAudioProcessProbe.address(kAudioProcessPropertyIsRunningInput)
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.inputStateChanged() }
-        }
-        if AudioObjectAddPropertyListenerBlock(process, &address, queue, block) == noErr {
-            processBlocks[process] = block
+        processTokens[process] = hal.addListener(object: process, selector: kAudioProcessPropertyIsRunningInput) {
+            [weak self] in self?.inputStateChanged()
         }
     }
 
     private func detach(_ process: AudioObjectID) {
-        guard let block = processBlocks.removeValue(forKey: process) else { return }
-        var address = CoreAudioProcessProbe.address(kAudioProcessPropertyIsRunningInput)
-        // Fails for process objects that are already gone; nothing left to remove then.
-        _ = AudioObjectRemovePropertyListenerBlock(process, &address, queue, block)
+        guard let token = processTokens.removeValue(forKey: process) else { return }
+        hal.removeListener(token)
     }
 
     /// Process objects (among those with a listener) currently capturing input.
     private func currentCapturing() -> Set<AudioObjectID> {
-        Set(processBlocks.keys.filter { CoreAudioProcessProbe.isRunningInput($0) })
+        Set(processTokens.keys.filter { hal.isRunningInput($0) })
     }
 
     private func recomputeAndFire() {
