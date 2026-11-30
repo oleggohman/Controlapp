@@ -143,8 +143,13 @@ public struct GeneralPaneContent: View {
                 HStack(spacing: CASpacing.s.value) {
                     SettingLabel("Software update", caption: updates.lastCheckText)
                     Spacer(minLength: CASpacing.s.value)
-                    Button("Check Now") {
+                    Button {
                         updates.checkForUpdates()
+                    } label: {
+                        Label("Check Now", systemImage: "arrow.triangle.2.circlepath")
+                            .labelStyle(.titleAndIcon)
+                            .lineLimit(1)
+                            .fixedSize()
                     }
                     .buttonStyle(.ca(.secondary, size: .small))
                     .disabled(!updates.canCheckForUpdates)

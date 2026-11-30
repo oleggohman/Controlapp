@@ -37,6 +37,21 @@ enum SceneRegistry {
                     .background(Color.caSecondarySurface)
             )
         }),
+        ("general-check-enabled", {
+            // The shipped app's state: a real updater that can check, so "Check Now" is enabled.
+            let model = GeneralSettingsModel(
+                coordinator: PreviewFixtures.makeCoordinator(),
+                loginItems: PreviewFixtures.makeLoginItemService(enabled: true)
+            )
+            model.useDefaultContext = true
+            model.startAtLogin = true
+            return AnyView(
+                GeneralPaneContent(model: model, updates: PreviewFixtures.makeUpdatesModel(canCheck: true))
+                    .padding(CASpacing.xl.value)
+                    .frame(width: 760)
+                    .background(Color.caSecondarySurface)
+            )
+        }),
         ("contexts", {
             let model = ContextOutlineModel(coordinator: PreviewFixtures.makeCoordinator())
             model.selectedID = PreviewFixtures.homeID

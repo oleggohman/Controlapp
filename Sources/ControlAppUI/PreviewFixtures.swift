@@ -164,12 +164,15 @@ public enum PreviewFixtures {
         PreviewLoginItemService(isEnabled: enabled)
     }
 
-    /// Updates settings over a `NoUpdateController` (never checks, so "Check Now" stays disabled).
+    /// Updates settings for snapshots. By default over a `NoUpdateController` (never checks, so "Check Now"
+    /// stays disabled); `canCheck: true` mirrors the shipped app, whose updater can check while idle.
     /// The sample last check is 2027-01-15 08:00 UTC, shown in UTC so snapshots are stable.
-    public static func makeUpdatesModel(lastCheck: Date? = Date(timeIntervalSince1970: 1_800_000_000))
-        -> UpdatesSettingsModel {
-        UpdatesSettingsModel(controller: NoUpdateController(lastCheck: lastCheck),
-                             timeZone: TimeZone(identifier: "UTC")!)
+    public static func makeUpdatesModel(lastCheck: Date? = Date(timeIntervalSince1970: 1_800_000_000),
+                                        canCheck: Bool = false) -> UpdatesSettingsModel {
+        let controller: any UpdateController = canCheck
+            ? PreviewUpdateController(lastCheck: lastCheck)
+            : NoUpdateController(lastCheck: lastCheck)
+        return UpdatesSettingsModel(controller: controller, timeZone: TimeZone(identifier: "UTC")!)
     }
 }
 
@@ -260,4 +263,21 @@ private final class PreviewLoginItemService: LoginItemService {
     func setEnabled(_ enabled: Bool) throws {
         isEnabled = enabled
     }
+}
+
+/// Update controller that can always check (like an idle Sparkle updater) but never does anything.
+@MainActor
+private final class PreviewUpdateController: UpdateController {
+    var automaticallyChecksForUpdates = true
+    var automaticallyDownloadsUpdates = false
+    let canCheckForUpdates = true
+    let lastUpdateCheckDate: Date?
+    let pendingUpdateVersion: String? = nil
+    var onChange: (@MainActor () -> Void)?
+
+    init(lastCheck: Date?) {
+        lastUpdateCheckDate = lastCheck
+    }
+
+    func checkForUpdates() {}
 }
