@@ -334,11 +334,9 @@ struct IPNetworkTests {
 struct SystemSourcesFactoryTests {
     @Test("Registers Wi-Fi and IP address sources with injected probes")
     func factory() async {
-        let sources = SourceRegistry.systemSources(
+        let sources = fakeSystemSources(
             wifiProbe: FakeWiFiProbe(current: [WiFiNetwork(ssid: "HomeNet", bssid: nil)]),
-            locationAuthorizer: FakeLocationAuthorizer(.authorized),
-            interfaceProbe: FakeInterfaceProbe([InterfaceAddress(interface: "en0", address: "10.0.0.1")]),
-            workspaceProbe: FakeWorkspaceProbe(running: [])
+            interfaceProbe: FakeInterfaceProbe([InterfaceAddress(interface: "en0", address: "10.0.0.1")])
         )
         let registry = SourceRegistry(sources: sources)
         #expect(registry.allSourceIDs.isSuperset(of: [.wifi, .ipAddress]))

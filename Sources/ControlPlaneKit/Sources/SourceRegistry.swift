@@ -93,12 +93,17 @@ public final class SourceRegistry {
     }
 
     /// The sources that read system state. Probes default to the real CoreWLAN / CoreLocation /
-    /// getifaddrs / NSWorkspace adapters; tests inject fakes.
+    /// getifaddrs / NSWorkspace / IOKit / NSScreen / FileManager / CoreAudio adapters; tests inject fakes.
     public static func systemSources(
         wifiProbe: (any WiFiProbe)? = nil,
         locationAuthorizer: (any LocationAuthorizer)? = nil,
         interfaceProbe: (any InterfaceProbe)? = nil,
-        workspaceProbe: (any WorkspaceProbe)? = nil
+        workspaceProbe: (any WorkspaceProbe)? = nil,
+        powerProbe: (any PowerProbe)? = nil,
+        displayProbe: (any DisplayProbe)? = nil,
+        volumeProbe: (any VolumeProbe)? = nil,
+        usbProbe: (any USBProbe)? = nil,
+        audioOutputProbe: (any AudioOutputProbe)? = nil
     ) -> [any EvidenceSource] {
         let workspace = workspaceProbe ?? NSWorkspaceProbe()
         return [
@@ -107,6 +112,11 @@ public final class SourceRegistry {
             IPAddressSource(probe: interfaceProbe ?? GetifaddrsInterfaceProbe()),
             RunningApplicationSource(probe: workspace),
             ActiveApplicationSource(probe: workspace),
+            PowerSource(probe: powerProbe ?? IOPSPowerProbe()),
+            MonitorSource(probe: displayProbe ?? NSScreenDisplayProbe()),
+            MountedVolumeSource(probe: volumeProbe ?? FileManagerVolumeProbe()),
+            USBSource(probe: usbProbe ?? IOKitUSBProbe()),
+            AudioOutputSource(probe: audioOutputProbe ?? CoreAudioOutputProbe()),
         ]
     }
 }

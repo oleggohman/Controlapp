@@ -175,10 +175,7 @@ struct ActiveApplicationSourceTests {
 struct AppSourcesFactoryTests {
     @Test("Factory registers both application sources with the injected probe")
     func factory() async {
-        let sources = SourceRegistry.systemSources(
-            wifiProbe: FakeWiFiProbe(current: []),
-            locationAuthorizer: FakeLocationAuthorizer(.authorized),
-            interfaceProbe: FakeInterfaceProbe([]),
+        let sources = fakeSystemSources(
             workspaceProbe: FakeWorkspaceProbe(running: [safari, mail], frontmost: mail)
         )
         let registry = SourceRegistry(sources: sources)

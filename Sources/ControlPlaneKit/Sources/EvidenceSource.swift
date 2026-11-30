@@ -68,6 +68,11 @@ public extension SourceID {
     static let ipAddress: SourceID = "ipAddress"
     static let runningApplication: SourceID = "runningApplication"
     static let activeApplication: SourceID = "activeApplication"
+    static let power: SourceID = "power"
+    static let monitor: SourceID = "monitor"
+    static let mountedVolume: SourceID = "mountedVolume"
+    static let usb: SourceID = "usb"
+    static let audioOutput: SourceID = "audioOutput"
 }
 
 public extension RuleType {
@@ -89,4 +94,14 @@ public extension RuleType {
     static let runningApplication: RuleType = "runningApplication"
     /// Parameters: `bundleID` (application bundle identifier, case-insensitive; frontmost = match).
     static let activeApplication: RuleType = "activeApplication"
+    /// Parameters: `source` ("ac" | "battery").
+    static let power: RuleType = "power"
+    /// Parameters: `name` (display name, case-insensitive) and/or `id` ("vendor:model:serial").
+    static let monitor: RuleType = "monitor"
+    /// Parameters: `name` (volume name, case-insensitive; mounted = match).
+    static let mountedVolume: RuleType = "mountedVolume"
+    /// Parameters: `vendorID`, optional `productID` ("0x05ac" hex or decimal; connected = match).
+    static let usbDevice: RuleType = "usbDevice"
+    /// Parameters: `name` (device name, case-insensitive; default output = match).
+    static let audioOutput: RuleType = "audioOutput"
 }
