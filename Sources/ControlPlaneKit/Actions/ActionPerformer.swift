@@ -77,6 +77,31 @@ public struct ActionPerformer: Sendable {
             AppleScriptAction(actuator: actuator),
         ]
     }
+
+    /// Handlers for speech, output mute, notifications, desktop background and Wi-Fi power. The actuator
+    /// defaults to the real AVFoundation / CoreAudio / UserNotifications / NSWorkspace / CoreWLAN adapter.
+    public static func systemActions(actuator: (any SystemControlActuator)? = nil) -> [any ActionHandler] {
+        let actuator = actuator ?? MacSystemControlActuator()
+        return [
+            SpeakAction(actuator: actuator),
+            MuteAction(actuator: actuator),
+            NotificationAction(actuator: actuator),
+            DesktopBackgroundAction(actuator: actuator),
+            WiFiPowerAction(actuator: actuator),
+        ]
+    }
+
+    /// A performer with every built-in handler (app actions first, then system actions).
+    /// `nil` dependencies use the real adapters.
+    public static func standard(
+        actuator: (any SystemActuator)? = nil,
+        runner: (any CommandRunner)? = nil,
+        systemActuator: (any SystemControlActuator)? = nil
+    ) -> ActionPerformer {
+        ActionPerformer(
+            handlers: appActions(actuator: actuator, runner: runner) + systemActions(actuator: systemActuator)
+        )
+    }
 }
 
 public extension ActionType {
@@ -90,6 +115,16 @@ public extension ActionType {
     static let shellScript: ActionType = "shellScript"
     /// Parameter `script` (AppleScript source).
     static let appleScript: ActionType = "appleScript"
+    /// Parameter `text`.
+    static let speak: ActionType = "speak"
+    /// Parameter `state`: `on`, `off` or `toggle`.
+    static let mute: ActionType = "mute"
+    /// Parameters `title`, optional `body`.
+    static let notification: ActionType = "notification"
+    /// Parameter `path` (absolute or `~`-prefixed image file path).
+    static let desktopBackground: ActionType = "desktopBackground"
+    /// Parameter `state`: `on` or `off`.
+    static let wifiPower: ActionType = "wifiPower"
 }
 
 extension Dictionary where Key == String, Value == String {
@@ -98,6 +133,13 @@ extension Dictionary where Key == String, Value == String {
         guard let value = self[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
             throw ActionError.invalidParameter(key)
         }
+        return value
+    }
+
+    /// The lowercased, trimmed value for `key` if it is one of `allowed`; otherwise throws `invalidParameter(key)`.
+    func choiceParameter(_ key: String, allowed: Set<String>) throws -> String {
+        let value = try requiredParameter(key).lowercased()
+        guard allowed.contains(value) else { throw ActionError.invalidParameter(key) }
         return value
     }
 }

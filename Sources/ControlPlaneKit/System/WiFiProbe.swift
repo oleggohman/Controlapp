@@ -45,3 +45,18 @@ public struct CoreWLANWiFiProbe: WiFiProbe {
         return networks
     }
 }
+
+extension CoreWLANWiFiProbe {
+    /// Turns the default Wi-Fi interface's radio on or off. Throws `ActionError.failed` when there is no
+    /// Wi-Fi interface or CoreWLAN refuses.
+    public func setPower(_ on: Bool) throws {
+        guard let interface = CWWiFiClient.shared().interface() else {
+            throw ActionError.failed("No Wi-Fi interface")
+        }
+        do {
+            try interface.setPower(on)
+        } catch {
+            throw ActionError.failed(error.localizedDescription)
+        }
+    }
+}
