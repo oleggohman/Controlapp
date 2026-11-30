@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ControlPlaneKit
 import ControlPlaneUI
 
 // Renders SwiftUI scenes to PNG headlessly: an offscreen NSHostingView inside a borderless
@@ -12,6 +13,29 @@ import ControlPlaneUI
 enum SceneRegistry {
     @MainActor static let all: [(name: String, view: () -> AnyView)] = [
         ("gallery", { AnyView(CZComponentGallery()) }),
+        ("main-window", {
+            AnyView(
+                MainWindow(
+                    coordinator: PreviewFixtures.makeCoordinator(),
+                    loginItems: PreviewFixtures.makeLoginItemService()
+                )
+                .frame(width: 1040, height: 760)
+            )
+        }),
+        ("general", {
+            let model = GeneralSettingsModel(
+                coordinator: PreviewFixtures.makeCoordinator(),
+                loginItems: PreviewFixtures.makeLoginItemService(enabled: true)
+            )
+            model.useDefaultContext = true
+            model.startAtLogin = true
+            return AnyView(
+                GeneralPaneContent(model: model)
+                    .padding(CZSpacing.xl.value)
+                    .frame(width: 760)
+                    .background(Color.czSecondarySurface)
+            )
+        }),
     ]
 }
 

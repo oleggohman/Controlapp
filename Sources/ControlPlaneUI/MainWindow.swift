@@ -1,0 +1,44 @@
+import SwiftUI
+import ControlPlaneKit
+
+/// Main window: dark-blue sidebar on the left, the selected pane on a pale-blue panel with large radius.
+public struct MainWindow: View {
+    public static let minimumSize = CGSize(width: 900, height: 620)
+
+    private let coordinator: ControlPlaneCoordinator
+    @State private var selection: MainPane
+    @State private var generalModel: GeneralSettingsModel
+
+    public init(
+        coordinator: ControlPlaneCoordinator,
+        loginItems: any LoginItemService,
+        selection: MainPane = .general
+    ) {
+        self.coordinator = coordinator
+        _selection = State(initialValue: selection)
+        _generalModel = State(initialValue: GeneralSettingsModel(coordinator: coordinator, loginItems: loginItems))
+    }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            Sidebar(selection: $selection, coordinator: coordinator)
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.czSecondarySurface)
+                .clipShape(RoundedRectangle(cornerRadius: CZRadius.xl.value, style: .continuous))
+                .padding([.top, .bottom, .trailing], CZSpacing.xs.value)
+        }
+        .background(Color.czBrandSurface)
+        .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch selection {
+        case .general:
+            GeneralPane(model: generalModel)
+        default:
+            PlaceholderPane(pane: selection)
+        }
+    }
+}
