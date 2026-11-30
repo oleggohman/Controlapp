@@ -3,7 +3,7 @@ import ControlPlaneKit
 
 /// Sample coordinator for snapshots and previews: fake sources and system services, a throwaway
 /// config directory and seeded Home / Work / Office contexts with rules and actions.
-/// Nothing here touches the real system; actions are never performed.
+/// Nothing here touches the real system; actions only reach no-op actuators.
 @MainActor
 public enum PreviewFixtures {
     /// Stable IDs so panes can refer to the sample contexts.
@@ -46,6 +46,10 @@ public enum PreviewFixtures {
                        delay: 2, description: "Mute sound"),
             ActionItem(type: .desktopBackground, parameter: ["path": "/Library/Desktop Pictures/Home.heic"],
                        contextID: homeID, when: .arrival, description: "Home wallpaper"),
+            ActionItem(type: .shellScript, parameter: ["command": "~/bin/backup.sh --quiet"], contextID: homeID,
+                       when: .both, delay: 90, description: ""),
+            ActionItem(type: .wifiPower, parameter: ["state": "off"], contextID: officeID, when: .departure,
+                       enabled: false),
         ]
     }
 
@@ -60,7 +64,7 @@ public enum PreviewFixtures {
             .appendingPathComponent("ControlPlanePreview-\(UUID().uuidString)", isDirectory: true)
         let store = ConfigStore(directory: directory)
         let source = PreviewEvidenceSource(
-            ruleTypes: [.ipAddress, .monitor, .timeOfDay, .power],
+            ruleTypes: [.ipAddress, .monitor, .timeOfDay, .power, .runningApplication],
             matchingTypes: matchingRuleTypes
         )
         let wifiSource = PreviewUnauthorizedWiFiSource()
@@ -75,7 +79,8 @@ public enum PreviewFixtures {
         let coordinator = ControlPlaneCoordinator(
             store: store,
             registry: SourceRegistry(sources: [source, wifiSource, contextSource]),
-            performer: ActionPerformer(),
+            performer: .standard(actuator: PreviewActuator(), runner: PreviewCommandRunner(),
+                                 systemActuator: PreviewActuator()),
             scheduler: PreviewScheduler(),
             timer: PreviewTimer(),
             triggers: PreviewTriggers()
@@ -121,6 +126,12 @@ private final class PreviewEvidenceSource: EvidenceSource {
             RuleSuggestion(type: .monitor, parameter: ["name": "DELL U2723QE"],
                            description: "DELL U2723QE is connected"),
             RuleSuggestion(type: .power, parameter: ["source": "ac"], description: "Running on AC power"),
+            RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.apple.Safari"],
+                           description: "Safari is running"),
+            RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.tinyspeck.slackmacgap"],
+                           description: "Slack is running"),
+            RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "us.zoom.xos"],
+                           description: "zoom.us is running"),
         ]
     }
 }
@@ -134,6 +145,24 @@ private final class PreviewUnauthorizedWiFiSource: EvidenceSource {
     let status: SourceStatus = .unauthorized(WiFiSource.unauthorizedReason)
 
     func matches(_ rule: Rule) -> Bool? { nil }
+}
+
+/// Action dependencies that do nothing, so "Test action" in previews never touches the system.
+private struct PreviewActuator: SystemActuator, SystemControlActuator {
+    func openApplication(bundleID: String) async throws {}
+    func openURL(_ url: URL) async throws {}
+    func quitApplication(bundleID: String) async throws {}
+    func runAppleScript(_ source: String) async throws {}
+    func speak(_ text: String) async throws {}
+    func isOutputMuted() async throws -> Bool { false }
+    func setOutputMuted(_ muted: Bool) async throws {}
+    func postNotification(title: String, body: String) async throws {}
+    func setDesktopImage(_ url: URL) async throws {}
+    func setWiFiPower(_ on: Bool) async throws {}
+}
+
+private struct PreviewCommandRunner: CommandRunner {
+    func run(executable: String, arguments: [String], timeout: TimeInterval) async -> CommandResult { .exited(0) }
 }
 
 /// Drops scheduled work.

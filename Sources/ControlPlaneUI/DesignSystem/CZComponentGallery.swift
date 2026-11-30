@@ -63,6 +63,7 @@ public struct CZComponentGallery: View {
                             action: {}
                         )
                         CZAlertBanner(.warning, title: "Script timed out", message: "Killed after 5 s.")
+                        CZAlertBanner(.success, title: "Action ran", message: "“Open Slack” ran successfully.")
                     }
                 }
             }

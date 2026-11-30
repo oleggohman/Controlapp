@@ -71,20 +71,6 @@ public struct ContextEditor: View {
     }
 }
 
-private struct FieldLabel: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Color.czSecondaryText)
-    }
-}
-
 /// Round colour button; the selected token gets a ring and a check mark.
 private struct ColorSwatch: View {
     let token: CZColorToken

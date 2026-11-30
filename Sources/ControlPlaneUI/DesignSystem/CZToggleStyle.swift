@@ -88,6 +88,7 @@ private struct CZSwitchBody: View {
     let configuration: ToggleStyleConfiguration
 
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.labelsVisibility) private var labelsVisibility
 
     private let trackWidth: Double = 36
     private let trackHeight: Double = 20
@@ -95,9 +96,13 @@ private struct CZSwitchBody: View {
 
     var body: some View {
         HStack(spacing: CZSpacing.s.value) {
-            configuration.label
-                .foregroundStyle(Color.czText)
-            Spacer(minLength: 0)
+            // `labelsHidden()` does not remove the label of a custom style; drop it here, otherwise a
+            // narrow column squeezes the label text into one character per line and the row grows tall.
+            if labelsVisibility != .hidden {
+                configuration.label
+                    .foregroundStyle(Color.czText)
+                Spacer(minLength: 0)
+            }
             ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                 Capsule()
                     .fill(Color(configuration.isOn && isEnabled ? .blue : .mutedGray))

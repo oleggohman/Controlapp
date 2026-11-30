@@ -67,6 +67,31 @@ enum SceneRegistry {
             let draft = ruleID.flatMap { model.draft(for: $0) } ?? model.newDraft(contextID: nil)
             return AnyView(RuleEditor(model: model, draft: draft) {})
         }),
+        ("actions", {
+            let model = ActionEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            model.selectedID = model.rows.first?.id
+            model.testResult = .success("“Open Slack” ran successfully.")
+            return AnyView(
+                ActionsPaneContent(model: model)
+                    .padding(CZSpacing.xl.value)
+                    .frame(width: 860)
+                    .background(Color.czSecondarySurface)
+            )
+        }),
+        ("action-editor", {
+            let model = ActionEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            let actionID = model.coordinator.actions.first(where: { $0.type == .openApplication })?.id
+            var draft = actionID.flatMap { model.draft(for: $0) } ?? model.newDraft(contextID: nil)
+            draft.delay = 5
+            return AnyView(ActionEditor(model: model, draft: draft,
+                                        testResult: .failure("The application could not be found.")) {})
+        }),
+        ("action-editor-script", {
+            let model = ActionEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            let actionID = model.coordinator.actions.first(where: { $0.type == .shellScript })?.id
+            let draft = actionID.flatMap { model.draft(for: $0) } ?? model.newDraft(contextID: nil)
+            return AnyView(ActionEditor(model: model, draft: draft) {})
+        }),
     ]
 }
 

@@ -31,12 +31,13 @@ public struct CZCard<Content: View>: View {
 
 /// Severity of a `CZAlertBanner`.
 public enum CZAlertKind: Sendable {
-    case error, warning
+    case error, warning, success
 
     var tint: CZColorToken {
         switch self {
         case .error: .red
         case .warning: .orange
+        case .success: .blue
         }
     }
 
@@ -44,6 +45,7 @@ public enum CZAlertKind: Sendable {
         switch self {
         case .error: "xmark.octagon.fill"
         case .warning: "exclamationmark.triangle.fill"
+        case .success: "checkmark.circle.fill"
         }
     }
 }

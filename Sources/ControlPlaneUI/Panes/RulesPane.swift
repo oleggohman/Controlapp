@@ -219,8 +219,7 @@ private struct RuleRowView: View {
             Toggle("Enabled", isOn: $enabled)
                 .toggleStyle(.czSwitch)
                 .labelsHidden()
-                // With a hidden label the switch would grow vertically; pin it to the track height.
-                .frame(width: RuleColumn.enabled, height: 24)
+                .frame(width: RuleColumn.enabled)
         }
         .padding(.horizontal, CZSpacing.xs.value)
         .frame(minHeight: 52)

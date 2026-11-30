@@ -279,7 +279,7 @@ public struct RuleEditor: View {
     }
 }
 
-private struct FieldLabel: View {
+struct FieldLabel: View {
     let text: String
 
     init(_ text: String) {
@@ -293,7 +293,7 @@ private struct FieldLabel: View {
     }
 }
 
-private struct IssueText: View {
+struct IssueText: View {
     let text: String
 
     init(_ text: String) {
@@ -307,7 +307,7 @@ private struct IssueText: View {
     }
 }
 
-private struct ToggleLabel: View {
+struct ToggleLabel: View {
     let title: String
     let caption: String
 
