@@ -100,7 +100,7 @@ source disabled, or source has no data.
 - Action watchdog: `perform` is raced against a time limit (`withTimeout`); on expiry the coordinator logs an error
   and goes on with the next action, the abandoned task is cancelled but not waited for. Limit = `actionTimeout`
   (60 s, injectable), or `ActionHandler.timeLimit(parameter) + 5 s` when that is longer (shell/AppleScript timeout,
-  speech allowance), so self-limiting handlers stop themselves first.
+  pause music 2 × 10 s, speech allowance), so self-limiting handlers stop themselves first.
 - Reparenting (`reparentContext`, or `updateContext` with a new parent): if closure(active) changes, departure actions
   run for `closure_old − closure_new` (walked in the old tree) and arrival actions for `closure_new − closure_old`
   (walked in the new tree), with the usual delays; the active set itself is unchanged and no notification is posted.

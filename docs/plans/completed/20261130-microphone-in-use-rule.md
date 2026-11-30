@@ -111,7 +111,8 @@
   script never launches the app), then `if application id "<id>" is running then tell application id "<id>" to pause` (guard repeated in-script
   against quit-after-check race) via `runAppleScript(_, timeout: 10)`. First run: osascript waits on the Automation
   consent prompt and may hit the 10 s timeout (same as existing AppleScript actions) → README: grant via "Test action".
-  No `timeLimit` override needed (watchdog default 60 s ≥ 2×10 s + key).
+  `timeLimit` reports the worst case 2×10 s = 20 s (added at the merge with main, like the other script
+  actions); the watchdog still waits max(60 s, 20 s + 5 s) = 60 s.
   Needs Automation permission per app (existing `NSAppleEventsUsageDescription`). Music verified installed with sdef;
   Spotify not installed on dev Mac (well-known `pause` command; manual check post-completion).
 - **TIDAL — OUT OF SCOPE (user decision 2026-11-30)**; notes below kept only for a later plan:

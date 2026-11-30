@@ -8,6 +8,7 @@ import Foundation
 /// are reported at the end as one `failed` error. Each script needs Automation permission for its app.
 public struct PauseMusicAction: ActionHandler {
     /// Seconds each pause script may run; the first run can wait on the Automation consent prompt.
+    /// Fixed (no `timeout` parameter) and within `ActionItem.maximumTimeout`.
     public static let scriptTimeout: TimeInterval = 10
 
     /// Supported players in the order they are paused.
@@ -26,6 +27,11 @@ public struct PauseMusicAction: ActionHandler {
     }
 
     public func validate(_ parameter: [String: String]) throws {}
+
+    /// Worst case: every player runs and each script uses its whole timeout.
+    public func timeLimit(_ parameter: [String: String]) -> TimeInterval? {
+        Self.scriptTimeout * Double(Self.players.count)
+    }
 
     public func perform(_ parameter: [String: String]) async throws {
         var failures: [String] = []

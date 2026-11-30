@@ -219,6 +219,7 @@ struct SpeechTimeoutTests {
         #expect(apps.timeLimit(for: item(.shellScript, ["command": "true"])) == 5)
         #expect(apps.timeLimit(for: item(.shellScript, ["command": "true", "timeout": "90"])) == 90)
         #expect(apps.timeLimit(for: item(.appleScript, ["script": "beep", "timeout": "120"])) == 120)
+        #expect(apps.timeLimit(for: item(.pauseMusic)) == 20)
         #expect(apps.timeLimit(for: item(.openURL, ["url": "https://example.com"])) == nil)
     }
 }

@@ -271,12 +271,13 @@ struct PauseMusicActionTests {
         }
     }
 
-    @Test("takes no parameters and has a display name; no own time limit (watchdog default covers 2 x 10 s)")
+    @Test("takes no parameters and has a display name; its time limit is one script timeout per player")
     func metadata() throws {
         let handler = try #require(performer().handler(for: .pauseMusic))
         #expect(handler.name == "Pause Music")
         try handler.validate([:])
-        #expect(handler.timeLimit([:]) == nil)
+        #expect(handler.timeLimit([:]) == 20)
+        #expect(PauseMusicAction.scriptTimeout <= ActionItem.maximumTimeout)
     }
 }
 
