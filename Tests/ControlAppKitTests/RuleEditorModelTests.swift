@@ -412,6 +412,26 @@ struct RuleEditorModelTests {
         #expect(draft.rows == [night.object])
     }
 
+    @Test("a saved rule's only row is kept even when it equals the type's default")
+    func applyKeepsSavedDefaultRow() throws {
+        let (_, model) = try makeModel()
+        let everyDay = ["day": "any", "start": "09:00", "end": "18:00"]
+        var draft = RuleDraft(id: UUID(), type: .timeOfDay, rows: [everyDay], contextID: home.id)
+        let night = suggestion(.timeOfDay, ["day": "any", "start": "22:00", "end": "07:00"], "Night")
+        model.apply(night, to: &draft)
+        #expect(draft.rows == [everyDay, night.object])
+    }
+
+    @Test("applying an already selected suggestion changes nothing")
+    func applySelectedIsNoOp() throws {
+        let (_, model) = try makeModel()
+        let original = draft(.wifiSSID, ["ssid": "Home"])
+        var draft = original
+        model.apply(suggestion(.wifiSSID, ["ssid": "Home"], "Wi-Fi network Home"), to: &draft)
+        #expect(draft == original)
+        #expect(draft.description.isEmpty)
+    }
+
     @Test("applying a suggestion appends a row and never duplicates one")
     func applyAppends() throws {
         let (_, model) = try makeModel()
@@ -587,7 +607,7 @@ struct RuleEditorModelTests {
         #expect(model.summary(type: .wifiSSID, objects: [["ssid": "Home"], [:]]) == "Wi-Fi network is Home")
     }
 
-    @Test("app summaries use display names and shorten long lists")
+    @Test("app summaries use display names; several apps are listed without a prefix and shortened")
     func appSummaries() async throws {
         let apps = await catalog([("us.zoom.xos", "zoom.us")])
         let (_, model) = try makeModel(applications: apps)
@@ -599,11 +619,11 @@ struct RuleEditorModelTests {
         #expect(model.summary(type: .runningApplication, objects: [slack]) == "Slack is running")
         #expect(model.summary(type: .activeApplication, objects: [slack]) == "Slack is the active application")
         #expect(model.summary(type: .microphoneInUse, objects: [slack]) == "Microphone in use by Slack")
-        #expect(model.summary(type: .runningApplication, objects: [zoom, slack]) == "Running: zoom.us, Slack")
+        #expect(model.summary(type: .runningApplication, objects: [zoom, slack]) == "zoom.us, Slack")
         #expect(model.summary(type: .microphoneInUse, objects: [zoom, slack, safari])
-            == "Microphone: zoom.us, Slack +1")
+            == "zoom.us, Slack +1")
         #expect(model.summary(type: .activeApplication, objects: [zoom, slack, safari, ["bundleID": "x.y"]])
-            == "Active: zoom.us, Slack +2")
+            == "zoom.us, Slack +2")
         #expect(model.rowSummary(type: .microphoneInUse, object: slack) == "Slack")
         #expect(model.rowSummary(type: .wifiSSID, object: ["ssid": "Home"]) == "Home")
     }

@@ -389,8 +389,10 @@ public final class RuleEditorModel {
     /// A suggestion of another type switches the draft to that type with just the suggested row. Otherwise the
     /// object fills `focusedRow` when that row is empty, else the first empty row, else it is appended; a row with
     /// the same key fields (see `isSelected`) is never added twice. Power rules have one row, which is replaced.
-    /// The suggestion's description is used when the draft then has one row and no description of its own.
+    /// When the rows changed, the suggestion's description is used if the draft then has one row and no
+    /// description of its own. Applying an already selected suggestion changes nothing.
     public func apply(_ suggestion: RuleSuggestion, to draft: inout RuleDraft, focusedRow: Int? = nil) {
+        let before = draft.rows
         if suggestion.type != draft.type {
             draft.type = suggestion.type
             draft.rows = [suggestion.object]
@@ -401,7 +403,7 @@ public final class RuleEditorModel {
                 draft.rows = [suggestion.object]
             }
         }
-        if draft.rows.count == 1, Self.trimmed(draft.description).isEmpty {
+        if draft.rows != before, draft.rows.count == 1, Self.trimmed(draft.description).isEmpty {
             draft.setSuggestedDescription(suggestion.description)
         }
     }
@@ -430,14 +432,13 @@ public final class RuleEditorModel {
         }
     }
 
-    /// Puts `object` into the focused empty row, the first empty row, or a new row. The single row of a draft
-    /// still holding the type's default object (e.g. a new time-of-day rule) counts as empty.
+    /// Puts `object` into the focused empty row, the first empty row, or a new row. The single row of a NEW
+    /// draft still holding the type's default object (e.g. a new time-of-day rule) counts as empty; a saved
+    /// rule's row is never overwritten.
     private func insert(_ object: [String: String], into draft: inout RuleDraft, focusedRow: Int?) {
         let rows = draft.rows
-        let defaultObject = RuleDraft.defaultObject(for: draft.type)
-        let isFillable = { (index: Int) -> Bool in
-            Self.isBlank(rows[index]) || (rows.count == 1 && rows[index] == defaultObject)
-        }
+        let replacesDefault = draft.isNew && rows.count == 1 && rows[0] == RuleDraft.defaultObject(for: draft.type)
+        let isFillable = { (index: Int) -> Bool in Self.isBlank(rows[index]) || replacesDefault }
         if let focusedRow, rows.indices.contains(focusedRow), isFillable(focusedRow) {
             draft.rows[focusedRow] = object
         } else if let index = rows.indices.first(where: isFillable) {
@@ -659,21 +660,19 @@ public final class RuleEditorModel {
     }
 
     /// Human-readable rule text from its objects. One object reads as a sentence ("Wi-Fi network is Home",
-    /// "Slack is running"); several as a list ("Wi-Fi: Home, Home-5G"; apps "Microphone: Zoom, Slack +1").
+    /// "Slack is running"); several as a list ("Wi-Fi: Home, Home-5G"; apps without a prefix, the first two by
+    /// name and the rest counted: "Zoom, Slack +1" — the table shows the type title underneath).
     /// Blank rows are skipped; apps always appear by name.
     public func summary(type: RuleType, objects: [[String: String]]) -> String {
         let objects = objects.filter { !Self.isBlank($0) }
         if objects.count == 1 { return sentence(type: type, object: objects[0]) }
         let items = objects.map { rowSummary(type: type, object: $0) }
         let isApplication = RuleTypeInfo.info(for: type)?.isApplication == true
-        let list: String
-        if isApplication, items.count > Self.listedApplications {
-            list = items.prefix(Self.listedApplications).joined(separator: ", ")
-                + " +\(items.count - Self.listedApplications)"
-        } else {
-            list = items.joined(separator: type == .timeOfDay ? "; " : ", ")
+        if isApplication {
+            let listed = items.prefix(Self.listedApplications).joined(separator: ", ")
+            return items.count > Self.listedApplications ? listed + " +\(items.count - Self.listedApplications)" : listed
         }
-        return "\(Self.listTitle(for: type)): \(list)"
+        return "\(Self.listTitle(for: type)): " + items.joined(separator: type == .timeOfDay ? "; " : ", ")
     }
 
     /// Apps named in a list summary before the rest is counted ("Zoom, Slack +1").
@@ -730,15 +729,13 @@ public final class RuleEditorModel {
         }
     }
 
-    /// Prefix of a list summary of several rows.
+    /// Prefix of a list summary of several rows (app types have none).
     private static func listTitle(for type: RuleType) -> String {
         switch type {
         case .timeOfDay: "Time"
         case .wifiSSID: "Wi-Fi"
         case .wifiBSSID: "Wi-Fi access points"
         case .ipAddress: "IP address"
-        case .runningApplication: "Running"
-        case .activeApplication: "Active"
         case .power: "Power"
         case .monitor: "Monitors"
         case .mountedVolume: "Volumes"
@@ -746,7 +743,6 @@ public final class RuleEditorModel {
         case .audioOutput: "Audio output"
         case .shellScript: "Scripts"
         case .hostAvailability: "Hosts"
-        case .microphoneInUse: "Microphone"
         case .contextActive: "Active contexts"
         default: type.rawValue
         }
