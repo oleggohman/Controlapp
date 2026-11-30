@@ -13,6 +13,8 @@ public struct ApplicationPicker: View {
     private let onPick: ([String: String]) -> Void
     private let onCancel: () -> Void
     @FocusState private var searchFocused: Bool
+    /// Row the arrow keys asked to scroll into view (serial makes repeated requests distinct).
+    @State private var scrollRequest: ScrollRequest?
     @Environment(\.caPreviewInteraction) private var previewInteraction
 
     public init(model: ApplicationPickerModel, onPick: @escaping ([String: String]) -> Void,
@@ -72,11 +74,11 @@ public struct ApplicationPicker: View {
                 .foregroundStyle(Color.caText)
                 .focused($searchFocused)
                 .onKeyPress(.downArrow) {
-                    model.moveHighlight(by: 1)
+                    moveHighlight(by: 1)
                     return .handled
                 }
                 .onKeyPress(.upArrow) {
-                    model.moveHighlight(by: -1)
+                    moveHighlight(by: -1)
                     return .handled
                 }
                 .onSubmit {
@@ -107,16 +109,13 @@ public struct ApplicationPicker: View {
                                     if let object = model.select(row) { onPick(object) }
                                 }
                                 .id(row.id)
-                                .onHover { hovering in
-                                    if hovering { model.highlight(index) }
-                                }
                             }
                         }
                         .padding(CASpacing.xxs.value)
                     }
-                    .onChange(of: model.highlightedIndex) { _, index in
-                        guard let index, rows.indices.contains(index) else { return }
-                        proxy.scrollTo(rows[index].id)
+                    .onChange(of: scrollRequest) { _, request in
+                        guard let request else { return }
+                        proxy.scrollTo(request.rowID)
                     }
                 }
             }
@@ -125,6 +124,15 @@ public struct ApplicationPicker: View {
         .background(shape.fill(Color.caSurface))
         .overlay(shape.strokeBorder(Color.caBorder, lineWidth: 1))
         .clipShape(shape)
+    }
+
+    /// Moves the keyboard highlight and scrolls to it. Only the arrow keys scroll and hover never moves the
+    /// highlight, so a resting pointer cannot steal it while the list scrolls.
+    private func moveHighlight(by offset: Int) {
+        model.moveHighlight(by: offset)
+        let rows = model.results
+        guard let index = model.highlightedIndex, rows.indices.contains(index) else { return }
+        scrollRequest = ScrollRequest(rowID: rows[index].id, serial: (scrollRequest?.serial ?? 0) + 1)
     }
 
     /// Opens a file panel in /Applications restricted to application bundles.
@@ -143,11 +151,18 @@ public struct ApplicationPicker: View {
     }
 }
 
+private struct ScrollRequest: Equatable {
+    var rowID: String
+    var serial: Int
+}
+
 /// One search result: icon, name, folder, and an "Added" mark for apps already in the list.
 private struct ResultRow: View {
     let row: ApplicationPickerRow
     let isHighlighted: Bool
     let action: () -> Void
+    /// Pointer over the row: an outline only; the keyboard highlight is unaffected.
+    @State private var isHovered = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
@@ -176,9 +191,11 @@ private struct ResultRow: View {
             .padding(.vertical, CASpacing.xs.value)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(shape.fill(isHighlighted ? Color.caSelection : Color.clear))
+            .overlay(shape.strokeBorder(isHovered && !row.isAdded ? Color.caBorder : Color.clear, lineWidth: 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
         .disabled(row.isAdded)
         .help(row.isAdded ? "\(row.name) is already in the list" : "Add \(row.name)")
     }

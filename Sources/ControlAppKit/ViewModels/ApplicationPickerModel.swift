@@ -51,8 +51,8 @@ public final class ApplicationPickerModel {
     }
     /// Index into `results` of the keyboard-highlighted row.
     public private(set) var highlightedIndex: Int?
-    /// True while the catalog rescans.
-    public var isLoading = false
+    /// True while the catalog rescans; starts true when nothing has been scanned yet.
+    public var isLoading: Bool
     /// Message for the last picked bundle that could not be added.
     public var errorMessage: String?
 
@@ -61,6 +61,7 @@ public final class ApplicationPickerModel {
     public init(catalog: ApplicationCatalog, existing: [[String: String]] = []) {
         self.catalog = catalog
         self.existing = existing
+        self.isLoading = catalog.index.apps.isEmpty
         resetHighlight()
     }
 
@@ -104,12 +105,6 @@ public final class ApplicationPickerModel {
         }
         let current = highlightedIndex ?? (offset > 0 ? -1 : count)
         highlightedIndex = min(max(current + offset, 0), count - 1)
-    }
-
-    /// Highlights the row at `index` (e.g. on hover); out-of-range indexes are ignored.
-    public func highlight(_ index: Int) {
-        guard results.indices.contains(index) else { return }
-        highlightedIndex = index
     }
 
     /// The object for the highlighted row (Return), or nil when nothing addable is highlighted.

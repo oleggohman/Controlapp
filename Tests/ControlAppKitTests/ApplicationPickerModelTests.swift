@@ -57,6 +57,8 @@ struct ApplicationPickerModelTests {
     func refreshLoads() async {
         let model = ApplicationPickerModel(catalog: catalog(), existing: [])
         #expect(model.results.isEmpty)
+        // Not yet scanned: "looking", never "nothing found".
+        #expect(model.emptyStateText == "Looking for applications…")
         await model.refresh()
         #expect(model.results.count == Self.apps.count)
         #expect(!model.isLoading)
