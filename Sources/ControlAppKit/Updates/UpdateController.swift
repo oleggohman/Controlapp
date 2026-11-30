@@ -11,6 +11,8 @@ public protocol UpdateController: AnyObject {
     var canCheckForUpdates: Bool { get }
     /// When the last check finished; nil before the first one.
     var lastUpdateCheckDate: Date? { get }
+    /// Display version of an update a background check found and the user has not looked at yet; nil otherwise.
+    var pendingUpdateVersion: String? { get }
     /// Called on the main actor whenever the updater changes one of the values above on its own.
     var onChange: (@MainActor () -> Void)? { get set }
     /// Starts a user-initiated check that shows its progress and result.
@@ -24,6 +26,7 @@ public final class NoUpdateController: UpdateController {
     public var automaticallyDownloadsUpdates: Bool
     public let canCheckForUpdates = false
     public let lastUpdateCheckDate: Date?
+    public let pendingUpdateVersion: String? = nil
     public var onChange: (@MainActor () -> Void)?
 
     public init(automaticallyChecks: Bool = true, automaticallyDownloads: Bool = false, lastCheck: Date? = nil) {
@@ -33,4 +36,13 @@ public final class NoUpdateController: UpdateController {
     }
 
     public func checkForUpdates() {}
+}
+
+/// Decides whether the real updater can run in this process.
+public enum UpdaterConfiguration {
+    /// False outside an app bundle (`swift run ControlApp`) or without a feed URL: the updater could not start
+    /// there and would only show an error alert at every launch.
+    public static func canStartUpdater(bundleIdentifier: String?, feedURL: String?) -> Bool {
+        bundleIdentifier != nil && !(feedURL ?? "").isEmpty
+    }
 }

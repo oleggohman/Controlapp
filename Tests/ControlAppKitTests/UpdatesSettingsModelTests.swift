@@ -9,6 +9,7 @@ final class FakeUpdateController: UpdateController {
     var automaticallyDownloadsUpdates: Bool
     var canCheckForUpdates: Bool
     var lastUpdateCheckDate: Date?
+    var pendingUpdateVersion: String?
     var onChange: (@MainActor () -> Void)?
     private(set) var checkCount = 0
 
@@ -116,6 +117,22 @@ struct UpdatesSettingsModelTests {
         #expect(model.lastCheckText == "Last checked: Jan 15, 2027 at 08:00")
     }
 
+    @Test("without an injected time zone the last check text follows time zone changes after launch")
+    func lastCheckFollowsTimeZoneChanges() {
+        // Stands in for the user changing the system time zone (the suite runs serially).
+        let saved = ProcessInfo.processInfo.environment["TZ"]
+        func setSystemTimeZone(_ identifier: String?) {
+            if let identifier { setenv("TZ", identifier, 1) } else { unsetenv("TZ") }
+            NSTimeZone.resetSystemTimeZone()
+        }
+        defer { setSystemTimeZone(saved) }
+        setSystemTimeZone("UTC")
+        let model = UpdatesSettingsModel(controller: FakeUpdateController(lastCheck: checkDate))
+        #expect(model.lastCheckText == "Last checked: Jan 15, 2027 at 08:00")
+        setSystemTimeZone("Asia/Tokyo")
+        #expect(model.lastCheckText == "Last checked: Jan 15, 2027 at 17:00")
+    }
+
     // MARK: Controller changes
 
     @Test("the model follows changes the updater makes on its own")
@@ -134,6 +151,50 @@ struct UpdatesSettingsModelTests {
         #expect(model.lastCheckText == "Last checked: Jan 15, 2027 at 08:00")
     }
 
+    // MARK: Pending update
+
+    @Test("the model mirrors the update the updater found in the background and clears it again")
+    func mirrorsPendingUpdate() {
+        let controller = FakeUpdateController()
+        let model = makeModel(controller)
+        #expect(model.pendingUpdateVersion == nil)
+        controller.simulateChange { $0.pendingUpdateVersion = "1.0.1" }
+        #expect(model.pendingUpdateVersion == "1.0.1")
+        controller.simulateChange { $0.pendingUpdateVersion = nil }
+        #expect(model.pendingUpdateVersion == nil)
+    }
+
+    @Test("a newly found update is announced once, not on every later change")
+    func announcesPendingUpdateOnce() {
+        let controller = FakeUpdateController()
+        let model = makeModel(controller)
+        var announced: [String] = []
+        model.onUpdateAvailable = { announced.append($0) }
+
+        controller.simulateChange { $0.pendingUpdateVersion = "1.0.1" }
+        controller.simulateChange { $0.canCheckForUpdates = false }
+        model.refresh()
+        #expect(announced == ["1.0.1"])
+
+        // Dismissed, then found again by a later scheduled check: a new announcement.
+        controller.simulateChange { $0.pendingUpdateVersion = nil }
+        controller.simulateChange { $0.pendingUpdateVersion = "1.0.2" }
+        #expect(announced == ["1.0.1", "1.0.2"])
+    }
+
+    // MARK: Updater configuration
+
+    @Test("the real updater is used only in a bundle that names a feed", arguments: [
+        ("me.ohlz.ControlApp", "https://example.com/appcast.xml", true),
+        (nil, "https://example.com/appcast.xml", false),
+        ("me.ohlz.ControlApp", nil, false),
+        ("me.ohlz.ControlApp", "", false),
+        (nil, nil, false),
+    ] as [(String?, String?, Bool)])
+    func updaterConfiguration(bundleIdentifier: String?, feedURL: String?, expected: Bool) {
+        #expect(UpdaterConfiguration.canStartUpdater(bundleIdentifier: bundleIdentifier, feedURL: feedURL) == expected)
+    }
+
     // MARK: NoUpdateController
 
     @Test("NoUpdateController cannot check and keeps toggles in memory")
@@ -144,6 +205,7 @@ struct UpdatesSettingsModelTests {
         model.automaticallyChecksForUpdates = false
         #expect(controller.automaticallyChecksForUpdates == false)
         model.checkForUpdates()
+        #expect(model.pendingUpdateVersion == nil)
         #expect(model.lastCheckText == "Last checked: never")
     }
 }

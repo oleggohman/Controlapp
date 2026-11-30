@@ -7,6 +7,11 @@ import Sparkle
 @MainActor
 final class SparkleUpdateController: NSObject, UpdateController {
     var onChange: (@MainActor () -> Void)?
+    private(set) var pendingUpdateVersion: String? {
+        didSet {
+            if pendingUpdateVersion != oldValue { onChange?() }
+        }
+    }
 
     private var controller: SPUStandardUpdaterController!
     private var observations: [NSKeyValueObservation] = []
@@ -53,6 +58,25 @@ final class SparkleUpdateController: NSObject, UpdateController {
 }
 
 extension SparkleUpdateController: SPUStandardUserDriverDelegate {
-    /// Menu-bar app without a Dock icon: let Sparkle show scheduled updates without stealing focus.
+    /// Menu-bar app without a Dock icon: Sparkle shows scheduled updates without stealing focus (its alert opens
+    /// behind other apps), and `pendingUpdateVersion` lets the app point at it (menu item, notification).
     nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    /// Sparkle calls the user driver delegate on the main thread.
+    nonisolated func standardUserDriverWillHandleShowingUpdate(
+        _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState
+    ) {
+        // A check the user started shows its alert in front: nothing to point at.
+        guard !state.userInitiated else { return }
+        let version = update.displayVersionString
+        MainActor.assumeIsolated { pendingUpdateVersion = version }
+    }
+
+    nonisolated func standardUserDriverDidReceiveUserAttention(forUpdate update: SUAppcastItem) {
+        MainActor.assumeIsolated { pendingUpdateVersion = nil }
+    }
+
+    nonisolated func standardUserDriverWillFinishUpdateSession() {
+        MainActor.assumeIsolated { pendingUpdateVersion = nil }
+    }
 }

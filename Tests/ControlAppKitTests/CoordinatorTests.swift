@@ -606,6 +606,31 @@ struct CoordinatorTests {
         coordinator.stop()
     }
 
+    @Test("an available update posts a notification when notifications are enabled")
+    func updateAvailableNotificationOn() async throws {
+        let notifier = RecordingNotifier()
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work], rules: [], actions: [], settings: testSettings()
+        ), notifier: notifier)
+        harness.coordinator.notifyUpdateAvailable(version: "1.0.1")
+        await harness.scheduler.runAll()
+        #expect(notifier.posted.map(\.title) == ["ControlApp"])
+        #expect(notifier.posted.map(\.body) == ["ControlApp 1.0.1 is available"])
+    }
+
+    @Test("an available update posts nothing when notifications are disabled")
+    func updateAvailableNotificationOff() async throws {
+        var settings = testSettings()
+        settings.notificationsEnabled = false
+        let notifier = RecordingNotifier()
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work], rules: [], actions: [], settings: settings
+        ), notifier: notifier)
+        harness.coordinator.notifyUpdateAvailable(version: "1.0.1")
+        await harness.scheduler.runAll()
+        #expect(notifier.posted.isEmpty)
+    }
+
     @Test("scanning nearby networks reaches the Wi-Fi source")
     func scanNearby() async throws {
         let probe = FakeWiFiProbe(current: [], nearby: [WiFiNetwork(ssid: "Cafe", bssid: nil)])

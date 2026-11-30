@@ -77,7 +77,7 @@ public final class ControlAppCoordinator {
     @ObservationIgnored private let scheduler: any ActionScheduler
     @ObservationIgnored private let timer: any RepeatingTimer
     @ObservationIgnored private let triggers: any TriggerSource
-    /// Posts "Switched to …" notifications when `settings.notificationsEnabled`; nil disables them.
+    /// Posts "Switched to …" and "… is available" notifications when `settings.notificationsEnabled`; nil disables them.
     @ObservationIgnored private let notifier: (any SystemControlActuator)?
     @ObservationIgnored private let actionTimeout: TimeInterval
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -444,8 +444,16 @@ public final class ControlAppCoordinator {
 
     /// Posts "Switched to <names>" when notifications are enabled; failures go to the event log.
     private func notifySwitch(to newActive: Set<UUID>) {
+        postNotification("Switched to \(names(newActive))")
+    }
+
+    /// Posts "ControlApp <version> is available" when notifications are enabled; failures go to the event log.
+    public func notifyUpdateAvailable(version: String) {
+        postNotification("ControlApp \(version) is available")
+    }
+
+    private func postNotification(_ body: String) {
         guard settings.notificationsEnabled, let notifier else { return }
-        let body = "Switched to \(names(newActive))"
         scheduler.schedule(after: 0) { [weak self] in
             do {
                 try await notifier.postNotification(title: "ControlApp", body: body)

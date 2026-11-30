@@ -16,7 +16,8 @@ public struct MenuBarForceEntry: Identifiable, Hashable, Sendable {
 }
 
 /// Backs the menu-bar extra: label (icon colour + title), header with the active contexts,
-/// "Force context" entries, sticky and switching toggles, "Evaluate now" and "Check for Updates…".
+/// "Force context" entries, sticky and switching toggles, "Evaluate now" and "Check for Updates…"
+/// ("Update Available (x.y.z)…" while an update found in the background waits).
 @MainActor
 @Observable
 public final class MenuBarModel {
@@ -138,7 +139,13 @@ public final class MenuBarModel {
 
     // MARK: Updates
 
-    public let checkForUpdatesTitle = "Check for Updates…"
+    /// Names the update a background check found; choosing the item then brings its alert forward.
+    public var checkForUpdatesTitle: String {
+        if let version = updates?.pendingUpdateVersion {
+            return "Update Available (\(version))…"
+        }
+        return "Check for Updates…"
+    }
 
     /// False while a check or an update session is in progress, or without an updater.
     public var canCheckForUpdates: Bool {

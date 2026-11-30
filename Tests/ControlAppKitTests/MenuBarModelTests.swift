@@ -174,9 +174,29 @@ struct MenuBarModelTests {
         #expect(!model.canCheckForUpdates)
     }
 
+    @Test("the item names the update found in the background and brings its alert forward")
+    func updateAvailableTitle() throws {
+        let (harness, _) = try makeModel()
+        let controller = FakeUpdateController(canCheck: true)
+        let model = MenuBarModel(
+            coordinator: harness.coordinator, updates: UpdatesSettingsModel(controller: controller))
+        #expect(model.checkForUpdatesTitle == "Check for Updates…")
+
+        controller.simulateChange { $0.pendingUpdateVersion = "1.0.1" }
+        #expect(model.checkForUpdatesTitle == "Update Available (1.0.1)…")
+        #expect(model.canCheckForUpdates)
+        model.checkForUpdates()
+        #expect(controller.checkCount == 1)
+
+        // The user looked at the alert or the session ended.
+        controller.simulateChange { $0.pendingUpdateVersion = nil }
+        #expect(model.checkForUpdatesTitle == "Check for Updates…")
+    }
+
     @Test("without an updater the item is disabled")
     func checkForUpdatesWithoutUpdater() throws {
         let (_, model) = try makeModel()
+        #expect(model.checkForUpdatesTitle == "Check for Updates…")
         #expect(!model.canCheckForUpdates)
         model.checkForUpdates()
     }

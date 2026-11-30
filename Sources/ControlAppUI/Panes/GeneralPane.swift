@@ -110,7 +110,7 @@ public struct GeneralPaneContent: View {
                     }
                 }
                 Toggle(isOn: $model.notificationsEnabled) {
-                    SettingLabel("Notifications", caption: "Show a notification when the active context changes.")
+                    SettingLabel("Notifications", caption: "Show a notification when the active context changes or an update is available.")
                 }
                 HStack(spacing: CZSpacing.s.value) {
                     SettingLabel("Menu bar shows", caption: nil)

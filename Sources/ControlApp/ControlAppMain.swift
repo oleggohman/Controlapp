@@ -9,10 +9,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let coordinator = ControlAppCoordinator.live()
     let loginItems: any LoginItemService = MainAppLoginItemService()
     /// Starts Sparkle's scheduled checks; shared by the General pane and the menu.
-    let updates = UpdatesSettingsModel(controller: SparkleUpdateController())
+    let updates = UpdatesSettingsModel(controller: AppDelegate.makeUpdateController())
     private(set) lazy var menuBarModel = MenuBarModel(coordinator: coordinator, updates: updates)
 
+    /// Sparkle in the app bundle; an updater that never checks for an unbundled development run
+    /// (`swift run ControlApp`), where Sparkle could not start and would show an error alert at every launch.
+    private static func makeUpdateController() -> any UpdateController {
+        let feedURL = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String
+        guard UpdaterConfiguration.canStartUpdater(
+            bundleIdentifier: Bundle.main.bundleIdentifier, feedURL: feedURL) else {
+            return NoUpdateController()
+        }
+        return SparkleUpdateController()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        updates.onUpdateAvailable = { [coordinator] version in
+            coordinator.notifyUpdateAvailable(version: version)
+        }
         Task { await coordinator.start() }
     }
 

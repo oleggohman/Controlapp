@@ -31,7 +31,8 @@ offscreen and needs no window server permissions.
   permission the Wi-Fi source reports "unauthorized" and its rules are ignored. The Evidence Sources
   and Rules panes show a "Grant access" link.
 - **Automation (Apple Events)**: requested the first time an AppleScript action controls another app.
-- **Notifications**: used for "Switched to …" notices (General → Notifications) and the Notification action.
+- **Notifications**: used for "Switched to …" and "ControlApp x.y.z is available" notices
+  (General → Notifications) and the Notification action.
   ControlApp asks at launch when the notices are on. A Notification action never waits for the prompt:
   without permission it fails with a message in the event log (and brings the prompt up if you were
   never asked), so the next one works once you allow it.

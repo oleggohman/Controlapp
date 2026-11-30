@@ -6,6 +6,10 @@ import Observation
 @Observable
 public final class UpdatesSettingsModel {
     public private(set) var canCheckForUpdates = false
+    /// Version of the update found in the background that still waits for the user's attention; nil otherwise.
+    public private(set) var pendingUpdateVersion: String?
+    /// Called once each time a background check finds an update, with its version.
+    @ObservationIgnored public var onUpdateAvailable: (@MainActor (String) -> Void)?
     private var checksAutomatically = false
     private var downloadsAutomatically = false
     private var lastCheckDate: Date?
@@ -13,7 +17,8 @@ public final class UpdatesSettingsModel {
     @ObservationIgnored private let controller: any UpdateController
     @ObservationIgnored private let dateFormatter: DateFormatter
 
-    public init(controller: any UpdateController, timeZone: TimeZone = .current) {
+    /// The default time zone follows the system setting, also when it changes while the app runs.
+    public init(controller: any UpdateController, timeZone: TimeZone = .autoupdatingCurrent) {
         self.controller = controller
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -63,5 +68,11 @@ public final class UpdatesSettingsModel {
         checksAutomatically = controller.automaticallyChecksForUpdates
         downloadsAutomatically = controller.automaticallyDownloadsUpdates
         lastCheckDate = controller.lastUpdateCheckDate
+        let pending = controller.pendingUpdateVersion
+        guard pending != pendingUpdateVersion else { return }
+        pendingUpdateVersion = pending
+        if let pending {
+            onUpdateAvailable?(pending)
+        }
     }
 }
