@@ -32,12 +32,6 @@ public struct ShellScriptAction: ActionHandler {
 
     private static func arguments(_ parameter: [String: String]) throws -> (command: String, timeout: TimeInterval) {
         let command = try parameter.requiredParameter("command")
-        guard let text = parameter["timeout"]?.trimmingCharacters(in: .whitespaces), !text.isEmpty else {
-            return (command, defaultTimeout)
-        }
-        guard let timeout = TimeInterval(text), timeout.isFinite, timeout > 0 else {
-            throw ActionError.invalidParameter("timeout")
-        }
-        return (command, timeout)
+        return (command, try parameter.timeoutParameter(default: defaultTimeout))
     }
 }

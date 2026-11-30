@@ -196,3 +196,14 @@ struct SystemActionsTests {
         }
     }
 }
+
+@Suite("Speech timeout")
+struct SpeechTimeoutTests {
+    @Test("short texts get the minimum allowance, long texts one that grows with their length")
+    func allowance() {
+        #expect(MacSystemControlActuator.speechTimeout(for: "") == 10)
+        #expect(MacSystemControlActuator.speechTimeout(for: "Welcome home") == 10)
+        let long = String(repeating: "word ", count: 200)
+        #expect(MacSystemControlActuator.speechTimeout(for: long) == 200)
+    }
+}

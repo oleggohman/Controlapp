@@ -73,8 +73,12 @@ public struct ActionTypeInfo: Identifiable, Hashable, Sendable {
                                        invalidMessage: "Enter a number of seconds greater than 0, or leave it empty."),
                        ]),
         ActionTypeInfo(type: .appleScript, title: "AppleScript", systemImage: "applescript",
-                       fields: [ActionField("script", "Script", .multiline(placeholder: "tell application \"Music\" to play"),
-                                            invalidMessage: "Enter the AppleScript source.")]),
+                       fields: [
+                           ActionField("script", "Script", .multiline(placeholder: "tell application \"Music\" to play"),
+                                       invalidMessage: "Enter the AppleScript source."),
+                           ActionField("timeout", "Timeout in seconds (optional, default 5)", .text(placeholder: "5"),
+                                       invalidMessage: "Enter a number of seconds greater than 0, or leave it empty."),
+                       ]),
         ActionTypeInfo(type: .speak, title: "Speak text", systemImage: "waveform",
                        fields: [ActionField("text", "Text to speak", .text(placeholder: "Welcome home"),
                                             invalidMessage: "Enter the text to speak.")]),
@@ -225,7 +229,12 @@ public final class ActionEditorModel {
     /// Longest allowed delay in seconds.
     public static let maximumDelay: TimeInterval = 3600
 
-    public var selectedID: UUID?
+    /// The selected action; nil once that action no longer exists (e.g. it was removed with its context).
+    public var selectedID: UUID? {
+        get { storedSelectedID.flatMap { id in coordinator.actions.contains { $0.id == id } ? id : nil } }
+        set { storedSelectedID = newValue }
+    }
+    private var storedSelectedID: UUID?
     /// Why the last save failed; nil after a success.
     public var errorMessage: String?
     /// Result of the last "Test action".
@@ -311,15 +320,9 @@ public final class ActionEditorModel {
 
     /// Regular apps seen by the running application source, sorted by name.
     public var applicationSuggestions: [ActionAppSuggestion] {
-        let suffix = " is running"
-        let suggestions = coordinator.registry.source(for: .runningApplication)?.suggestions() ?? []
-        return suggestions.compactMap { suggestion in
-            guard suggestion.type == .runningApplication, let bundleID = suggestion.parameter["bundleID"] else {
-                return nil
-            }
-            let name = suggestion.description.hasSuffix(suffix)
-                ? String(suggestion.description.dropLast(suffix.count)) : suggestion.description
-            return ActionAppSuggestion(bundleID: bundleID, name: name)
+        let source = coordinator.registry.source(for: .runningApplication) as? any ApplicationSuggesting
+        return (source?.suggestedApplications() ?? []).map {
+            ActionAppSuggestion(bundleID: $0.bundleID, name: $0.name)
         }
     }
 

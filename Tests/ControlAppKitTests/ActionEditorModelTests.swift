@@ -134,7 +134,7 @@ struct ActionEditorModelTests {
         #expect(keys(.quitApplication) == ["bundleID"])
         #expect(keys(.openURL) == ["url"])
         #expect(keys(.shellScript) == ["command", "timeout"])
-        #expect(keys(.appleScript) == ["script"])
+        #expect(keys(.appleScript) == ["script", "timeout"])
         #expect(keys(.speak) == ["text"])
         #expect(keys(.mute) == ["state"])
         #expect(keys(.notification) == ["title", "body"])
@@ -160,6 +160,7 @@ struct ActionEditorModelTests {
             (.shellScript, ["command": "echo hi"]),
             (.shellScript, ["command": "echo hi", "timeout": "10"]),
             (.appleScript, ["script": "beep"]),
+            (.appleScript, ["script": "beep", "timeout": "30"]),
             (.speak, ["text": "Hello"]),
             (.mute, ["state": "toggle"]),
             (.notification, ["title": "Hi"]),
@@ -276,6 +277,16 @@ struct ActionEditorModelTests {
         #expect(model.errorMessage == "The action no longer exists.")
     }
 
+    @Test("the selection is cleared when the selected action is removed with its context")
+    func selectionClearedByCascadeRemoval() throws {
+        let action = ActionItem(type: .speak, parameter: ["text": "A"], contextID: home.id)
+        let (harness, model) = try makeModel(actions: [action])
+        model.selectedID = action.id
+        #expect(model.selectedID == action.id)
+        harness.coordinator.removeContext(home.id)
+        #expect(model.selectedID == nil)
+    }
+
     @Test("remove deletes the action and clears the selection; setEnabled toggles it")
     func removeAndToggle() throws {
         let first = ActionItem(type: .speak, parameter: ["text": "A"], contextID: home.id)
@@ -352,6 +363,18 @@ struct ActionEditorModelTests {
         #expect(model.applicationSuggestions == [
             ActionAppSuggestion(bundleID: "com.apple.mail", name: "Mail"),
             ActionAppSuggestion(bundleID: "com.apple.Safari", name: "Safari"),
+        ])
+    }
+
+    @Test("application names are taken as they are, not parsed out of rule descriptions")
+    func applicationSuggestionNamesAreVerbatim() async throws {
+        let source = RunningApplicationSource(probe: FakeWorkspaceProbe(running: [
+            RunningApp(bundleID: "com.example.status", name: "Who is running"),
+        ]))
+        await source.refresh()
+        let (_, model) = try makeModel(sources: [source])
+        #expect(model.applicationSuggestions == [
+            ActionAppSuggestion(bundleID: "com.example.status", name: "Who is running"),
         ])
     }
 

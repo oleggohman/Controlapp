@@ -1,7 +1,12 @@
 import Foundation
 
-/// Runs AppleScript source. Parameters: `script`.
+/// Runs AppleScript source, stopping it on timeout.
+///
+/// Parameters: `script`; optional `timeout` in seconds (> 0, default 5). A script error throws
+/// `exitStatus`, expiry throws `timedOut`.
 public struct AppleScriptAction: ActionHandler {
+    public static let defaultTimeout: TimeInterval = 5
+
     public let type: ActionType = .appleScript
     public let name = "AppleScript"
 
@@ -13,11 +18,13 @@ public struct AppleScriptAction: ActionHandler {
 
     public func validate(_ parameter: [String: String]) throws {
         _ = try parameter.requiredParameter("script")
+        _ = try parameter.timeoutParameter(default: Self.defaultTimeout)
     }
 
     public func perform(_ parameter: [String: String]) async throws {
         // Pass the script untrimmed: only blank scripts are rejected.
         _ = try parameter.requiredParameter("script")
-        try await actuator.runAppleScript(parameter["script"] ?? "")
+        let timeout = try parameter.timeoutParameter(default: Self.defaultTimeout)
+        try await actuator.runAppleScript(parameter["script"] ?? "", timeout: timeout)
     }
 }

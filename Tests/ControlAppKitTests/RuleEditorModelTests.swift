@@ -434,6 +434,16 @@ struct RuleEditorModelTests {
         #expect(model.errorMessage != nil)
     }
 
+    @Test("the selection is cleared when the selected rule is removed with its context")
+    func selectionClearedByCascadeRemoval() throws {
+        let rule = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: home.id)
+        let (harness, model) = try makeModel(rules: [rule])
+        model.selectedID = rule.id
+        #expect(model.selectedID == rule.id)
+        harness.coordinator.removeContext(home.id)
+        #expect(model.selectedID == nil)
+    }
+
     @Test("toggling enabled and removing go through the coordinator")
     func toggleAndRemove() throws {
         let rule = Rule(type: .wifiSSID, parameter: ["ssid": "HomeNet"], contextID: home.id)

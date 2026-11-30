@@ -63,17 +63,18 @@ public struct ActionPerformer: Sendable {
     }
 
     /// Handlers for opening/quitting apps, opening URLs and running scripts. Dependencies default to the
-    /// real NSWorkspace / Process / NSAppleScript adapters; tests inject fakes.
+    /// real NSWorkspace / Process / osascript adapters; tests inject fakes.
     public static func appActions(
         actuator: (any SystemActuator)? = nil,
         runner: (any CommandRunner)? = nil
     ) -> [any ActionHandler] {
-        let actuator = actuator ?? WorkspaceSystemActuator()
+        let runner = runner ?? ProcessCommandRunner()
+        let actuator = actuator ?? WorkspaceSystemActuator(runner: runner)
         return [
             OpenApplicationAction(actuator: actuator),
             QuitApplicationAction(actuator: actuator),
             OpenURLAction(actuator: actuator),
-            ShellScriptAction(runner: runner ?? ProcessCommandRunner()),
+            ShellScriptAction(runner: runner),
             AppleScriptAction(actuator: actuator),
         ]
     }
@@ -113,7 +114,7 @@ public extension ActionType {
     static let openURL: ActionType = "openURL"
     /// Parameters `command` (run with `/bin/sh -c`), optional `timeout` in seconds.
     static let shellScript: ActionType = "shellScript"
-    /// Parameter `script` (AppleScript source).
+    /// Parameters `script` (AppleScript source, run with `osascript`), optional `timeout` in seconds.
     static let appleScript: ActionType = "appleScript"
     /// Parameter `text`.
     static let speak: ActionType = "speak"
@@ -134,6 +135,18 @@ extension Dictionary where Key == String, Value == String {
             throw ActionError.invalidParameter(key)
         }
         return value
+    }
+
+    /// Seconds from the optional `timeout` parameter, `defaultValue` when it is missing or blank; throws
+    /// `invalidParameter("timeout")` unless it is a finite number greater than 0.
+    func timeoutParameter(default defaultValue: TimeInterval) throws -> TimeInterval {
+        guard let text = self["timeout"]?.trimmingCharacters(in: .whitespaces), !text.isEmpty else {
+            return defaultValue
+        }
+        guard let timeout = TimeInterval(text), timeout.isFinite, timeout > 0 else {
+            throw ActionError.invalidParameter("timeout")
+        }
+        return timeout
     }
 
     /// The lowercased, trimmed value for `key` if it is one of `allowed`; otherwise throws `invalidParameter(key)`.

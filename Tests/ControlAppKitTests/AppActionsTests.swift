@@ -10,7 +10,7 @@ final class FakeSystemActuator: SystemActuator, @unchecked Sendable {
         case openApplication(String)
         case openURL(URL)
         case quitApplication(String)
-        case runAppleScript(String)
+        case runAppleScript(String, timeout: TimeInterval)
     }
 
     private let lock = NSLock()
@@ -35,7 +35,9 @@ final class FakeSystemActuator: SystemActuator, @unchecked Sendable {
     func openApplication(bundleID: String) async throws { try record(.openApplication(bundleID)) }
     func openURL(_ url: URL) async throws { try record(.openURL(url)) }
     func quitApplication(bundleID: String) async throws { try record(.quitApplication(bundleID)) }
-    func runAppleScript(_ source: String) async throws { try record(.runAppleScript(source)) }
+    func runAppleScript(_ source: String, timeout: TimeInterval) async throws {
+        try record(.runAppleScript(source, timeout: timeout))
+    }
 }
 
 private func item(_ type: ActionType, _ parameter: [String: String] = [:]) -> ActionItem {
@@ -123,12 +125,20 @@ struct AppActionsTests {
         #expect(actuator.calls == [.openURL(URL(string: "https://example.com/a?b=1")!)])
     }
 
-    @Test("AppleScript calls actuator with script source")
+    @Test("AppleScript calls actuator with script source and the default timeout")
     func appleScript() async throws {
         let actuator = FakeSystemActuator()
         let script = "tell application \"Finder\" to activate"
         try await performer(actuator: actuator).perform(item(.appleScript, ["script": script]))
-        #expect(actuator.calls == [.runAppleScript(script)])
+        #expect(actuator.calls == [.runAppleScript(script, timeout: AppleScriptAction.defaultTimeout)])
+        #expect(AppleScriptAction.defaultTimeout == 5)
+    }
+
+    @Test("AppleScript timeout parameter overrides the default")
+    func appleScriptTimeout() async throws {
+        let actuator = FakeSystemActuator()
+        try await performer(actuator: actuator).perform(item(.appleScript, ["script": "delay 20", "timeout": "30"]))
+        #expect(actuator.calls == [.runAppleScript("delay 20", timeout: 30)])
     }
 
     @Test("missing or blank parameters throw invalidParameter and do not touch the actuator",
@@ -140,6 +150,8 @@ struct AppActionsTests {
               (.openURL, ["url": "not a url"], "url"),
               (.openURL, ["url": "example.com"], "url"),
               (.appleScript, ["script": "\n "], "script"),
+              (.appleScript, ["script": "beep", "timeout": "abc"], "timeout"),
+              (.appleScript, ["script": "beep", "timeout": "-1"], "timeout"),
               (.shellScript, [:], "command"),
               (.shellScript, ["command": "true", "timeout": "abc"], "timeout"),
               (.shellScript, ["command": "true", "timeout": "0"], "timeout"),
@@ -205,6 +217,38 @@ struct ShellScriptActionTests {
         let runner = FakeCommandRunner(results: ["x": .failed("boom")])
         await #expect(throws: ActionError.failed("boom")) {
             try await performer(runner: runner).perform(item(.shellScript, ["command": "x"]))
+        }
+    }
+}
+
+// MARK: - Workspace actuator
+
+@Suite("Workspace system actuator")
+struct WorkspaceSystemActuatorTests {
+    @Test("AppleScript runs out of process through osascript with the timeout")
+    func appleScriptUsesOsascript() async throws {
+        let runner = FakeCommandRunner(results: ["beep": .exited(0)])
+        try await WorkspaceSystemActuator(runner: runner).runAppleScript("beep", timeout: 7)
+        #expect(runner.calls.count == 1)
+        #expect(runner.calls.first?.executable == "/usr/bin/osascript")
+        #expect(runner.calls.first?.arguments == ["-e", "beep"])
+        #expect(runner.calls.first?.timeout == 7)
+    }
+
+    @Test("a hung AppleScript is reported as timed out, a failing one by its exit status")
+    func appleScriptFailures() async {
+        let runner = FakeCommandRunner(results: [
+            "delay 30": .timedOut, "error 1": .exited(1), "broken": .failed("no osascript"),
+        ])
+        let actuator = WorkspaceSystemActuator(runner: runner)
+        await #expect(throws: ActionError.timedOut) {
+            try await actuator.runAppleScript("delay 30", timeout: 5)
+        }
+        await #expect(throws: ActionError.exitStatus(1)) {
+            try await actuator.runAppleScript("error 1", timeout: 5)
+        }
+        await #expect(throws: ActionError.failed("no osascript")) {
+            try await actuator.runAppleScript("broken", timeout: 5)
         }
     }
 }

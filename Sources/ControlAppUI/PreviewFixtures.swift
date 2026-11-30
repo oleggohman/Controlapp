@@ -64,10 +64,11 @@ public enum PreviewFixtures {
     private static func makeSources() -> [any EvidenceSource] {
         func source(
             _ id: SourceID, _ name: String, _ ruleTypes: [RuleType], status: SourceStatus = .ok,
-            suggestions: [RuleSuggestion] = []
+            suggestions: [RuleSuggestion] = [], applications: [RunningApp] = []
         ) -> PreviewEvidenceSource {
             PreviewEvidenceSource(id: id, name: name, ruleTypes: ruleTypes, status: status,
-                                  matchingTypes: matchingRuleTypes, suggestions: suggestions)
+                                  matchingTypes: matchingRuleTypes, suggestions: suggestions,
+                                  applications: applications)
         }
         return [
             source(.wifi, "Wi-Fi", [.wifiSSID, .wifiBSSID], status: .unauthorized(WiFiSource.unauthorizedReason)),
@@ -85,6 +86,10 @@ public enum PreviewFixtures {
                                description: "Slack is running"),
                 RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "us.zoom.xos"],
                                description: "zoom.us is running"),
+            ], applications: [
+                RunningApp(bundleID: "com.apple.Safari", name: "Safari"),
+                RunningApp(bundleID: "com.tinyspeck.slackmacgap", name: "Slack"),
+                RunningApp(bundleID: "us.zoom.xos", name: "zoom.us"),
             ]),
             source(.activeApplication, "Active Application", [.activeApplication]),
             source(.power, "Power", [.power], suggestions: [
@@ -103,12 +108,21 @@ public enum PreviewFixtures {
         ]
     }
 
+    /// Parent of every preview configuration directory of this process.
+    private static let temporaryRoot = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ControlAppPreview-\(UUID().uuidString)", isDirectory: true)
+
+    /// Deletes the configuration directories created by `makeCoordinator`. Call when the preview
+    /// coordinators are no longer used (the snapshot tool does on exit).
+    public static func removeTemporaryFiles() {
+        try? FileManager.default.removeItem(at: temporaryRoot)
+    }
+
     /// A coordinator loaded from a fresh temp directory seeded with the sample configuration.
     /// `settings` overrides the defaults (sample sources enabled except USB and Shell Script,
     /// Office forced active, a few sample log entries).
     public static func makeCoordinator(settings: Settings? = nil) -> ControlAppCoordinator {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ControlAppPreview-\(UUID().uuidString)", isDirectory: true)
+        let directory = temporaryRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let store = ConfigStore(directory: directory)
         let sources = makeSources()
 
@@ -147,22 +161,24 @@ public enum PreviewFixtures {
 /// Evidence source with a fixed status that matches the rules whose type is in `matchingTypes`
 /// (nothing while its status is not `.ok`).
 @MainActor
-private final class PreviewEvidenceSource: EvidenceSource {
+private final class PreviewEvidenceSource: EvidenceSource, ApplicationSuggesting {
     let id: SourceID
     let name: String
     let ruleTypes: [RuleType]
     let status: SourceStatus
     private let matchingTypes: Set<RuleType>
     private let fixedSuggestions: [RuleSuggestion]
+    private let fixedApplications: [RunningApp]
 
     init(id: SourceID, name: String, ruleTypes: [RuleType], status: SourceStatus,
-         matchingTypes: Set<RuleType>, suggestions: [RuleSuggestion]) {
+         matchingTypes: Set<RuleType>, suggestions: [RuleSuggestion], applications: [RunningApp]) {
         self.id = id
         self.name = name
         self.ruleTypes = ruleTypes
         self.status = status
         self.matchingTypes = matchingTypes
         self.fixedSuggestions = suggestions
+        self.fixedApplications = applications
     }
 
     func matches(_ rule: Rule) -> Bool? {
@@ -174,6 +190,11 @@ private final class PreviewEvidenceSource: EvidenceSource {
     func suggestions() -> [RuleSuggestion] {
         fixedSuggestions
     }
+
+    /// Fixed applications so the action editor has bundle IDs to offer.
+    func suggestedApplications() -> [RunningApp] {
+        fixedApplications
+    }
 }
 
 /// Action dependencies that do nothing, so "Test action" in previews never touches the system.
@@ -181,7 +202,7 @@ private struct PreviewActuator: SystemActuator, SystemControlActuator {
     func openApplication(bundleID: String) async throws {}
     func openURL(_ url: URL) async throws {}
     func quitApplication(bundleID: String) async throws {}
-    func runAppleScript(_ source: String) async throws {}
+    func runAppleScript(_ source: String, timeout: TimeInterval) async throws {}
     func speak(_ text: String) async throws {}
     func isOutputMuted() async throws -> Bool { false }
     func setOutputMuted(_ muted: Bool) async throws {}

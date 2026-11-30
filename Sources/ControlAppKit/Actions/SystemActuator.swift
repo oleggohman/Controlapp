@@ -9,13 +9,18 @@ public protocol SystemActuator: Sendable {
     func openURL(_ url: URL) async throws
     /// Asks every running instance of `bundleID` to quit; no-op if none runs.
     func quitApplication(bundleID: String) async throws
-    /// Compiles and runs AppleScript `source`.
-    func runAppleScript(_ source: String) async throws
+    /// Compiles and runs AppleScript `source`, stopping it after `timeout` seconds.
+    func runAppleScript(_ source: String, timeout: TimeInterval) async throws
 }
 
-/// `SystemActuator` backed by `NSWorkspace`, `NSRunningApplication` and `NSAppleScript`. Thin adapter, not unit-tested.
+/// `SystemActuator` backed by `NSWorkspace`, `NSRunningApplication` and `/usr/bin/osascript`. The
+/// workspace calls are thin adapters and not unit-tested.
 public struct WorkspaceSystemActuator: SystemActuator {
-    public init() {}
+    private let runner: any CommandRunner
+
+    public init(runner: any CommandRunner = ProcessCommandRunner()) {
+        self.runner = runner
+    }
 
     public func openApplication(bundleID: String) async throws {
         guard let url = await MainActor.run(body: {
@@ -43,15 +48,15 @@ public struct WorkspaceSystemActuator: SystemActuator {
         }
     }
 
-    public func runAppleScript(_ source: String) async throws {
-        // NSAppleScript is not thread-safe; run it on the main actor.
-        let message: String? = await MainActor.run {
-            guard let script = NSAppleScript(source: source) else { return "Invalid AppleScript" }
-            var errorInfo: NSDictionary?
-            script.executeAndReturnError(&errorInfo)
-            guard let errorInfo else { return nil }
-            return errorInfo[NSAppleScript.errorMessage] as? String ?? "AppleScript failed"
+    /// Runs the script in an `osascript` process rather than in-process with `NSAppleScript`, which has to
+    /// run on the main thread and cannot be interrupted: a script that waits (`delay`, a dialog, an app
+    /// that does not answer) would freeze the UI and all evaluation. The process is killed on timeout.
+    public func runAppleScript(_ source: String, timeout: TimeInterval) async throws {
+        switch await runner.run(executable: "/usr/bin/osascript", arguments: ["-e", source], timeout: timeout) {
+        case .exited(0): return
+        case .exited(let status): throw ActionError.exitStatus(status)
+        case .timedOut: throw ActionError.timedOut
+        case .failed(let reason): throw ActionError.failed(reason)
         }
-        if let message { throw ActionError.failed(message) }
     }
 }

@@ -36,7 +36,16 @@ public struct MacSystemControlActuator: SystemControlActuator {
     // MARK: Speech
 
     public func speak(_ text: String) async throws {
-        await SpeechSession.speak(text)
+        let timeout = Self.speechTimeout(for: text)
+        guard await SpeechSession.speak(text, timeout: timeout) else {
+            throw ActionError.failed("Speech did not finish within \(Int(timeout)) s and was stopped")
+        }
+    }
+
+    /// Longest time speaking `text` may take before it is stopped: 0.2 s per character (several times
+    /// the normal speaking rate), at least 10 s.
+    static func speechTimeout(for text: String) -> TimeInterval {
+        max(10, Double(text.count) * 0.2)
     }
 
     // MARK: Mute
@@ -149,7 +158,8 @@ public struct MacSystemControlActuator: SystemControlActuator {
     }
 }
 
-/// Keeps an `AVSpeechSynthesizer` alive until its utterance finishes, then resumes the caller.
+/// Keeps an `AVSpeechSynthesizer` alive until its utterance finishes or the timeout expires, then resumes
+/// the caller.
 @MainActor
 private final class SpeechSession: NSObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
@@ -157,15 +167,28 @@ private final class SpeechSession: NSObject, AVSpeechSynthesizerDelegate {
     /// Sessions in flight; a session removes itself when done.
     private static var active: Set<SpeechSession> = []
 
-    static func speak(_ text: String) async {
+    /// Returns false when the synthesizer reported neither the end nor a cancellation within `timeout`
+    /// seconds, so speech was stopped; the caller is never left waiting for a delegate call.
+    static func speak(_ text: String, timeout: TimeInterval) async -> Bool {
         let session = SpeechSession()
         active.insert(session)
+        var timedOut = false
+        let watchdog = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(timeout))
+            // Nothing to do when the utterance already ended (the continuation is gone).
+            guard !Task.isCancelled, session.continuation != nil else { return }
+            timedOut = true
+            session.synthesizer.stopSpeaking(at: .immediate)
+            session.finish()
+        }
         await withCheckedContinuation { continuation in
             session.continuation = continuation
             session.synthesizer.delegate = session
             session.synthesizer.speak(AVSpeechUtterance(string: text))
         }
+        watchdog.cancel()
         active.remove(session)
+        return !timedOut
     }
 
     private func finish() {

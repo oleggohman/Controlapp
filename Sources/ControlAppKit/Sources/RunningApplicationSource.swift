@@ -5,7 +5,7 @@ import Foundation
 /// Rule type `runningApplication`, parameter `bundleID` (case-insensitive, surrounding whitespace ignored).
 /// Background agents match too; suggestions offer only regular apps.
 @MainActor
-public final class RunningApplicationSource: EvidenceSource {
+public final class RunningApplicationSource: EvidenceSource, ApplicationSuggesting {
     public let id: SourceID = .runningApplication
     public let name = "Running Application"
     public let ruleTypes: [RuleType] = [.runningApplication]
@@ -40,6 +40,17 @@ public final class RunningApplicationSource: EvidenceSource {
     public func suggestions() -> [RuleSuggestion] {
         AppRule.suggestions(for: running ?? [], type: .runningApplication) { "\($0) is running" }
     }
+
+    public func suggestedApplications() -> [RunningApp] {
+        AppRule.regularApplications(running ?? [])
+    }
+}
+
+/// A source that can list applications for the user to pick from (e.g. as the target of an action).
+@MainActor
+public protocol ApplicationSuggesting: AnyObject {
+    /// Regular running apps, one per bundle ID, sorted by display name.
+    func suggestedApplications() -> [RunningApp]
 }
 
 /// Helpers shared by the application sources.
@@ -50,16 +61,20 @@ enum AppRule {
         return trimmed.lowercased()
     }
 
-    /// One suggestion per regular app, deduplicated by bundle ID, sorted by display name.
-    static func suggestions(for apps: [RunningApp], type: RuleType,
-                            describe: (String) -> String) -> [RuleSuggestion] {
+    /// The regular apps, deduplicated by bundle ID, sorted by display name.
+    static func regularApplications(_ apps: [RunningApp]) -> [RunningApp] {
         var seen: Set<String> = []
         let unique = apps.filter { app in
             guard app.isRegular, let key = normalizedBundleID(app.bundleID) else { return false }
             return seen.insert(key).inserted
         }
-        return unique
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return unique.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// One suggestion per regular app, deduplicated by bundle ID, sorted by display name.
+    static func suggestions(for apps: [RunningApp], type: RuleType,
+                            describe: (String) -> String) -> [RuleSuggestion] {
+        regularApplications(apps)
             .map { RuleSuggestion(type: type, parameter: ["bundleID": $0.bundleID], description: describe($0.name)) }
     }
 }

@@ -230,7 +230,12 @@ public struct RuleDraft: Hashable, Sendable {
 @MainActor
 @Observable
 public final class RuleEditorModel {
-    public var selectedID: UUID?
+    /// The selected rule; nil once that rule no longer exists (e.g. it was removed with its context).
+    public var selectedID: UUID? {
+        get { storedSelectedID.flatMap { id in coordinator.rules.contains { $0.id == id } ? id : nil } }
+        set { storedSelectedID = newValue }
+    }
+    private var storedSelectedID: UUID?
     /// Why the last save failed; nil after a success.
     public var errorMessage: String?
 

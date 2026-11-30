@@ -98,6 +98,15 @@ struct RunningApplicationSourceTests {
         #expect(apps.status == .noData)
     }
 
+    @Test("Suggested applications are the regular running apps, deduplicated, sorted by name")
+    func suggestedApplications() async {
+        let (apps, _) = await source([safari, agent, mail, safari])
+        #expect(apps.suggestedApplications() == [mail, safari])
+
+        let fresh = RunningApplicationSource(probe: FakeWorkspaceProbe(running: [safari]))
+        #expect(fresh.suggestedApplications().isEmpty)
+    }
+
     @Test("Suggestions list regular running apps, deduplicated, sorted by name")
     func suggestions() async {
         let (apps, _) = await source([safari, agent, mail, safari])
