@@ -208,11 +208,11 @@
 - Modify: `Sources/ControlAppKit/ViewModels/RuleEditorModel.swift`
 - Modify: `Tests/ControlAppKitTests/RuleEditorModelTests.swift`
 
-- [ ] write tests: catalog contains `.microphoneInUse` with field `bundleIDs`; validation fails on empty/only-commas, passes with one ID; description "Microphone in use by a, b" with original casing
-- [ ] write tests for apply: preset into empty draft fills list + description; per-app suggestion into `us.zoom.xos` draft → `us.zoom.xos, com.tinyspeck.slackmacgap` (merged, deduped, description kept); other rule types still replace; selected-state helper true only when all suggestion IDs present
-- [ ] add catalog entry, validation case, description case, merge in `apply`, selected-state helper
-- [ ] use the selected-state helper in `Sources/ControlAppUI/Editors/RuleEditor.swift` chip rendering
-- [ ] run `swift test --no-parallel` - must pass before task 6
+- [x] write tests: catalog contains `.microphoneInUse` with field `bundleIDs`; validation fails on empty/only-commas, passes with one ID; description "Microphone in use by a, b" with original casing
+- [x] write tests for apply: preset into empty draft fills list + description; per-app suggestion into `us.zoom.xos` draft → `us.zoom.xos, com.tinyspeck.slackmacgap` (merged, deduped, description kept); other rule types still replace; selected-state helper true only when all suggestion IDs present
+- [x] add catalog entry, validation case, description case, merge in `apply`, selected-state helper
+- [x] use the selected-state helper in `Sources/ControlAppUI/Editors/RuleEditor.swift` chip rendering
+- [x] run `swift test --no-parallel` - must pass before task 6
 
 ### Task 6: UI icon and preview fixture
 

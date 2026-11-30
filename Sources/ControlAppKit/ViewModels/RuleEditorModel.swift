@@ -106,6 +106,9 @@ public struct RuleTypeInfo: Identifiable, Hashable, Sendable {
                                         .text(placeholder: "test -e /Volumes/Work"))]),
         RuleTypeInfo(type: .contextActive, title: "Context is active",
                      fields: [RuleField("context", "Context", .context)]),
+        RuleTypeInfo(type: .microphoneInUse, title: "Microphone in use by",
+                     fields: [RuleField("bundleIDs", "Applications (bundle IDs, comma-separated)",
+                                        .text(placeholder: "us.zoom.xos, com.tinyspeck.slackmacgap, com.microsoft.teams2"))]),
     ]
 
     public init(type: RuleType, title: String, fields: [RuleField], defaultParameter: [String: String] = [:]) {
@@ -327,10 +330,33 @@ public final class RuleEditorModel {
     }
 
     /// Copies the suggestion's type, parameters and description into `draft`.
+    ///
+    /// A `microphoneInUse` suggestion applied to a `microphoneInUse` draft instead merges its bundle IDs into the
+    /// draft's list (deduplicated, order kept) and sets the description only when it is empty. Known trade-off: a
+    /// description taken from an earlier suggestion may no longer name every app of the merged list.
     public func apply(_ suggestion: RuleSuggestion, to draft: inout RuleDraft) {
+        if suggestion.type == .microphoneInUse, draft.type == .microphoneInUse {
+            let combined = [draft.parameter["bundleIDs"], suggestion.parameter["bundleIDs"]].compactMap { $0 }
+            draft.parameter["bundleIDs"] = MicrophoneRule.bundleIDs(from: combined.joined(separator: ","))
+                .joined(separator: ", ")
+            if Self.trimmed(draft.description).isEmpty {
+                draft.description = suggestion.description
+            }
+            return
+        }
         draft.type = suggestion.type
         draft.parameter = suggestion.parameter
         draft.description = suggestion.description
+    }
+
+    /// Whether the suggestion is already reflected in `draft`: for `microphoneInUse` every suggested bundle ID is
+    /// in the draft's list (case-insensitive); for other types the parameters are equal.
+    public func isSelected(_ suggestion: RuleSuggestion, in draft: RuleDraft) -> Bool {
+        guard suggestion.type == draft.type else { return false }
+        guard suggestion.type == .microphoneInUse else { return suggestion.parameter == draft.parameter }
+        let suggested = MicrophoneRule.bundleIDs(from: suggestion.parameter["bundleIDs"]).map { $0.lowercased() }
+        let present = Set(MicrophoneRule.bundleIDs(from: draft.parameter["bundleIDs"]).map { $0.lowercased() })
+        return !suggested.isEmpty && suggested.allSatisfy(present.contains)
     }
 
     /// Scans for nearby Wi-Fi networks so `suggestions(for:)` can offer them.
@@ -411,6 +437,10 @@ public final class RuleEditorModel {
             requireText("command", "Enter a command.")
         case .hostAvailability:
             requireText("host", "Enter a host name or address.")
+        case .microphoneInUse:
+            if MicrophoneRule.bundleIDs(from: draft.parameter["bundleIDs"]).isEmpty {
+                fail("bundleIDs", "Enter at least one bundle identifier, e.g. us.zoom.xos.")
+            }
         case .contextActive:
             let referenced = UUID(uuidString: value("context"))
             if let referenced, referenced == draft.contextID {
@@ -510,6 +540,8 @@ public final class RuleEditorModel {
         case .audioOutput: return "Audio output is \(value("name"))"
         case .shellScript: return "Script succeeds: \(value("command"))"
         case .hostAvailability: return "Host \(value("host")) is reachable"
+        case .microphoneInUse:
+            return "Microphone in use by " + MicrophoneRule.bundleIDs(from: parameter["bundleIDs"]).joined(separator: ", ")
         case .contextActive:
             let name = UUID(uuidString: value("context")).flatMap { tree.context($0)?.name } ?? "?"
             return "Context \(name) is active"

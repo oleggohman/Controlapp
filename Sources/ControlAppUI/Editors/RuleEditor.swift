@@ -121,7 +121,7 @@ public struct RuleEditor: View {
                         ForEach(suggestions.prefix(12), id: \.self) { suggestion in
                             SuggestionChip(
                                 suggestion: suggestion,
-                                isSelected: suggestion.parameter == draft.parameter
+                                isSelected: model.isSelected(suggestion, in: draft)
                             ) {
                                 model.apply(suggestion, to: &draft)
                             }
@@ -328,7 +328,7 @@ struct ToggleLabel: View {
     }
 }
 
-/// A suggested rule; selected when its parameters equal the draft's.
+/// A suggested rule; selected when the draft already reflects it (`RuleEditorModel.isSelected`).
 private struct SuggestionChip: View {
     let suggestion: RuleSuggestion
     let isSelected: Bool
