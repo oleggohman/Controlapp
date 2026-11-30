@@ -11,13 +11,21 @@ public final class MicrophoneSource: EvidenceSource {
     public let name = "Microphone"
     public let ruleTypes: [RuleType] = [.microphoneInUse]
 
+    /// The common video-call apps as rule objects (`bundleID` + fixed display `name`), in preset order.
+    nonisolated public static let videoCallPresetObjects: [[String: String]] = [
+        ("us.zoom.xos", "Zoom"),
+        ("com.tinyspeck.slackmacgap", "Slack"),
+        ("com.microsoft.teams2", "Microsoft Teams"),
+        ("com.microsoft.teams", "Microsoft Teams classic"),
+        ("com.cisco.webexmeetingsapp", "Webex"),
+        ("com.apple.FaceTime", "FaceTime"),
+    ].map { [MicrophoneRule.bundleIDKey: $0.0, MicrophoneRule.nameKey: $0.1] }
+
     /// Suggestion that covers the common video-call apps.
     public static let videoCallPreset = RuleSuggestion(
         type: .microphoneInUse,
-        parameter: ["bundleIDs": [
-            "us.zoom.xos", "com.tinyspeck.slackmacgap", "com.microsoft.teams2", "com.microsoft.teams",
-            "com.cisco.webexmeetingsapp", "com.apple.FaceTime",
-        ].joined(separator: ", ")],
+        parameter: ["bundleIDs": videoCallPresetObjects.compactMap { $0[MicrophoneRule.bundleIDKey] }
+            .joined(separator: ", ")],
         description: "Microphone in use by Zoom, Slack, Teams, Webex or FaceTime"
     )
 
@@ -82,6 +90,8 @@ public final class MicrophoneSource: EvidenceSource {
 enum MicrophoneRule {
     /// Per-object key of the app's bundle ID.
     static let bundleIDKey = "bundleID"
+    /// Per-object key of the app's display name captured when it was added.
+    static let nameKey = "name"
     /// Key of the 1.0.0 parameter that held every bundle ID as one comma-separated string.
     static let legacyBundleIDsKey = "bundleIDs"
 

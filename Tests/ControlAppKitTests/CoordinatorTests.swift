@@ -312,6 +312,24 @@ struct CoordinatorTests {
         #expect(harness.contextSource.activeContextIDs == [work.id])
     }
 
+    @Test("the application catalog is reachable; the default one is inert, an injected one is used")
+    func applicationCatalog() async throws {
+        let harness = try CoordinatorHarness()
+        await harness.coordinator.applications.refresh()
+        #expect(harness.coordinator.applications.index.apps.isEmpty)
+
+        let zoom = InstalledApplication(bundleID: "us.zoom.xos", name: "Zoom",
+                                        url: URL(fileURLWithPath: "/Applications/zoom.us.app"))
+        let catalog = ApplicationCatalog(enumerator: FixedApplicationEnumerator([zoom]),
+                                         lookup: FixedApplicationLookup())
+        let coordinator = ControlAppCoordinator(
+            store: harness.store, registry: SourceRegistry(sources: []), performer: ActionPerformer(handlers: []),
+            scheduler: ManualScheduler(), timer: FakeTimer(), triggers: FakeTriggers(), applications: catalog)
+        #expect(coordinator.applications === catalog)
+        await coordinator.applications.refresh()
+        #expect(coordinator.applications.displayName(bundleID: "us.zoom.xos", storedName: nil) == "Zoom")
+    }
+
     @Test("smoothing needs two consecutive ticks")
     func smoothing() async throws {
         let harness = try CoordinatorHarness(configuration: Configuration(

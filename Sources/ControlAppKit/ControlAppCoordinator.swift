@@ -83,6 +83,8 @@ public final class ControlAppCoordinator {
 
     @ObservationIgnored public let registry: SourceRegistry
     @ObservationIgnored public let performer: ActionPerformer
+    /// Installed applications and display names for stored bundle IDs (pickers, summaries, messages).
+    @ObservationIgnored public let applications: ApplicationCatalog
     @ObservationIgnored private let store: ConfigStore
     @ObservationIgnored private let scheduler: any ActionScheduler
     @ObservationIgnored private let timer: any RepeatingTimer
@@ -115,7 +117,8 @@ public final class ControlAppCoordinator {
         triggers: any TriggerSource,
         notifier: (any SystemControlActuator)? = nil,
         actionTimeout: TimeInterval = ControlAppCoordinator.defaultActionTimeout,
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        applications: ApplicationCatalog = .empty()
     ) {
         let settingsExisted = FileManager.default.fileExists(atPath: store.url(for: .settings).path)
         let result = store.load()
@@ -132,6 +135,7 @@ public final class ControlAppCoordinator {
         self.notifier = notifier
         self.actionTimeout = actionTimeout
         self.now = now
+        self.applications = applications
 
         for error in result.errors {
             let backup = error.backupURL.map { " (original kept as \($0.lastPathComponent))" } ?? ""
@@ -162,7 +166,8 @@ public final class ControlAppCoordinator {
             scheduler: TaskActionScheduler(),
             timer: TaskRepeatingTimer(),
             triggers: SystemTriggerSource(),
-            notifier: systemActuator
+            notifier: systemActuator,
+            applications: .live()
         )
     }
 

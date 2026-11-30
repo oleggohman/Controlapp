@@ -231,6 +231,22 @@ struct MicrophoneSourceTests {
         #expect(preset.description == "Microphone in use by Zoom, Slack, Teams, Webex or FaceTime")
     }
 
+    @Test func presetHasFixedDisplayNames() {
+        let objects = MicrophoneSource.videoCallPresetObjects
+        #expect(objects == [
+            ["bundleID": "us.zoom.xos", "name": "Zoom"],
+            ["bundleID": "com.tinyspeck.slackmacgap", "name": "Slack"],
+            ["bundleID": "com.microsoft.teams2", "name": "Microsoft Teams"],
+            ["bundleID": "com.microsoft.teams", "name": "Microsoft Teams classic"],
+            ["bundleID": "com.cisco.webexmeetingsapp", "name": "Webex"],
+            ["bundleID": "com.apple.FaceTime", "name": "FaceTime"],
+        ])
+        // The legacy suggestion parameter lists the same apps in the same order.
+        #expect(MicrophoneRule.bundleIDs(from: MicrophoneSource.videoCallPreset.parameter["bundleIDs"])
+            == objects.compactMap { $0["bundleID"] })
+        BundleIDVisibility.assertNone(in: objects.compactMap { $0["name"] })
+    }
+
     @Test func suggestsCapturingRegularAppsMappingHelpers() async {
         let slack = RunningApp(bundleID: slackID, name: "Slack")
         let zoom = RunningApp(bundleID: zoomID, name: "zoom.us")
