@@ -253,8 +253,8 @@
 - [x] build the app (`scripts/build-app.sh`) and run it; enable "Microphone" in Evidence Sources (existing install keeps new sources off); confirm status OK — `scripts/build-app.sh` produced `build/ControlApp.app` (release build complete, `codesign --verify --strict` OK; `build/` is gitignored) (launch/UI check skipped - manual, see Post-Completion)
 
 ### Task 10: [Final] Update documentation
-- [ ] README: `microphoneInUse` row in "Rule types" table (parameter `bundleIDs`, helper matching, WebKit/Safari and Chrome-prefix limitations), trigger list mention, note that existing installs must enable the Microphone source; `pauseMusic` row in "Action types" table (Apple Music and Spotify only; Automation permission per app); Permissions section update
-- [ ] move this plan to `docs/plans/completed/`
+- [x] README: `microphoneInUse` row in "Rule types" table (parameter `bundleIDs`, helper matching, WebKit/Safari and Chrome-prefix limitations), trigger list mention, note that existing installs must enable the Microphone source; `pauseMusic` row in "Action types" table (Apple Music and Spotify only; Automation permission per app); Permissions section update
+- [x] move this plan to `docs/plans/completed/` (handled by orchestrator)
 
 ## Post-Completion
 **Manual verification**
