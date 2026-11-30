@@ -1,0 +1,132 @@
+import AppKit
+import SwiftUI
+import ControlPlaneUI
+
+// Renders SwiftUI scenes to PNG headlessly: an offscreen NSHostingView inside a borderless
+// NSWindow, captured with cacheDisplay(in:to:) (ImageRenderer cannot draw AppKit-backed controls).
+//
+// Usage: SnapshotTool [scene ...] [--appearance light|dark|both] [--out DIR]
+// Without scene names every registered scene is rendered. Output: DIR/<scene>-<appearance>.png.
+
+/// Registered scenes. Later tasks add panes here.
+enum SceneRegistry {
+    @MainActor static let all: [(name: String, view: () -> AnyView)] = [
+        ("gallery", { AnyView(CZComponentGallery()) }),
+    ]
+}
+
+enum SnapshotAppearance: String, CaseIterable {
+    case light, dark
+
+    var nsAppearance: NSAppearance? {
+        NSAppearance(named: self == .light ? .aqua : .darkAqua)
+    }
+}
+
+struct Options {
+    var sceneNames: [String] = []
+    var appearances: [SnapshotAppearance] = SnapshotAppearance.allCases
+    var outputDirectory = URL(fileURLWithPath: "build/snapshots", isDirectory: true)
+}
+
+func usage() -> String {
+    "usage: SnapshotTool [scene ...] [--appearance light|dark|both] [--out DIR]\nscenes: "
+        + MainActor.assumeIsolated { SceneRegistry.all.map(\.name).joined(separator: ", ") }
+}
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(2)
+}
+
+func parseOptions(_ arguments: [String]) -> Options {
+    var options = Options()
+    var iterator = arguments.makeIterator()
+    while let argument = iterator.next() {
+        switch argument {
+        case "--appearance":
+            guard let value = iterator.next() else { fail(usage()) }
+            if value == "both" {
+                options.appearances = SnapshotAppearance.allCases
+            } else if let appearance = SnapshotAppearance(rawValue: value) {
+                options.appearances = [appearance]
+            } else {
+                fail("unknown appearance '\(value)'\n" + usage())
+            }
+        case "--out":
+            guard let value = iterator.next() else { fail(usage()) }
+            options.outputDirectory = URL(fileURLWithPath: value, isDirectory: true)
+        case "-h", "--help":
+            print(usage())
+            exit(0)
+        default:
+            if argument.hasPrefix("-") { fail("unknown option '\(argument)'\n" + usage()) }
+            options.sceneNames.append(argument)
+        }
+    }
+    return options
+}
+
+@MainActor
+func renderPNG(_ view: AnyView, appearance: SnapshotAppearance) -> Data? {
+    let hostingView = NSHostingView(rootView: view)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+        styleMask: .borderless,
+        backing: .buffered,
+        defer: false
+    )
+    window.appearance = appearance.nsAppearance
+    window.contentView = hostingView
+
+    // Size the window to the view's ideal size, then let SwiftUI lay out and draw.
+    let size = hostingView.fittingSize
+    guard size.width > 0, size.height > 0 else { return nil }
+    window.setContentSize(size)
+    hostingView.frame = NSRect(origin: .zero, size: size)
+    hostingView.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    hostingView.layoutSubtreeIfNeeded()
+
+    guard let bitmap = hostingView.bitmapImageRepForCachingDisplay(in: hostingView.bounds) else { return nil }
+    hostingView.cacheDisplay(in: hostingView.bounds, to: bitmap)
+    window.close()
+    return bitmap.representation(using: .png, properties: [:])
+}
+
+MainActor.assumeIsolated {
+    let options = parseOptions(Array(CommandLine.arguments.dropFirst()))
+    var selected = SceneRegistry.all
+    if !options.sceneNames.isEmpty {
+        selected = options.sceneNames.map { name in
+            guard let scene = SceneRegistry.all.first(where: { $0.name == name }) else {
+                fail("unknown scene '\(name)'\n" + usage())
+            }
+            return scene
+        }
+    }
+
+    // No Dock icon or menu bar; drawing still works without activating the app.
+    NSApplication.shared.setActivationPolicy(.prohibited)
+
+    do {
+        try FileManager.default.createDirectory(at: options.outputDirectory, withIntermediateDirectories: true)
+    } catch {
+        fail("cannot create \(options.outputDirectory.path): \(error)")
+    }
+
+    for scene in selected {
+        for appearance in options.appearances {
+            guard let png = renderPNG(scene.view(), appearance: appearance) else {
+                fail("failed to render \(scene.name) (\(appearance.rawValue))")
+            }
+            let url = options.outputDirectory.appendingPathComponent("\(scene.name)-\(appearance.rawValue).png")
+            do {
+                try png.write(to: url, options: .atomic)
+            } catch {
+                fail("cannot write \(url.path): \(error)")
+            }
+            print("\(url.path) (\(png.count) bytes)")
+        }
+    }
+}
