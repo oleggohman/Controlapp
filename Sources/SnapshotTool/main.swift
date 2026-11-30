@@ -92,6 +92,24 @@ enum SceneRegistry {
             let draft = actionID.flatMap { model.draft(for: $0) } ?? model.newDraft(contextID: nil)
             return AnyView(ActionEditor(model: model, draft: draft) {})
         }),
+        ("sources", {
+            let model = EvidenceSourcesModel(coordinator: PreviewFixtures.makeCoordinator())
+            return AnyView(
+                EvidenceSourcesPaneContent(model: model)
+                    .padding(CZSpacing.xl.value)
+                    .frame(width: 860)
+                    .background(Color.czSecondarySurface)
+            )
+        }),
+        ("advanced", {
+            let model = AdvancedSettingsModel(coordinator: PreviewFixtures.makeCoordinator())
+            return AnyView(
+                AdvancedPaneContent(model: model)
+                    .padding(CZSpacing.xl.value)
+                    .frame(width: 860)
+                    .background(Color.czSecondarySurface)
+            )
+        }),
     ]
 }
 

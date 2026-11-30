@@ -121,6 +121,11 @@ public final class ControlPlaneCoordinator {
         Configuration(contexts: tree.contexts, rules: rules, actions: actions, settings: settings)
     }
 
+    /// Folder holding the configuration files.
+    public var configurationDirectory: URL {
+        store.directory
+    }
+
     /// The source answering "context is active" rules, if registered.
     public var contextSource: ContextEvidenceSource? {
         registry.source(id: .contextEvidence) as? ContextEvidenceSource
@@ -405,7 +410,8 @@ public final class ControlPlaneCoordinator {
         }
     }
 
-    private func log(_ message: String, level: LogLevel = .info) {
+    /// Appends an entry to the event log, stamped with the coordinator's clock.
+    public func log(_ message: String, level: LogLevel = .info) {
         eventLog.append(message, level: level, date: now())
     }
 

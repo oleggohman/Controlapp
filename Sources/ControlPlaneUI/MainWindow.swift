@@ -11,6 +11,8 @@ public struct MainWindow: View {
     @State private var contextsModel: ContextOutlineModel
     @State private var rulesModel: RuleEditorModel
     @State private var actionsModel: ActionEditorModel
+    @State private var sourcesModel: EvidenceSourcesModel
+    @State private var advancedModel: AdvancedSettingsModel
 
     public init(
         coordinator: ControlPlaneCoordinator,
@@ -23,6 +25,8 @@ public struct MainWindow: View {
         _contextsModel = State(initialValue: ContextOutlineModel(coordinator: coordinator))
         _rulesModel = State(initialValue: RuleEditorModel(coordinator: coordinator))
         _actionsModel = State(initialValue: ActionEditorModel(coordinator: coordinator))
+        _sourcesModel = State(initialValue: EvidenceSourcesModel(coordinator: coordinator))
+        _advancedModel = State(initialValue: AdvancedSettingsModel(coordinator: coordinator))
     }
 
     public var body: some View {
@@ -49,8 +53,10 @@ public struct MainWindow: View {
             RulesPane(model: rulesModel)
         case .actions:
             ActionsPane(model: actionsModel)
-        default:
-            PlaceholderPane(pane: selection)
+        case .evidenceSources:
+            EvidenceSourcesPane(model: sourcesModel)
+        case .advanced:
+            AdvancedPane(model: advancedModel)
         }
     }
 }

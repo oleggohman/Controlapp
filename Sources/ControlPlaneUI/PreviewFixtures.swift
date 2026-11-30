@@ -53,32 +53,74 @@ public enum PreviewFixtures {
         ]
     }
 
-    /// Rule types the sample source pretends to observe, and the sample rules it reports as matching
-    /// (so Work › Office has the highest confidence).
+    /// Rule types the sample sources report as matching (so Work › Office has the highest confidence).
     private static let matchingRuleTypes: Set<RuleType> = [.ipAddress, .monitor, .timeOfDay]
 
+    /// Sources turned off in the sample settings, so the Evidence Sources pane shows that state.
+    private static let disabledSourceIDs: Set<SourceID> = [.usb, .shellScript]
+
+    /// Stand-ins for the built-in sources (same IDs, names and rule types) with canned status,
+    /// matches and suggestions. Wi-Fi lacks Location permission; Host Availability has no data yet.
+    private static func makeSources() -> [any EvidenceSource] {
+        func source(
+            _ id: SourceID, _ name: String, _ ruleTypes: [RuleType], status: SourceStatus = .ok,
+            suggestions: [RuleSuggestion] = []
+        ) -> PreviewEvidenceSource {
+            PreviewEvidenceSource(id: id, name: name, ruleTypes: ruleTypes, status: status,
+                                  matchingTypes: matchingRuleTypes, suggestions: suggestions)
+        }
+        return [
+            source(.wifi, "Wi-Fi", [.wifiSSID, .wifiBSSID], status: .unauthorized(WiFiSource.unauthorizedReason)),
+            source(.ipAddress, "IP Address", [.ipAddress], suggestions: [
+                RuleSuggestion(type: .ipAddress, parameter: ["network": "10.20.0.0/16"],
+                               description: "IP address in 10.20.0.0/16"),
+                RuleSuggestion(type: .ipAddress, parameter: ["network": "192.168.1.0/24"],
+                               description: "IP address in 192.168.1.0/24"),
+            ]),
+            source(.timeOfDay, "Time of Day", [.timeOfDay]),
+            source(.runningApplication, "Running Application", [.runningApplication], suggestions: [
+                RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.apple.Safari"],
+                               description: "Safari is running"),
+                RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.tinyspeck.slackmacgap"],
+                               description: "Slack is running"),
+                RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "us.zoom.xos"],
+                               description: "zoom.us is running"),
+            ]),
+            source(.activeApplication, "Active Application", [.activeApplication]),
+            source(.power, "Power", [.power], suggestions: [
+                RuleSuggestion(type: .power, parameter: ["source": "ac"], description: "Running on AC power"),
+            ]),
+            source(.monitor, "Monitor", [.monitor], suggestions: [
+                RuleSuggestion(type: .monitor, parameter: ["name": "DELL U2723QE"],
+                               description: "DELL U2723QE is connected"),
+            ]),
+            source(.mountedVolume, "Mounted Volume", [.mountedVolume]),
+            source(.usb, "USB", [.usbDevice]),
+            source(.audioOutput, "Audio Output", [.audioOutput]),
+            source(.hostAvailability, "Host Availability", [.hostAvailability], status: .noData),
+            source(.shellScript, "Shell Script", [.shellScript]),
+            ContextEvidenceSource(),
+        ]
+    }
+
     /// A coordinator loaded from a fresh temp directory seeded with the sample configuration.
-    /// `settings` overrides the defaults (all sample sources enabled, Office forced active).
+    /// `settings` overrides the defaults (sample sources enabled except USB and Shell Script,
+    /// Office forced active, a few sample log entries).
     public static func makeCoordinator(settings: Settings? = nil) -> ControlPlaneCoordinator {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ControlPlanePreview-\(UUID().uuidString)", isDirectory: true)
         let store = ConfigStore(directory: directory)
-        let source = PreviewEvidenceSource(
-            ruleTypes: [.ipAddress, .monitor, .timeOfDay, .power, .runningApplication],
-            matchingTypes: matchingRuleTypes
-        )
-        let wifiSource = PreviewUnauthorizedWiFiSource()
-        let contextSource = ContextEvidenceSource()
+        let sources = makeSources()
 
         var seeded = settings ?? Settings()
         if settings == nil {
-            seeded.enabledSources = [source.id, wifiSource.id, contextSource.id]
+            seeded.enabledSources = Set(sources.map(\.id)).subtracting(disabledSourceIDs)
         }
         try? store.save(Configuration(contexts: contexts, rules: rules, actions: actions, settings: seeded))
 
         let coordinator = ControlPlaneCoordinator(
             store: store,
-            registry: SourceRegistry(sources: [source, wifiSource, contextSource]),
+            registry: SourceRegistry(sources: sources),
             performer: .standard(actuator: PreviewActuator(), runner: PreviewCommandRunner(),
                                  systemActuator: PreviewActuator()),
             scheduler: PreviewScheduler(),
@@ -87,6 +129,10 @@ public enum PreviewFixtures {
         )
         // Show a sample context as active; the transition's actions go to the no-op scheduler.
         if settings == nil {
+            coordinator.forceContext(homeID)
+            coordinator.log("Arrival action \"Home wallpaper\" performed")
+            coordinator.log("Host nas.local did not answer within 2 s", level: .warning)
+            coordinator.log("Arrival action \"Open Slack\" failed: the application could not be found", level: .error)
             coordinator.forceContext(officeID)
         }
         return coordinator
@@ -98,53 +144,36 @@ public enum PreviewFixtures {
     }
 }
 
-/// Evidence source that claims the given rule types and matches the rules whose type is in `matchingTypes`.
+/// Evidence source with a fixed status that matches the rules whose type is in `matchingTypes`
+/// (nothing while its status is not `.ok`).
 @MainActor
 private final class PreviewEvidenceSource: EvidenceSource {
-    let id: SourceID = "preview"
-    let name = "Preview"
+    let id: SourceID
+    let name: String
     let ruleTypes: [RuleType]
-    let status: SourceStatus = .ok
+    let status: SourceStatus
     private let matchingTypes: Set<RuleType>
+    private let fixedSuggestions: [RuleSuggestion]
 
-    init(ruleTypes: [RuleType], matchingTypes: Set<RuleType>) {
+    init(id: SourceID, name: String, ruleTypes: [RuleType], status: SourceStatus,
+         matchingTypes: Set<RuleType>, suggestions: [RuleSuggestion]) {
+        self.id = id
+        self.name = name
         self.ruleTypes = ruleTypes
+        self.status = status
         self.matchingTypes = matchingTypes
+        self.fixedSuggestions = suggestions
     }
 
     func matches(_ rule: Rule) -> Bool? {
-        matchingTypes.contains(rule.type)
+        guard status == .ok else { return nil }
+        return matchingTypes.contains(rule.type)
     }
 
     /// Fixed suggestions so the rule editor has something to offer.
     func suggestions() -> [RuleSuggestion] {
-        [
-            RuleSuggestion(type: .ipAddress, parameter: ["network": "10.20.0.0/16"],
-                           description: "IP address in 10.20.0.0/16"),
-            RuleSuggestion(type: .ipAddress, parameter: ["network": "192.168.1.0/24"],
-                           description: "IP address in 192.168.1.0/24"),
-            RuleSuggestion(type: .monitor, parameter: ["name": "DELL U2723QE"],
-                           description: "DELL U2723QE is connected"),
-            RuleSuggestion(type: .power, parameter: ["source": "ac"], description: "Running on AC power"),
-            RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.apple.Safari"],
-                           description: "Safari is running"),
-            RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.tinyspeck.slackmacgap"],
-                           description: "Slack is running"),
-            RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "us.zoom.xos"],
-                           description: "zoom.us is running"),
-        ]
+        fixedSuggestions
     }
-}
-
-/// Wi-Fi source without Location permission, so the Rules pane shows its alert.
-@MainActor
-private final class PreviewUnauthorizedWiFiSource: EvidenceSource {
-    let id: SourceID = .wifi
-    let name = "Wi-Fi"
-    let ruleTypes: [RuleType] = [.wifiSSID, .wifiBSSID]
-    let status: SourceStatus = .unauthorized(WiFiSource.unauthorizedReason)
-
-    func matches(_ rule: Rule) -> Bool? { nil }
 }
 
 /// Action dependencies that do nothing, so "Test action" in previews never touches the system.

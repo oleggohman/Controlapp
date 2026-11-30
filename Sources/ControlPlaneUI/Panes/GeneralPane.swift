@@ -172,7 +172,8 @@ public struct GeneralPaneContent: View {
 }
 
 /// Stacks setting rows with a separator between each pair; toggles render as CloudZone switches.
-private struct SettingsRows<Content: View>: View {
+/// Shared with the Advanced pane.
+struct SettingsRows<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -195,7 +196,7 @@ private struct SettingsRows<Content: View>: View {
 }
 
 /// Title with an optional caption below.
-private struct SettingLabel: View {
+struct SettingLabel: View {
     let title: String
     let caption: String?
 

@@ -43,24 +43,3 @@ struct PaneHeader: View {
         }
     }
 }
-
-/// Shown for panes that are not built yet.
-struct PlaceholderPane: View {
-    let pane: MainPane
-
-    var body: some View {
-        PaneContainer(pane) {
-            CZCard {
-                VStack(spacing: CZSpacing.s.value) {
-                    Image(systemName: pane.systemImage)
-                        .font(.system(size: 32, weight: .light))
-                        .foregroundStyle(Color(CZColorToken.mediumBlue))
-                    Text("\(pane.title) is coming soon.")
-                        .foregroundStyle(Color.czSecondaryText)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, CZSpacing.xl.value)
-            }
-        }
-    }
-}

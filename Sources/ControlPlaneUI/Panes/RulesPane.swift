@@ -297,9 +297,7 @@ struct SourceAlertBanner: View {
         if case .unauthorized = alert {
             CZAlertBanner(.warning, title: alert.title, message: alert.message,
                           actionTitle: "Open System Settings") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") {
-                    NSWorkspace.shared.open(url)
-                }
+                NSWorkspace.shared.open(EvidenceSourcesModel.locationServicesSettingsURL)
             }
         } else {
             CZAlertBanner(.warning, title: alert.title, message: alert.message)
