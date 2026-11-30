@@ -9,6 +9,7 @@ public struct MainWindow: View {
     @State private var selection: MainPane
     @State private var generalModel: GeneralSettingsModel
     @State private var contextsModel: ContextOutlineModel
+    @State private var rulesModel: RuleEditorModel
 
     public init(
         coordinator: ControlPlaneCoordinator,
@@ -19,6 +20,7 @@ public struct MainWindow: View {
         _selection = State(initialValue: selection)
         _generalModel = State(initialValue: GeneralSettingsModel(coordinator: coordinator, loginItems: loginItems))
         _contextsModel = State(initialValue: ContextOutlineModel(coordinator: coordinator))
+        _rulesModel = State(initialValue: RuleEditorModel(coordinator: coordinator))
     }
 
     public var body: some View {
@@ -41,6 +43,8 @@ public struct MainWindow: View {
             GeneralPane(model: generalModel)
         case .contexts:
             ContextsPane(model: contextsModel)
+        case .rules:
+            RulesPane(model: rulesModel)
         default:
             PlaceholderPane(pane: selection)
         }

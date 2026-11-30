@@ -31,6 +31,8 @@ public enum PreviewFixtures {
                  contextID: workID, confidence: 0.5, description: "Weekdays 09:00–18:00"),
             Rule(type: .power, parameter: ["source": "battery"], contextID: homeID, confidence: 0.4,
                  description: "Running on battery", negate: true),
+            Rule(type: .timeOfDay, parameter: ["day": "weekend", "start": "00:00", "end": "00:00"],
+                 contextID: homeID, confidence: 0.6, description: "Weekend, all day", enabled: false),
         ]
     }
 
@@ -58,20 +60,21 @@ public enum PreviewFixtures {
             .appendingPathComponent("ControlPlanePreview-\(UUID().uuidString)", isDirectory: true)
         let store = ConfigStore(directory: directory)
         let source = PreviewEvidenceSource(
-            ruleTypes: [.wifiSSID, .ipAddress, .monitor, .timeOfDay, .power],
+            ruleTypes: [.ipAddress, .monitor, .timeOfDay, .power],
             matchingTypes: matchingRuleTypes
         )
+        let wifiSource = PreviewUnauthorizedWiFiSource()
         let contextSource = ContextEvidenceSource()
 
         var seeded = settings ?? Settings()
         if settings == nil {
-            seeded.enabledSources = [source.id, contextSource.id]
+            seeded.enabledSources = [source.id, wifiSource.id, contextSource.id]
         }
         try? store.save(Configuration(contexts: contexts, rules: rules, actions: actions, settings: seeded))
 
         let coordinator = ControlPlaneCoordinator(
             store: store,
-            registry: SourceRegistry(sources: [source, contextSource]),
+            registry: SourceRegistry(sources: [source, wifiSource, contextSource]),
             performer: ActionPerformer(),
             scheduler: PreviewScheduler(),
             timer: PreviewTimer(),
@@ -107,6 +110,30 @@ private final class PreviewEvidenceSource: EvidenceSource {
     func matches(_ rule: Rule) -> Bool? {
         matchingTypes.contains(rule.type)
     }
+
+    /// Fixed suggestions so the rule editor has something to offer.
+    func suggestions() -> [RuleSuggestion] {
+        [
+            RuleSuggestion(type: .ipAddress, parameter: ["network": "10.20.0.0/16"],
+                           description: "IP address in 10.20.0.0/16"),
+            RuleSuggestion(type: .ipAddress, parameter: ["network": "192.168.1.0/24"],
+                           description: "IP address in 192.168.1.0/24"),
+            RuleSuggestion(type: .monitor, parameter: ["name": "DELL U2723QE"],
+                           description: "DELL U2723QE is connected"),
+            RuleSuggestion(type: .power, parameter: ["source": "ac"], description: "Running on AC power"),
+        ]
+    }
+}
+
+/// Wi-Fi source without Location permission, so the Rules pane shows its alert.
+@MainActor
+private final class PreviewUnauthorizedWiFiSource: EvidenceSource {
+    let id: SourceID = .wifi
+    let name = "Wi-Fi"
+    let ruleTypes: [RuleType] = [.wifiSSID, .wifiBSSID]
+    let status: SourceStatus = .unauthorized(WiFiSource.unauthorizedReason)
+
+    func matches(_ rule: Rule) -> Bool? { nil }
 }
 
 /// Drops scheduled work.

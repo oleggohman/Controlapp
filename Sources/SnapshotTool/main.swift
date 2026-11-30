@@ -51,6 +51,22 @@ enum SceneRegistry {
             let draft = model.draft(for: PreviewFixtures.officeID) ?? model.newDraft(parentID: nil)
             return AnyView(ContextEditor(model: model, draft: draft) {})
         }),
+        ("rules", {
+            let model = RuleEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            model.selectedID = model.rows.first(where: { $0.contextName == "Work" })?.id
+            return AnyView(
+                RulesPaneContent(model: model)
+                    .padding(CZSpacing.xl.value)
+                    .frame(width: 860)
+                    .background(Color.czSecondarySurface)
+            )
+        }),
+        ("rule-editor", {
+            let model = RuleEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            let ruleID = model.coordinator.rules.first(where: { $0.type == .ipAddress })?.id
+            let draft = ruleID.flatMap { model.draft(for: $0) } ?? model.newDraft(contextID: nil)
+            return AnyView(RuleEditor(model: model, draft: draft) {})
+        }),
     ]
 }
 
