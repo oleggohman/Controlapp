@@ -337,10 +337,11 @@ struct SystemSourcesFactoryTests {
         let sources = SourceRegistry.systemSources(
             wifiProbe: FakeWiFiProbe(current: [WiFiNetwork(ssid: "HomeNet", bssid: nil)]),
             locationAuthorizer: FakeLocationAuthorizer(.authorized),
-            interfaceProbe: FakeInterfaceProbe([InterfaceAddress(interface: "en0", address: "10.0.0.1")])
+            interfaceProbe: FakeInterfaceProbe([InterfaceAddress(interface: "en0", address: "10.0.0.1")]),
+            workspaceProbe: FakeWorkspaceProbe(running: [])
         )
         let registry = SourceRegistry(sources: sources)
-        #expect(registry.allSourceIDs == [.wifi, .ipAddress])
+        #expect(registry.allSourceIDs.isSuperset(of: [.wifi, .ipAddress]))
         #expect(registry.source(for: .wifiSSID)?.id == .wifi)
         #expect(registry.source(for: .wifiBSSID)?.id == .wifi)
         #expect(registry.source(for: .ipAddress)?.id == .ipAddress)

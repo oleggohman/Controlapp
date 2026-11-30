@@ -66,6 +66,8 @@ public extension SourceID {
     static let hostAvailability: SourceID = "hostAvailability"
     static let wifi: SourceID = "wifi"
     static let ipAddress: SourceID = "ipAddress"
+    static let runningApplication: SourceID = "runningApplication"
+    static let activeApplication: SourceID = "activeApplication"
 }
 
 public extension RuleType {
@@ -83,4 +85,8 @@ public extension RuleType {
     static let wifiBSSID: RuleType = "wifiBSSID"
     /// Parameters: `network` (CIDR such as "192.168.1.0/24" or "fd00::/64", or a single address).
     static let ipAddress: RuleType = "ipAddress"
+    /// Parameters: `bundleID` (application bundle identifier, case-insensitive; running = match).
+    static let runningApplication: RuleType = "runningApplication"
+    /// Parameters: `bundleID` (application bundle identifier, case-insensitive; frontmost = match).
+    static let activeApplication: RuleType = "activeApplication"
 }

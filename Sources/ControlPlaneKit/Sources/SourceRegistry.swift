@@ -93,16 +93,20 @@ public final class SourceRegistry {
     }
 
     /// The sources that read system state. Probes default to the real CoreWLAN / CoreLocation /
-    /// getifaddrs adapters; tests inject fakes.
+    /// getifaddrs / NSWorkspace adapters; tests inject fakes.
     public static func systemSources(
         wifiProbe: (any WiFiProbe)? = nil,
         locationAuthorizer: (any LocationAuthorizer)? = nil,
-        interfaceProbe: (any InterfaceProbe)? = nil
+        interfaceProbe: (any InterfaceProbe)? = nil,
+        workspaceProbe: (any WorkspaceProbe)? = nil
     ) -> [any EvidenceSource] {
-        [
+        let workspace = workspaceProbe ?? NSWorkspaceProbe()
+        return [
             WiFiSource(probe: wifiProbe ?? CoreWLANWiFiProbe(),
                        authorizer: locationAuthorizer ?? CoreLocationAuthorizer()),
             IPAddressSource(probe: interfaceProbe ?? GetifaddrsInterfaceProbe()),
+            RunningApplicationSource(probe: workspace),
+            ActiveApplicationSource(probe: workspace),
         ]
     }
 }
