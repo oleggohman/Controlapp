@@ -100,7 +100,8 @@ public struct ProcessCommandRunner: CommandRunner {
 /// throws the rest away, so the process never blocks on a full pipe.
 private final class ErrorCapture: Sendable {
     let pipe = Pipe()
-    private let collected = Mutex(Data())
+    /// What was read so far, and whether the read end is closed (then nothing may touch its descriptor).
+    private let state = Mutex((collected: Data(), closed: false))
 
     init() {
         // Non-blocking reads: `finish` must not wait for a grandchild that still holds the pipe open.
@@ -118,17 +119,28 @@ private final class ErrorCapture: Sendable {
         }
     }
 
-    /// Stops reading and returns what was collected, decoded leniently as UTF-8.
+    /// Stops reading, closes the pipe and returns what was collected, decoded leniently as UTF-8.
     func finish() -> String {
         pipe.fileHandleForReading.readabilityHandler = nil
         _ = drain()
-        return collected.withLock { String(decoding: $0, as: UTF8.self) }
+        return state.withLock { state in
+            // Close now rather than when the pipe is released: the runner's timeout block keeps the
+            // process, and with it this pipe, alive until its deadline.
+            if !state.closed {
+                state.closed = true
+                try? pipe.fileHandleForWriting.close()
+                try? pipe.fileHandleForReading.close()
+            }
+            return String(decoding: state.collected, as: UTF8.self)
+        }
     }
 
-    /// Reads everything available right now; returns true at end of file.
+    /// Reads everything available right now; returns true at end of file or once the pipe is closed.
     private func drain() -> Bool {
-        let descriptor = pipe.fileHandleForReading.fileDescriptor
-        return collected.withLock { data in
+        state.withLock { state in
+            // A readability callback may still be under way when `finish` closes the pipe.
+            guard !state.closed else { return true }
+            let descriptor = pipe.fileHandleForReading.fileDescriptor
             var buffer = [UInt8](repeating: 0, count: 4096)
             while true {
                 let count = read(descriptor, &buffer, buffer.count)
@@ -138,9 +150,9 @@ private final class ErrorCapture: Sendable {
                     // EAGAIN (nothing to read for now) or a real error: either way stop for this round.
                     return false
                 }
-                let room = ProcessCommandRunner.errorOutputLimit - data.count
+                let room = ProcessCommandRunner.errorOutputLimit - state.collected.count
                 if room > 0 {
-                    data.append(contentsOf: buffer.prefix(min(count, room)))
+                    state.collected.append(contentsOf: buffer.prefix(min(count, room)))
                 }
             }
         }
