@@ -166,6 +166,79 @@ public protocol MicrophoneProbe: Sendable {
     func capturingBundleIDs() async -> [String]?
 }
 
+/// `MicrophoneProbe` backed by CoreAudio process objects (`kAudioHardwarePropertyProcessObjectList`,
+/// macOS 14+). Needs no TCC prompt or entitlement. Process objects with an empty bundle ID are resolved
+/// through `NSRunningApplication` by PID; still unresolved ones are dropped. Thin adapter, not unit-tested.
+public struct CoreAudioProcessProbe: MicrophoneProbe {
+    public init() {}
+
+    public func capturingBundleIDs() async -> [String]? {
+        guard let processes = Self.processObjects() else { return nil }
+        var bundleIDs: [String] = []
+        var unresolvedPIDs: [pid_t] = []
+        for process in processes where Self.isRunningInput(process) {
+            if let bundleID = Self.bundleID(process), !bundleID.isEmpty {
+                bundleIDs.append(bundleID)
+            } else if let pid = Self.pid(process) {
+                unresolvedPIDs.append(pid)
+            }
+        }
+        if !unresolvedPIDs.isEmpty {
+            let pids = unresolvedPIDs
+            let resolved = await MainActor.run {
+                pids.compactMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+            }
+            bundleIDs.append(contentsOf: resolved.filter { !$0.isEmpty })
+        }
+        return bundleIDs
+    }
+
+    /// Every CoreAudio process object; `nil` when the HAL query fails.
+    private static func processObjects() -> [AudioObjectID]? {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var address = address(kAudioHardwarePropertyProcessObjectList)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return nil }
+        guard size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return nil }
+        // The list may shrink between the two calls; keep only what was written.
+        return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+    }
+
+    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                   mElement: kAudioObjectPropertyElementMain)
+    }
+
+    private static func isRunningInput(_ process: AudioObjectID) -> Bool {
+        var address = address(kAudioProcessPropertyIsRunningInput)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr && value != 0
+    }
+
+    private static func pid(_ process: AudioObjectID) -> pid_t? {
+        var address = address(kAudioProcessPropertyPID)
+        var value: pid_t = 0
+        var size = UInt32(MemoryLayout<pid_t>.size)
+        guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr, value > 0
+        else { return nil }
+        return value
+    }
+
+    private static func bundleID(_ process: AudioObjectID) -> String? {
+        var address = address(kAudioProcessPropertyBundleID)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let status = withUnsafeMutablePointer(to: &value) { pointer in
+            AudioObjectGetPropertyData(process, &address, 0, nil, &size, pointer)
+        }
+        guard status == noErr, let value else { return nil }
+        return value.takeRetainedValue() as String
+    }
+}
+
 // MARK: - Audio output
 
 /// An audio device.

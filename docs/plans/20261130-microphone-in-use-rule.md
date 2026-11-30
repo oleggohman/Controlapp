@@ -177,11 +177,13 @@
 - Modify: `Sources/ControlAppKit/Sources/SourceRegistry.swift`
 - Modify: `Tests/ControlAppKitTests/HardwareSourcesTests.swift`
 
-- [ ] extend `fakeSystemSources(...)` helper with `microphoneProbe: FakeMicrophoneProbe = ...`; extend `HardwareSourcesFactoryTests.factory` expected ID set with `.microphone` and assert `source(for: .microphoneInUse)`
-- [ ] implement `CoreAudioProcessProbe` (process list → filter `IsRunningInput` → bundle ID, empty ID resolved via `NSRunningApplication` in `MainActor.run`; HAL error → `nil`)
-- [ ] add `microphoneProbe` parameter to `systemSources`, register `MicrophoneSource`
-- [ ] smoke-check adapter: build a throwaway scratchpad binary or `swift run` snippet outside the sandbox and confirm it lists capturing processes (record result in plan)
-- [ ] run `swift test --no-parallel` - must pass before task 4
+- [x] extend `fakeSystemSources(...)` helper with `microphoneProbe: FakeMicrophoneProbe = ...`; extend `HardwareSourcesFactoryTests.factory` expected ID set with `.microphone` and assert `source(for: .microphoneInUse)`
+- [x] implement `CoreAudioProcessProbe` (process list → filter `IsRunningInput` → bundle ID, empty ID resolved via `NSRunningApplication` in `MainActor.run`; HAL error → `nil`)
+- [x] add `microphoneProbe` parameter to `systemSources`, register `MicrophoneSource`
+- [x] smoke-check adapter: build a throwaway scratchpad binary or `swift run` snippet outside the sandbox and confirm it lists capturing processes (record result in plan)
+  - result 2026-11-30 (scratchpad binary compiled with `HardwareProbes.swift`, run outside the sandbox): HAL status 0,
+    45 process objects, `capturingBundleIDs()` → `[]` (nothing was recording) — HAL query works; non-nil result.
+- [x] run `swift test --no-parallel` - must pass before task 4
 
 ### Task 4: Re-evaluation on mic start/stop
 
