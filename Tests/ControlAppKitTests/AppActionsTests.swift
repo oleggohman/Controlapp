@@ -7,6 +7,8 @@ import Testing
 /// Records every actuator call; optionally fails all calls with `error`. `runningBundleIDs` answers
 /// `isApplicationRunning` (not recorded); AppleScript calls whose source contains `failingScriptMarker` throw
 /// `scriptError` after being recorded (`otherScriptError`, when set, instead: an error that is no `ActionError`).
+/// Open/quit calls for a bundle ID in `appFailures` throw its error after being recorded; for one in `hangingBundleIDs`
+/// they are recorded and do not return (ignoring cancellation) until `releaseHung()`.
 final class FakeSystemActuator: SystemActuator, @unchecked Sendable {
     enum Call: Hashable {
         case openApplication(String)
@@ -21,14 +23,37 @@ final class FakeSystemActuator: SystemActuator, @unchecked Sendable {
     private let runningBundleIDs: Set<String>
     private let failingScriptMarker: String?
     private let scriptError: any Error
+    private let appFailures: [String: any Error]
+    private let hangingBundleIDs: Set<String>
+    private var _released = false
 
     init(failingWith error: ActionError? = nil, runningBundleIDs: Set<String> = [],
          failingScriptMarker: String? = nil, scriptError: ActionError = .failed("script failed"),
-         otherScriptError: (any Error)? = nil) {
+         otherScriptError: (any Error)? = nil, appFailures: [String: any Error] = [:],
+         hangingBundleIDs: Set<String> = []) {
         self.error = error
         self.runningBundleIDs = runningBundleIDs
         self.failingScriptMarker = failingScriptMarker
         self.scriptError = otherScriptError ?? scriptError
+        self.appFailures = appFailures
+        self.hangingBundleIDs = hangingBundleIDs
+    }
+
+    /// Lets every hung open/quit call return.
+    func releaseHung() { lock.withLock { _released = true } }
+
+    /// Records an open/quit call, then hangs or fails as configured for `bundleID`.
+    private func recordApp(_ call: Call, bundleID: String) async throws {
+        try record(call)
+        if hangingBundleIDs.contains(bundleID) {
+            // Deliberately ignores cancellation, like an app that never answers.
+            while !lock.withLock({ _released }) {
+                try? await Task.sleep(for: .milliseconds(5))
+                await Task.yield()
+            }
+            return
+        }
+        if let failure = appFailures[bundleID] { throw failure }
     }
 
     var calls: [Call] {
@@ -42,9 +67,13 @@ final class FakeSystemActuator: SystemActuator, @unchecked Sendable {
         }
     }
 
-    func openApplication(bundleID: String) async throws { try record(.openApplication(bundleID)) }
+    func openApplication(bundleID: String) async throws {
+        try await recordApp(.openApplication(bundleID), bundleID: bundleID)
+    }
     func openURL(_ url: URL) async throws { try record(.openURL(url)) }
-    func quitApplication(bundleID: String) async throws { try record(.quitApplication(bundleID)) }
+    func quitApplication(bundleID: String) async throws {
+        try await recordApp(.quitApplication(bundleID), bundleID: bundleID)
+    }
     func runAppleScript(_ source: String, timeout: TimeInterval) async throws {
         try record(.runAppleScript(source, timeout: timeout))
         if let failingScriptMarker, source.contains(failingScriptMarker) { throw scriptError }
@@ -181,12 +210,157 @@ struct AppActionsTests {
         #expect(runner.calls.isEmpty)
     }
 
-    @Test("actuator errors propagate")
+    @Test("an app the actuator cannot open is reported by name, not by the actuator's message")
     func actuatorFailure() async {
         let actuator = FakeSystemActuator(failingWith: .failed("no such app"))
-        await #expect(throws: ActionError.failed("no such app")) {
+        await #expect(throws: ActionError.failed("Could not open Unknown application")) {
             try await performer(actuator: actuator).perform(item(.openApplication, ["bundleID": "com.example.none"]))
         }
+    }
+}
+
+// MARK: - Multi-app actions
+
+private let zoom = "us.zoom.xos"
+private let slack = "com.tinyspeck.slackmacgap"
+private let mail = "com.apple.mail"
+private let safari = "com.apple.Safari"
+
+private func app(_ bundleID: String, _ name: String? = nil) -> [String: String] {
+    var object = ["bundleID": bundleID]
+    if let name { object["name"] = name }
+    return object
+}
+
+/// The message of the `ActionError.failed` thrown by `operation`, nil when it throws nothing or something else.
+private func failureMessage(
+    isolation: isolated (any Actor)? = #isolation, _ operation: () async throws -> Void
+) async -> String? {
+    do {
+        try await operation()
+        return nil
+    } catch ActionError.failed(let message) {
+        return message
+    } catch {
+        return nil
+    }
+}
+
+@Suite("Multi-app actions")
+struct MultiAppActionsTests {
+    @Test("open application opens every app in row order")
+    func opensInOrder() async throws {
+        let actuator = FakeSystemActuator()
+        try await OpenApplicationAction(actuator: actuator).perform([app(safari), app(mail), app(zoom)])
+        #expect(actuator.calls == [.openApplication(safari), .openApplication(mail), .openApplication(zoom)])
+    }
+
+    @Test("quit application quits every app in row order")
+    func quitsInOrder() async throws {
+        let actuator = FakeSystemActuator()
+        try await QuitApplicationAction(actuator: actuator).perform([app(mail), app(safari)])
+        #expect(actuator.calls == [.quitApplication(mail), .quitApplication(safari)])
+    }
+
+    @Test("a failing app does not stop the others; one error names every failure by display name")
+    func continuesAfterFailure() async {
+        let actuator = FakeSystemActuator(appFailures: [
+            zoom: ActionError.failed("No application with bundle ID \(zoom)"),
+            slack: CancellationError(),
+        ])
+        let handler = OpenApplicationAction(actuator: actuator)
+        let message = await failureMessage {
+            try await handler.perform([app(zoom, "Zoom"), app(mail, "Mail"), app(slack, "Slack")])
+        }
+        #expect(actuator.calls == [.openApplication(zoom), .openApplication(mail), .openApplication(slack)])
+        #expect(message == "Could not open Zoom, Slack")
+        BundleIDVisibility.assertNone(in: [message ?? ""])
+    }
+
+    @Test("quit failures are aggregated the same way")
+    func quitFailure() async {
+        let actuator = FakeSystemActuator(appFailures: [mail: ActionError.failed("Mail (\(mail)) refused")])
+        let message = await failureMessage {
+            try await QuitApplicationAction(actuator: actuator).perform([app(mail, "Mail"), app(safari, "Safari")])
+        }
+        #expect(actuator.calls == [.quitApplication(mail), .quitApplication(safari)])
+        #expect(message == "Could not quit Mail")
+        BundleIDVisibility.assertNone(in: [message ?? ""])
+    }
+
+    @Test("failed apps are named by the catalog, then the stored name, then \"Unknown application\"")
+    @MainActor
+    func displayNameOrder() async {
+        let catalog = ApplicationCatalog(
+            enumerator: FixedApplicationEnumerator(), lookup: FixedApplicationLookup(),
+            index: ApplicationIndex(apps: [InstalledApplication(
+                bundleID: zoom, name: "zoom.us", url: URL(fileURLWithPath: "/Applications/zoom.us.app"))]))
+        let failure = ActionError.failed("nope")
+        let actuator = FakeSystemActuator(appFailures: [zoom: failure, slack: failure, mail: failure])
+        let handler = OpenApplicationAction(actuator: actuator, applicationName: catalog.nameResolver)
+        let message = await failureMessage {
+            try await handler.perform([app(zoom, "Zoom"), app(slack, "Slack"), app(mail)])
+        }
+        #expect(message == "Could not open zoom.us, Slack, Unknown application")
+        BundleIDVisibility.assertNone(in: [message ?? ""])
+    }
+
+    @Test("without a catalog the stored name is used, else \"Unknown application\"")
+    func defaultNames() async {
+        let actuator = FakeSystemActuator(failingWith: .failed("nope"))
+        let message = await failureMessage {
+            try await performer(actuator: actuator).perform(ActionItem(
+                type: .quitApplication, objects: [app(slack, " Slack "), app(zoom, "  ")], contextID: UUID()))
+        }
+        #expect(message == "Could not quit Slack, Unknown application")
+    }
+
+    @Test("an app that never answers is given up on after the per-app timeout and the rest still run")
+    func perAppTimeout() async {
+        let actuator = FakeSystemActuator(hangingBundleIDs: [zoom])
+        let handler = OpenApplicationAction(actuator: actuator, perAppTimeout: 0.05)
+        let start = Date()
+        let message = await failureMessage {
+            try await handler.perform([app(zoom, "Zoom"), app(slack, "Slack")])
+        }
+        #expect(Date().timeIntervalSince(start) < 2)
+        #expect(actuator.calls == [.openApplication(zoom), .openApplication(slack)])
+        #expect(message == "Could not open Zoom")
+        actuator.releaseHung()
+    }
+
+    @Test("the per-app timeout defaults to 10 s")
+    func defaultPerAppTimeout() {
+        #expect(ApplicationActions.defaultPerAppTimeout == 10)
+    }
+
+    @Test("time limit is the app count times the per-app timeout plus a margin", arguments: [1, 3, 12])
+    func timeLimit(count: Int) {
+        let objects = Array(repeating: app(safari), count: count)
+        let margin = ApplicationActions.timeLimitMargin
+        #expect(margin > 0)
+        let apps = performer()
+        let open = ActionItem(type: .openApplication, objects: objects, contextID: UUID())
+        let quit = ActionItem(type: .quitApplication, objects: objects, contextID: UUID())
+        #expect(apps.timeLimit(for: open) == Double(count) * 10 + margin)
+        #expect(apps.timeLimit(for: quit) == Double(count) * 10 + margin)
+        let quick = OpenApplicationAction(actuator: FakeSystemActuator(), perAppTimeout: 0.5)
+        #expect(quick.timeLimit(objects) == Double(count) * 0.5 + margin)
+    }
+
+    @Test("every row needs a bundle ID; nothing is performed otherwise", arguments: [
+        [[String: String]](),
+        [["bundleID": "com.apple.Safari"], ["bundleID": "  ", "name": "Mail"]],
+        [["name": "Zoom"], ["bundleID": "com.apple.Safari"]],
+    ])
+    func validation(objects: [[String: String]]) async {
+        let actuator = FakeSystemActuator()
+        for handler in [OpenApplicationAction(actuator: actuator), QuitApplicationAction(actuator: actuator)]
+            as [any ActionHandler] {
+            #expect(throws: ActionError.invalidParameter("bundleID")) { try handler.validate(objects) }
+            await #expect(throws: ActionError.invalidParameter("bundleID")) { try await handler.perform(objects) }
+        }
+        #expect(actuator.calls.isEmpty)
     }
 }
 

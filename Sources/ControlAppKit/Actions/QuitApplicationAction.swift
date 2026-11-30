@@ -1,25 +1,37 @@
 import Foundation
 
-/// Quits an application if it runs. Parameters: `bundleID`.
+/// Quits applications in row order; an app that does not run is skipped. Objects: `bundleID`, optional `name`
+/// (see `ApplicationActions`).
 public struct QuitApplicationAction: ActionHandler {
     public let type: ActionType = .quitApplication
     public let name = "Quit Application"
 
     private let actuator: any SystemActuator
+    private let perAppTimeout: TimeInterval
+    private let applicationName: ApplicationNameResolver
 
-    public init(actuator: any SystemActuator) {
+    public init(
+        actuator: any SystemActuator, perAppTimeout: TimeInterval = ApplicationActions.defaultPerAppTimeout,
+        applicationName: @escaping ApplicationNameResolver = ApplicationActions.storedName
+    ) {
         self.actuator = actuator
+        self.perAppTimeout = perAppTimeout
+        self.applicationName = applicationName
     }
 
     public func validate(_ objects: [[String: String]]) throws {
-        // TODO(task 8): validate every app; today only the first object is used.
-        let parameter = objects.first ?? [:]
-        _ = try parameter.requiredParameter("bundleID")
+        _ = try ApplicationActions.bundleIDs(objects)
+    }
+
+    public func timeLimit(_ objects: [[String: String]]) -> TimeInterval? {
+        ApplicationActions.timeLimit(objects, perAppTimeout: perAppTimeout)
     }
 
     public func perform(_ objects: [[String: String]]) async throws {
-        // TODO(task 8): perform every app in order; today only the first object is used.
-        let parameter = objects.first ?? [:]
-        try await actuator.quitApplication(bundleID: parameter.requiredParameter("bundleID"))
+        try await ApplicationActions.perform(
+            objects, verb: "quit", perAppTimeout: perAppTimeout, applicationName: applicationName
+        ) { [actuator] bundleID in
+            try await actuator.quitApplication(bundleID: bundleID)
+        }
     }
 }

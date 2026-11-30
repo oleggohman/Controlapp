@@ -29,7 +29,7 @@ public struct WorkspaceSystemActuator: SystemActuator {
         guard let url = await MainActor.run(body: {
             NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
         }) else {
-            throw ActionError.failed("No application with bundle ID \(bundleID)")
+            throw ActionError.failed("Could not find the application")
         }
         do {
             _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())

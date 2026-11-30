@@ -159,15 +159,18 @@ public final class ControlAppCoordinator {
         let systemActuator = MacSystemControlActuator()
         let registry = SourceRegistry(
             sources: SourceRegistry.logicSources(runner: runner) + SourceRegistry.systemSources())
+        // One catalog names apps both in the UI and in open/quit failures.
+        let applications = ApplicationCatalog.live()
         return ControlAppCoordinator(
             store: store,
             registry: registry,
-            performer: .standard(runner: runner, systemActuator: systemActuator),
+            performer: .standard(runner: runner, systemActuator: systemActuator,
+                                 applicationName: applications.nameResolver),
             scheduler: TaskActionScheduler(),
             timer: TaskRepeatingTimer(),
             triggers: SystemTriggerSource(),
             notifier: systemActuator,
-            applications: .live()
+            applications: applications
         )
     }
 

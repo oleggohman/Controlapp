@@ -77,16 +77,18 @@ public struct ActionPerformer: Sendable {
     }
 
     /// Handlers for opening/quitting apps, opening URLs, running scripts and pausing music. Dependencies default to the
-    /// real NSWorkspace / Process / osascript adapters; tests inject fakes.
+    /// real NSWorkspace / Process / osascript adapters; tests inject fakes. `applicationName` names failed apps in
+    /// open/quit errors (default: the stored name, else "Unknown application").
     public static func appActions(
         actuator: (any SystemActuator)? = nil,
-        runner: (any CommandRunner)? = nil
+        runner: (any CommandRunner)? = nil,
+        applicationName: @escaping ApplicationNameResolver = ApplicationActions.storedName
     ) -> [any ActionHandler] {
         let runner = runner ?? ProcessCommandRunner()
         let actuator = actuator ?? WorkspaceSystemActuator(runner: runner)
         return [
-            OpenApplicationAction(actuator: actuator),
-            QuitApplicationAction(actuator: actuator),
+            OpenApplicationAction(actuator: actuator, applicationName: applicationName),
+            QuitApplicationAction(actuator: actuator, applicationName: applicationName),
             OpenURLAction(actuator: actuator),
             ShellScriptAction(runner: runner),
             AppleScriptAction(actuator: actuator),
@@ -112,18 +114,20 @@ public struct ActionPerformer: Sendable {
     public static func standard(
         actuator: (any SystemActuator)? = nil,
         runner: (any CommandRunner)? = nil,
-        systemActuator: (any SystemControlActuator)? = nil
+        systemActuator: (any SystemControlActuator)? = nil,
+        applicationName: @escaping ApplicationNameResolver = ApplicationActions.storedName
     ) -> ActionPerformer {
         ActionPerformer(
-            handlers: appActions(actuator: actuator, runner: runner) + systemActions(actuator: systemActuator)
+            handlers: appActions(actuator: actuator, runner: runner, applicationName: applicationName)
+                + systemActions(actuator: systemActuator)
         )
     }
 }
 
 public extension ActionType {
-    /// Parameter `bundleID`.
+    /// One object per app: `bundleID`, optional `name`.
     static let openApplication: ActionType = "openApplication"
-    /// Parameter `bundleID`.
+    /// One object per app: `bundleID`, optional `name`.
     static let quitApplication: ActionType = "quitApplication"
     /// Parameter `url` (absolute, with scheme).
     static let openURL: ActionType = "openURL"

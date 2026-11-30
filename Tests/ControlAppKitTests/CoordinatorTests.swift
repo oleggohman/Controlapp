@@ -207,6 +207,8 @@ final class CoordinatorHarness {
     let triggers = FakeTriggers()
     let notifier: RecordingNotifier?
     let actionTimeout: TimeInterval
+    /// Registered after `handler` (real handlers wired to fakes).
+    let extraHandlers: [any ActionHandler]
     private(set) var coordinator: ControlAppCoordinator!
 
     var store: ConfigStore { ConfigStore(directory: directory) }
@@ -214,10 +216,12 @@ final class CoordinatorHarness {
     /// `configuration` is written to disk first (when given) so the coordinator loads it.
     init(
         configuration: Configuration? = nil, notifier: RecordingNotifier? = nil,
-        actionTimeout: TimeInterval = ControlAppCoordinator.defaultActionTimeout
+        actionTimeout: TimeInterval = ControlAppCoordinator.defaultActionTimeout,
+        extraHandlers: [any ActionHandler] = []
     ) throws {
         self.notifier = notifier
         self.actionTimeout = actionTimeout
+        self.extraHandlers = extraHandlers
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("CoordinatorTests-\(UUID().uuidString)", isDirectory: true)
         if let configuration {
@@ -230,7 +234,7 @@ final class CoordinatorHarness {
         coordinator = ControlAppCoordinator(
             store: store,
             registry: SourceRegistry(sources: [source, contextSource]),
-            performer: ActionPerformer(handlers: [handler]),
+            performer: ActionPerformer(handlers: [handler] + extraHandlers),
             scheduler: scheduler,
             timer: timer,
             triggers: triggers,
@@ -986,6 +990,34 @@ struct CoordinatorWatchdogTests {
         harness.coordinator.forceContext(home.id)
         await harness.scheduler.runAllConcurrently()
         #expect(harness.handler.performed == ["long:start", "long", "next"])
+    }
+
+    @Test("a multi-app action is not cut by the watchdog and its failures are logged once, by name")
+    func multiAppActionLogsAggregatedFailure() async throws {
+        let zoom = "us.zoom.xos", slack = "com.tinyspeck.slackmacgap", mail = "com.apple.mail"
+        // Zoom never answers and Slack fails: together they outlast the watchdog, but not the handler's limit.
+        let actuator = FakeSystemActuator(
+            appFailures: [slack: ActionError.failed("No application with bundle ID \(slack)")],
+            hangingBundleIDs: [zoom])
+        let open = ActionItem(type: .openApplication, objects: [
+            ["bundleID": zoom, "name": "Zoom"], ["bundleID": slack, "name": "Slack"], ["bundleID": mail, "name": "Mail"],
+        ], contextID: home.id)
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], actions: [open, record("next", home.id, delay: 1)], settings: testSettings()
+        ), actionTimeout: 0.001, extraHandlers: [OpenApplicationAction(actuator: actuator, perAppTimeout: 0.05)])
+        harness.coordinator.forceContext(home.id)
+        await harness.scheduler.runAllConcurrently()
+        actuator.releaseHung()
+
+        #expect(actuator.calls == [.openApplication(zoom), .openApplication(slack), .openApplication(mail)])
+        #expect(harness.handler.performed == ["next"])
+        let messages = harness.coordinator.eventLog.entries.map(\.message)
+        #expect(harness.coordinator.eventLog.entries.contains {
+            $0.level == .error && $0.message.contains("action \"openApplication\" failed:")
+                && $0.message.contains("Could not open Zoom, Slack")
+        })
+        #expect(!messages.contains { $0.contains("did not finish within") })
+        BundleIDVisibility.assertNone(in: messages)
     }
 }
 

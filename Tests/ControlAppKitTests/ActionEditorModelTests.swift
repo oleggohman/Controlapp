@@ -433,7 +433,7 @@ struct ActionEditorModelTests {
         #expect(result.message == "The script exited with status 1.")
         let (_, failing) = try makeModel(actuatorError: .failed("No such app"))
         let failed = await failing.test(draft(.openApplication, ["bundleID": "com.nope"]))
-        #expect(failed.message == "No such app")
+        #expect(failed.message == "Could not open Unknown application")
     }
 
     @Test("test action does not perform an invalid draft")

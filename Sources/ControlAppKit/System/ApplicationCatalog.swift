@@ -130,7 +130,7 @@ public struct FixedApplicationLookup: ApplicationLookup {
 @MainActor
 @Observable
 public final class ApplicationCatalog {
-    public static let unknownName = "Unknown application"
+    public nonisolated static let unknownName = "Unknown application"
 
     public private(set) var index: ApplicationIndex
 
@@ -175,6 +175,11 @@ public final class ApplicationCatalog {
             ?? Self.nonBlank(lookedUp(bundleID)?.name)
             ?? Self.nonBlank(storedName)
             ?? Self.unknownName
+    }
+
+    /// `displayName(bundleID:storedName:)` as a resolver for handlers running off the main actor.
+    public nonisolated var nameResolver: ApplicationNameResolver {
+        { [self] bundleID, storedName in await displayName(bundleID: bundleID, storedName: storedName) }
     }
 
     /// Workspace lookup, cached per bundle ID (case-insensitive) including misses.
