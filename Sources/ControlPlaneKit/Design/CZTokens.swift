@@ -1,0 +1,126 @@
+import Foundation
+
+/// 8-bit sRGB triple with convenience unit (0...1) accessors.
+public struct CZRGB: Hashable, Sendable {
+    public let red: UInt8
+    public let green: UInt8
+    public let blue: UInt8
+
+    public init(red: UInt8, green: UInt8, blue: UInt8) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    public var redUnit: Double { Double(red) / 255 }
+    public var greenUnit: Double { Double(green) / 255 }
+    public var blueUnit: Double { Double(blue) / 255 }
+}
+
+/// CloudZone color palette. Raw values are stable kebab-case names used for persistence.
+public enum CZColorToken: String, CaseIterable, Codable, Hashable, Sendable {
+    case blue = "blue"
+    case purple = "purple"
+    case pink = "pink"
+    case darkBlue = "dark-blue"
+    case mutedBlue = "muted-blue"
+    case white = "white"
+    case black = "black"
+    case ghostGray = "ghost-gray"
+    case lightestGray = "lightest-gray"
+    case mutedGray = "muted-gray"
+    case lightGray = "light-gray"
+    case mediumGray = "medium-gray"
+    case darkMutedGray = "dark-muted-gray"
+    case paleBlue = "pale-blue"
+    case lightestBlue = "lightest-blue"
+    case lightBlue = "light-blue"
+    case mediumBlue = "medium-blue"
+    case red = "red"
+    case orange = "orange"
+
+    /// Lowercase `#rrggbb` hex string.
+    public var hex: String {
+        switch self {
+        case .blue: "#2fa8f7"
+        case .purple: "#5d77f9"
+        case .pink: "#af85f5"
+        case .darkBlue: "#0e1e4d"
+        case .mutedBlue: "#323f68"
+        case .white: "#ffffff"
+        case .black: "#000000"
+        case .ghostGray: "#e4e5eb"
+        case .lightestGray: "#ededed"
+        case .mutedGray: "#ced0d9"
+        case .lightGray: "#aaaebd"
+        case .mediumGray: "#666a80"
+        case .darkMutedGray: "#909090"
+        case .paleBlue: "#eef2fb"
+        case .lightestBlue: "#dfe4fe"
+        case .lightBlue: "#c5d3f4"
+        case .mediumBlue: "#9fb2e8"
+        case .red: "#f96c5d"
+        case .orange: "#f8a23a"
+        }
+    }
+
+    /// RGB components parsed from `hex`.
+    public var rgb: CZRGB {
+        let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
+        return CZRGB(
+            red: UInt8((value >> 16) & 0xff),
+            green: UInt8((value >> 8) & 0xff),
+            blue: UInt8(value & 0xff)
+        )
+    }
+}
+
+/// Spacing scale in points.
+public enum CZSpacing: CaseIterable, Sendable {
+    case xxs, xs, s, m, l, xl, xxl, xxxl, huge, giant
+
+    public var value: Double {
+        switch self {
+        case .xxs: 4
+        case .xs: 8
+        case .s: 16
+        case .m: 24
+        case .l: 32
+        case .xl: 40
+        case .xxl: 48
+        case .xxxl: 64
+        case .huge: 80
+        case .giant: 96
+        }
+    }
+}
+
+/// Corner radii in points.
+public enum CZRadius: CaseIterable, Sendable {
+    case xs, s, m, l, xl
+
+    public var value: Double {
+        switch self {
+        case .xs: 4
+        case .s: 16
+        case .m: 20
+        case .l: 32
+        case .xl: 40
+        }
+    }
+}
+
+/// Animation durations in seconds; all use ease-in-out.
+public enum CZDuration: CaseIterable, Sendable {
+    case fastest, fast, normal, slow, slowest
+
+    public var seconds: Double {
+        switch self {
+        case .fastest: 0.1
+        case .fast: 0.15
+        case .normal: 0.25
+        case .slow: 0.35
+        case .slowest: 0.5
+        }
+    }
+}
