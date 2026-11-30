@@ -2,7 +2,7 @@ import Foundation
 
 /// Runs AppleScript source, stopping it on timeout.
 ///
-/// Parameters: `script`; optional `timeout` in seconds (> 0, default 5). A script error throws
+/// Parameters: `script`; optional `timeout` in seconds (> 0, at most 3600, default 5). A script error throws
 /// `failed` with the error message (`exitStatus` when there is none), expiry throws `timedOut`.
 public struct AppleScriptAction: ActionHandler {
     public static let defaultTimeout: TimeInterval = 5
