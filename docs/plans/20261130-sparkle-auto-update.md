@@ -23,7 +23,7 @@
 - GitHub repo oleggohman/Controlapp (public): `main` = 34285b3; no Pages, no releases.
 
 ## Branch / worktree
-- Tasks 1–6 in a git worktree `.claude/worktrees/sparkle` (gitignored path) on branch `feat/sparkle-auto-update`
+- Tasks 1–6 in a git worktree `.claude/worktrees/controlapp-sparkle` (gitignored path; moved from `.claude/worktrees/sparkle` after Task 1, see there) on branch `feat/sparkle-auto-update`
   forked from `feat/native-controlapp` (= origin/main 34285b3). `git worktree add` runs outside the sandbox.
 - After Tasks 1–6: code review → fix → re-review (user's loop), then merge = push the branch to `origin/main`,
   then Trivy. Task 7 releases only from that pushed `main` commit (`gh release create --target <sha>`).
@@ -95,13 +95,13 @@
 - [x] add Sparkle 2 (latest stable, exact) to the ControlApp target (pinned `exact: "2.10.1"`, latest stable on 2026-11-30; Package.resolved committed)
 - [x] build-app.sh: copy framework (named source path + fallback), delete XPCServices, add rpath, sign inside-out (ad-hoc default; identity via env/arg), self-checks: `otool -l` rpath grep, `otool -L` shows `@rpath/Sparkle.framework`, `codesign --verify --deep --strict`
 - [x] record whether `.build/artifacts/sparkle/Sparkle/bin/` exists (decides Task 4 tooling) — YES: `generate_appcast`, `generate_keys`, `sign_update`, `BinaryDelta` present → no `scripts/sparkle-tools.sh` needed
-- [x] `swift build`, `swift test --no-parallel` pass; `scripts/build-app.sh` passes its self-checks (387 tests). ⚠️ Verified in an rsync copy (`$TMPDIR/ControlAppCheck`): the worktree dir name `sparkle` gives the root package the SwiftPM identity `sparkle`, colliding with the Sparkle dependency (`product 'Sparkle' ... not found in package 'Sparkle'`); symlinks don't help (realpath). Fix: `git worktree move .claude/worktrees/sparkle .claude/worktrees/sparkle-auto-update` (outside sandbox) before Task 2.
+- [x] `swift build`, `swift test --no-parallel` pass; `scripts/build-app.sh` passes its self-checks (387 tests). Verified in an rsync copy (`$TMPDIR/ControlAppCheck`): the worktree dir name `sparkle` gave the root package the SwiftPM identity `sparkle`, colliding with the Sparkle dependency (`product 'Sparkle' ... not found in package 'Sparkle'`); symlinks don't help (realpath). ✅ Resolved: the worktree was moved to `.claude/worktrees/controlapp-sparkle`; `swift build` / `swift test` work there directly (398 tests in Task 2).
 
 ### Task 2: Update settings model (Kit, fakeable)
 **Files:** Create `Sources/ControlAppKit/Updates/UpdateController.swift`, `Sources/ControlAppKit/ViewModels/UpdatesSettingsModel.swift`, `Tests/ControlAppKitTests/UpdatesSettingsModelTests.swift`
-- [ ] failing tests first (show red): toggles read/write through controller; "install automatically" disabled while auto-check off; Check Now enabled only when `canCheckForUpdates`; last-check text incl. never
-- [ ] implement protocol, model, `NoUpdateController`
-- [ ] tests pass
+- [x] failing tests first (show red): toggles read/write through controller; "install automatically" disabled while auto-check off; Check Now enabled only when `canCheckForUpdates`; last-check text incl. never (red: `cannot find type 'UpdateController' in scope`)
+- [x] implement protocol, model, `NoUpdateController` (protocol has `onChange` callback the adapter fires after KVO; model mirrors values and re-reads on it; writes to "install automatically" ignored while auto-check off; last-check text "Last checked: never" / "Last checked: Jan 15, 2027 at 08:00", en_US_POSIX, injectable time zone)
+- [x] tests pass (11 new; full suite 398 tests passed)
 
 ### Task 3: Sparkle adapter + UI
 **Files:** Create `Sources/ControlApp/SparkleUpdateController.swift`; Modify `ControlAppMain.swift`, `GeneralPane.swift`, `MenuBarContent.swift`, `MenuBarModel.swift`, `PreviewFixtures.swift`, `SnapshotTool/main.swift`, tests
@@ -155,4 +155,4 @@
 - End-to-end update test needs a second release (1.0.1): install 1.0.0, release 1.0.1, confirm Sparkle offers and installs it.
 - Back up the Sparkle EdDSA private key (`generate_keys -x <file>`) somewhere safe outside the repo — losing it means existing
   installs can't verify future updates.
-- Remove the worktree `.claude/worktrees/sparkle` after merge.
+- Remove the worktree `.claude/worktrees/controlapp-sparkle` after merge.
