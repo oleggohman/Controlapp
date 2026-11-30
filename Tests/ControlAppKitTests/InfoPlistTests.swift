@@ -62,6 +62,11 @@ struct InfoPlistTests {
         #expect(Int(build).map { $0 >= 1 } == true)
     }
 
+    @Test("App icon is AppIcon (Resources/AppIcon.icns)", arguments: ["CFBundleIconFile", "CFBundleIconName"])
+    func appIcon(key: String) throws {
+        #expect(try loadPlist()[key] as? String == "AppIcon")
+    }
+
     @Test("Sparkle feed URL points at the GitHub Pages appcast")
     func sparkleFeedURL() throws {
         #expect(try loadPlist()["SUFeedURL"] as? String == "https://oleggohman.github.io/Controlapp/appcast.xml")

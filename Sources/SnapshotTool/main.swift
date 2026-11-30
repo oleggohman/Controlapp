@@ -8,6 +8,9 @@ import ControlAppUI
 //
 // Usage: SnapshotTool [scene ...] [--appearance light|dark|both] [--out DIR]
 // Without scene names every registered scene is rendered. Output: DIR/<scene>-<appearance>.png.
+//        SnapshotTool --app-icon DIR
+// Writes the ten exact-pixel app icon PNGs (icon_16x16.png … icon_512x512@2x.png) into DIR,
+// ready for `iconutil -c icns` (see scripts/make-icon.sh).
 
 /// Registered scenes. Later tasks add panes here.
 enum SceneRegistry {
@@ -126,6 +129,7 @@ enum SceneRegistry {
                     .background(Color.caSecondarySurface)
             )
         }),
+        ("app-icon", { AnyView(AppIconView(edge: 256)) }),
         ("menu-bar", {
             let model = MenuBarModel(
                 coordinator: PreviewFixtures.makeCoordinator(), updates: PreviewFixtures.makeUpdatesModel())
@@ -147,10 +151,13 @@ struct Options {
     var sceneNames: [String] = []
     var appearances: [SnapshotAppearance] = SnapshotAppearance.allCases
     var outputDirectory = URL(fileURLWithPath: "build/snapshots", isDirectory: true)
+    /// Set by `--app-icon DIR`: render the iconset instead of scenes.
+    var appIconDirectory: URL?
 }
 
 func usage() -> String {
-    "usage: SnapshotTool [scene ...] [--appearance light|dark|both] [--out DIR]\nscenes: "
+    "usage: SnapshotTool [scene ...] [--appearance light|dark|both] [--out DIR]\n"
+        + "       SnapshotTool --app-icon DIR\nscenes: "
         + MainActor.assumeIsolated { SceneRegistry.all.map(\.name).joined(separator: ", ") }
 }
 
@@ -177,6 +184,9 @@ func parseOptions(_ arguments: [String]) -> Options {
         case "--out":
             guard let value = iterator.next() else { fail(usage()) }
             options.outputDirectory = URL(fileURLWithPath: value, isDirectory: true)
+        case "--app-icon":
+            guard let value = iterator.next() else { fail(usage()) }
+            options.appIconDirectory = URL(fileURLWithPath: value, isDirectory: true)
         case "-h", "--help":
             print(usage())
             exit(0)
@@ -215,8 +225,54 @@ func renderPNG(_ view: AnyView, appearance: SnapshotAppearance) -> Data? {
     return bitmap.representation(using: .png, properties: [:])
 }
 
+/// Iconset file names with their pixel edge lengths (the names `iconutil` requires).
+let appIconSlots: [(name: String, edge: Int)] = [16, 32, 128, 256, 512].flatMap { size in
+    [("icon_\(size)x\(size).png", size), ("icon_\(size)x\(size)@2x.png", size * 2)]
+}
+
+/// Renders the app icon at exactly `edge` × `edge` pixels (scale 1, independent of any
+/// display's backing scale) and returns PNG data, or nil if the pixel size comes out wrong.
+@MainActor
+func renderAppIconPNG(edge: Int) -> Data? {
+    let renderer = ImageRenderer(content: AppIconView(edge: CGFloat(edge)))
+    renderer.scale = 1
+    renderer.isOpaque = false
+    guard let image = renderer.cgImage, image.width == edge, image.height == edge else { return nil }
+    let bitmap = NSBitmapImageRep(cgImage: image)
+    guard bitmap.pixelsWide == edge, bitmap.pixelsHigh == edge else { return nil }
+    return bitmap.representation(using: .png, properties: [:])
+}
+
+@MainActor
+func writeAppIcon(to directory: URL) {
+    do {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    } catch {
+        fail("cannot create \(directory.path): \(error)")
+    }
+    for slot in appIconSlots {
+        guard let png = renderAppIconPNG(edge: slot.edge) else {
+            fail("failed to render \(slot.name) at \(slot.edge)x\(slot.edge) px")
+        }
+        let url = directory.appendingPathComponent(slot.name)
+        do {
+            try png.write(to: url, options: .atomic)
+        } catch {
+            fail("cannot write \(url.path): \(error)")
+        }
+        print("\(url.path) (\(slot.edge)x\(slot.edge) px)")
+    }
+}
+
 MainActor.assumeIsolated {
     let options = parseOptions(Array(CommandLine.arguments.dropFirst()))
+    if let iconDirectory = options.appIconDirectory {
+        guard options.sceneNames.isEmpty else { fail("--app-icon takes no scene names\n" + usage()) }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        writeAppIcon(to: iconDirectory)
+        PreviewFixtures.removeTemporaryFiles()
+        return
+    }
     var selected = SceneRegistry.all
     if !options.sceneNames.isEmpty {
         selected = options.sceneNames.map { name in

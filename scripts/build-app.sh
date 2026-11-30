@@ -14,6 +14,8 @@ PRODUCT="ControlApp"
 APP_DIR="$ROOT/build/$APP_NAME.app"
 PLIST="$ROOT/Resources/Info.plist"
 ENTITLEMENTS="$ROOT/Resources/ControlApp.entitlements"
+# Regenerate with scripts/make-icon.sh; Info.plist names it via CFBundleIconFile.
+ICON="$ROOT/Resources/AppIcon.icns"
 IDENTITY="${CODESIGN_IDENTITY:--}"
 
 while [[ $# -gt 0 ]]; do
@@ -36,6 +38,11 @@ done
 cd "$ROOT"
 
 plutil -lint "$PLIST" "$ENTITLEMENTS" >/dev/null
+ICON_FILE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$PLIST")"
+if [[ ! -f "$ICON" || "$ICON_FILE.icns" != "$(basename "$ICON")" ]]; then
+    echo "error: app icon $ICON missing or not named by CFBundleIconFile ($ICON_FILE)" >&2
+    exit 1
+fi
 
 swift build -c release --product "$PRODUCT"
 BIN_DIR="$(swift build -c release --show-bin-path)"
@@ -56,11 +63,12 @@ if [[ ! -d "$SPARKLE_SRC" ]]; then
     exit 1
 fi
 
-# Assemble a fresh bundle (no .icns: the app uses an SF Symbol menu-bar icon).
+# Assemble a fresh bundle.
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$APP_DIR/Contents/Frameworks"
 cp "$BIN" "$APP_DIR/Contents/MacOS/$PRODUCT"
 cp "$PLIST" "$APP_DIR/Contents/Info.plist"
+cp "$ICON" "$APP_DIR/Contents/Resources/$ICON_FILE.icns"
 printf 'APPL????' > "$APP_DIR/Contents/PkgInfo"
 
 FRAMEWORK="$APP_DIR/Contents/Frameworks/Sparkle.framework"
@@ -100,6 +108,10 @@ if ! otool -L "$EXE" | grep -q "@rpath/Sparkle.framework/"; then
 fi
 if [[ -e "$FRAMEWORK/Versions/B/XPCServices" || -L "$FRAMEWORK/XPCServices" ]]; then
     echo "error: Sparkle XPCServices still present" >&2
+    exit 1
+fi
+if [[ ! -s "$APP_DIR/Contents/Resources/$ICON_FILE.icns" ]]; then
+    echo "error: app icon $ICON_FILE.icns missing from the bundle" >&2
     exit 1
 fi
 codesign --verify --deep --strict "$APP_DIR"
