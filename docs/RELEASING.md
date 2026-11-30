@@ -91,8 +91,8 @@ runtime, notarized, stapled, EdDSA-signed for Sparkle). The Sparkle feed is `app
 - **Back up the EdDSA key.** Losing it means installed copies can never verify another update:
   `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account ControlApp -x <file>` and store the file
   in a password manager, outside the repository. Restore with `-f <file>`.
-- **Do not trace the scripts.** `release.sh` refuses to create the notary profile under `bash -x` /
-  `set -x`: the trace would print the API key.
+- **Do not trace the scripts.** A real run stops at the notary profile check when started under
+  `bash -x` / `set -x` (also when the profile already exists): the trace would print the API key.
 - **Failure after the GitHub release.** Creating the release is the point of no return: the tag exists,
   so `release.sh` cannot be run again for that version. If the asset check or the gh-pages push fails
   after it, the release exists, the feed is unchanged (no installed copy sees the update yet) and the
