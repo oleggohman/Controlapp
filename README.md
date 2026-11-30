@@ -7,6 +7,27 @@ ControlApp watches the system through **evidence sources**. **Rules** add confid
 which are arranged in a tree. When a context wins, ControlApp switches to it and runs the departure
 and arrival **actions** along the way through the tree.
 
+The app has its own icon (Finder, Dock, notifications and the update dialog), and the main window
+shows the running version in the lower-left corner of the sidebar ("Version x.y.z (build)", or
+"Development build" when run with `swift run`).
+
+## Install and updates
+
+Each release on GitHub has two downloads built from the same signed, notarized and stapled app:
+
+- `ControlApp-X.Y.Z.dmg` — the download for people: open it and drag ControlApp to Applications.
+- `ControlApp-X.Y.Z.zip` — the archive the built-in updater (Sparkle) installs.
+
+ControlApp checks for updates once a day when "Check for updates automatically" is on (General ▸
+Updates), and asks before installing unless "Install updates automatically" is on. "Check Now" in
+General ▸ Updates and "Check for Updates…" in the menu-bar menu check straight away. How releases are
+built and published is described in [docs/RELEASING.md](docs/RELEASING.md).
+
+Going back from 1.1.0 to 1.0.0 is possible, but once 1.0.0 saves the configuration it keeps only the
+first item of each rule and action (the first Wi-Fi network, time range, application, …). Microphone
+rules are the exception: 1.0.0 keeps all their applications. Back up
+`~/Library/Application Support/ControlApp` before downgrading.
+
 ## Requirements
 
 - macOS 15 or later
@@ -43,8 +64,9 @@ offscreen and needs no window server permissions.
   ControlApp asks at launch when the notices are on. A Notification action never waits for the prompt:
   without permission it fails with a message in the event log (and brings the prompt up if you were
   never asked), so the next one works once you allow it.
-- The bundle is ad-hoc signed, so its code identity changes with every build. macOS may ask for the
-  permissions again after a rebuild.
+- A bundle built with `scripts/build-app.sh` is ad-hoc signed, so its code identity changes with every
+  build. macOS may ask for the permissions again after a rebuild. Released builds are Developer ID
+  signed and keep the same code identity from one version to the next.
 
 ## Configuration
 
@@ -55,6 +77,16 @@ files first and then renames them into place, so a save that fails leaves the pr
 are read. A file that cannot
 be read or decoded is renamed to `<name>.json.bak` and replaced by defaults. Advanced → "Reveal in
 Finder" opens the folder.
+
+### Configuration file format
+
+Every rule and action stores its items as a list `objects` (one dictionary per Wi-Fi network, time
+range, application, …, in the order shown in the editor) and, for 1.0.0, a copy of the first item as
+`parameter` (microphone rules: every application as one comma-separated `bundleIDs` value). A file
+written by 1.0.0 (only `parameter`) loads unchanged. Applications are stored internally as `bundleID`
+plus the display `name` captured when the app was added; the name is shown when the app is no longer
+installed. The app never shows bundle IDs. A microphone rule's application also matches its helper
+processes, whose bundle IDs start with the app's bundle ID and a dot.
 
 ## Architecture
 
@@ -89,8 +121,12 @@ capturing microphone input changes. With smoothing on, a switch to another conte
 evaluation, at the latest the next timer tick (up to one `updateInterval`); falling back to the default
 context is immediate.
 
-**Confidence.** A rule matches when `source.matches(rule) XOR negate`. A rule is ignored when it is
-disabled, when its source is disabled, or when its source has no data. For each matching rule with
+**Confidence.** A rule holds one or more items (Wi-Fi networks, time ranges, applications, …) and
+matches when ANY of them matches. If none matches but the source cannot tell for at least one of them
+(for example a host that has not been pinged yet), the rule is ignored for this evaluation; it counts
+as not matching only when every item is known not to match. "Negate" flips only these known results,
+so a negated rule is ignored in the same cases. A rule is also ignored when it is disabled, when its
+source is disabled, or when its source has no data. For each matching rule with
 confidence `c` on context `X`, every context `D` in the subtree of `X` gets
 
 ```
@@ -135,7 +171,9 @@ context or phase in the meantime.
 
 An action that does not return is given up on after 60 s, with an error in the event log, and the next
 action starts; the action itself is not stopped. Script, pause music and speak actions stop themselves at
-their own limit; for them the wait is that limit plus 5 s when this is longer than 60 s.
+their own limit; for them the wait is that limit plus 5 s when this is longer than 60 s. Open and Quit
+application actions give each app 10 s and their limit is 10 s per app plus 2 s, so a long list of apps
+is never cut short.
 
 Moving a context in the tree while it (or a descendant) is active is a transition too: the departure
 actions of the ancestors it leaves and the arrival actions of the ancestors it enters run; the active
@@ -146,54 +184,73 @@ run or pinged.
 
 ### Rule types
 
-| Rule type | Source | Parameters | Matches when |
+Fields are named as in the rule editor. A rule holds one or more rows of these fields ("Add network",
+"Add time range", "Add application", …) and matches when any row matches (see Confidence above). Power
+source is limited to one row, because AC power or battery would always match. Time of day accepts
+several ranges, e.g. 09:00–12:00 and 13:00–18:00 on weekdays.
+
+| Rule type | Source | Fields (per row) | Matches when |
 |---|---|---|---|
-| `wifiSSID` | Wi-Fi | `ssid` | connected to the network with this exact name (needs Location) |
-| `wifiBSSID` | Wi-Fi | `bssid` (`aa:bb:cc:dd:ee:ff`) | connected to this access point (needs Location) |
-| `ipAddress` | IP Address | `network` (CIDR or single address, IPv4/IPv6) | any interface has an address in the network |
-| `timeOfDay` | Time of Day | `day` (`any`, `weekday`, `weekend`, `monday` … `sunday`), `start`, `end` (`HH:mm`) | the time is in [start, end); `start > end` wraps past midnight |
-| `runningApplication` | Running Application | `bundleID` | an app with this bundle ID is running |
-| `activeApplication` | Active Application | `bundleID` | this app is frontmost |
-| `power` | Power | `source` (`ac` or `battery`) | the Mac runs on this power source |
-| `monitor` | Monitor | `name` and/or `id` (`vendor:model:serial`) | a connected display matches every given parameter |
-| `mountedVolume` | Mounted Volume | `name` | a volume with this name is mounted (startup volume excluded) |
-| `usbDevice` | USB | `vendorID`, optional `productID` (hex `0x05ac` or decimal) | a matching USB device is connected |
-| `audioOutput` | Audio Output | `name` | this is the default output device |
-| `hostAvailability` | Host Availability | `host` | the host answers a single ping |
-| `shellScript` | Shell Script | `command` | `/bin/sh -c command` exits 0; killed after 5 s = no match |
-| `contextActive` | Active Context | `context` (context UUID) | that context is active |
-| `microphoneInUse` | Microphone | `bundleIDs` (comma-separated; spaces and newlines also separate) | any listed app is capturing microphone input, itself or through a helper process `<id>.*` |
+| Wi-Fi network | Wi-Fi | Network name (SSID) | connected to a network with this exact name (needs Location) |
+| Wi-Fi access point | Wi-Fi | Access point (BSSID, `aa:bb:cc:dd:ee:ff`) | connected to this access point (needs Location) |
+| IP address | IP Address | Network (CIDR) or address, IPv4/IPv6 | any interface has an address in the network |
+| Time of day | Time of Day | Day (every day, weekdays, weekends, Monday … Sunday), From, Until (`HH:mm`) | the time is in [From, Until); From later than Until wraps past midnight |
+| Running application | Running Application | Application | the app is running |
+| Active application | Active Application | Application | the app is frontmost |
+| Power source | Power | Power source (AC power or battery); one row only | the Mac runs on this power source |
+| Monitor | Monitor | Display name and/or Display ID (`vendor:model:serial`) | a connected display matches every given field |
+| Mounted volume | Mounted Volume | Volume name | a volume with this name is mounted (startup volume excluded) |
+| USB device | USB | Vendor ID, optional Product ID (hex `0x05ac` or decimal) | a matching USB device is connected |
+| Audio output | Audio Output | Output device | this is the default output device |
+| Host availability | Host Availability | Host name or address | the host answers a single ping |
+| Shell script | Shell Script | Command | `/bin/sh -c command` exits 0; killed after 5 s = no match |
+| Context is active | Active Context | Context | that context is active |
+| Microphone in use | Microphone | Application | the app is capturing microphone input, itself or through one of its helper processes |
 
-Notes on `microphoneInUse`:
+Applications are picked by name: "Add application" (or "Choose application…" on an empty row) opens a
+search over the apps in `/Applications`, `/Applications/Utilities`, `/System/Applications`,
+`/System/Applications/Utilities` and `~/Applications` (plus one subfolder level); type part of the name,
+then click a result or press Return. "Choose…" picks any app from a folder. Each app gets its own row with
+its icon and name. The rule editor also suggests the running apps, and microphone rules can add all
+common video-call apps (Zoom, Slack, Microsoft Teams, Webex, FaceTime) at once.
 
-- Helper matching is a plain prefix: `com.google.Chrome` also matches `com.google.Chrome.helper` and
-  Chrome Canary (`com.google.Chrome.canary…`). The rule editor's suggestions credit a capturing process
-  to the running app with the longest matching bundle ID.
-- Safari and other WebKit pages capture through `com.apple.WebKit.GPU`, which cannot be attributed to
-  Safari. A Safari meeting does not match `com.apple.Safari`.
+Notes on Microphone in use:
+
+- An app's helper processes count as the app: choosing Google Chrome also matches Chrome's helpers and
+  Chrome Canary. The rule editor's suggestions credit a capturing process to the most specific running
+  app (Chrome Canary rather than Chrome).
+- Safari and other WebKit pages capture through a shared WebKit process that cannot be attributed to
+  Safari, so a Safari meeting does not match Safari.
 - New evidence sources are turned on only on first launch. Existing installs must enable "Microphone"
   in Evidence Sources.
 
-Names, bundle IDs and other text compare case-insensitively, except the SSID.
+Names and other text compare case-insensitively, except the SSID.
 
 ### Action types
 
-| Action type | Parameters | Effect |
-|---|---|---|
-| `openApplication` | `bundleID` | launches or activates the app |
-| `quitApplication` | `bundleID` | asks the running app to quit |
-| `openURL` | `url` (with scheme) | opens it with the default handler |
-| `shellScript` | `command`, optional `timeout` (s, default 5, at most 3600) | runs `/bin/sh -c command`; killed on timeout; a nonzero exit is an error |
-| `appleScript` | `script`, optional `timeout` (s, default 5, at most 3600) | runs the script with `/usr/bin/osascript`, outside the app's main thread; killed on timeout; a script error is an error, reported with the message `osascript` printed |
-| `speak` | `text` | speaks with the system voice; stopped if it has not finished after 0.5 s per character (at least 30 s) |
-| `mute` | `state` (`on` = muted, `off`, `toggle`) | changes the default output device's mute state |
-| `notification` | `title`, optional `body` | posts a user notification; fails without waiting when the permission is missing |
-| `desktopBackground` | `path` (absolute or `~` image file) | sets the desktop picture on every screen |
-| `wifiPower` | `state` (`on` or `off`) | turns the Wi-Fi radio on or off |
-| `pauseMusic` | none | pauses Apple Music and Spotify, each only if it is running; never launches them. Needs Automation permission for each app; a failure of one player does not stop the other and is reported as one error |
+Fields are named as in the action editor.
 
-Every action also has `when` (arrival, departure, both), `delay` (0–3600 s in the editor; a hand-edited
-file may go up to 86400 s), `enabled` and a description.
+| Action type | Fields | Effect |
+|---|---|---|
+| Open application | Applications (one row each, opened in order) | launches or activates each app in turn |
+| Quit application | Applications (one row each, quit in order) | asks each running app to quit, in turn |
+| Open URL | URL (with scheme) | opens it with the default handler |
+| Shell script | Command, optional Timeout (s, default 5, at most 3600) | runs `/bin/sh -c command`; killed on timeout; a nonzero exit is an error |
+| AppleScript | Script, optional Timeout (s, default 5, at most 3600) | runs the script with `/usr/bin/osascript`, outside the app's main thread; killed on timeout; a script error is an error, reported with the message `osascript` printed |
+| Speak text | Text to speak | speaks with the system voice; stopped if it has not finished after 0.5 s per character (at least 30 s) |
+| Mute | Sound output (mute, unmute, toggle) | changes the default output device's mute state |
+| Notification | Title, optional Message | posts a user notification; fails without waiting when the permission is missing |
+| Desktop picture | Image file (absolute or `~` path) | sets the desktop picture on every screen |
+| Wi-Fi power | Wi-Fi (turn on, turn off) | turns the Wi-Fi radio on or off |
+| Pause music | none | pauses Apple Music and Spotify, each only if it is running; never launches them. Needs Automation permission for each app; a failure of one player does not stop the other and is reported as one error |
+
+Open and Quit application pick their apps the same way as rules ("Add application", search by name,
+"Choose…"). A failure on one app does not stop the others; afterwards one error names every app that
+failed, e.g. "Could not open Zoom, Slack". In the Actions pane such an action without a description
+is listed by its apps, e.g. "Open Zoom, Slack +1".
+
+Every action also has when (arrival, departure, both), delay (0–3600 s in the editor; a hand-edited
+file may go up to 86400 s), enabled and a description.
 The Actions pane can run an action straight away with "Test action".
 
 ## Not implemented yet
@@ -203,5 +260,4 @@ The Actions pane can run an action straight away with "Test action".
   AppleScript action covers them)
 - Bluetooth, map-based location, ambient light, laptop lid, Bonjour, DNS/search-domain and remote
   desktop sources
-- in-app updates
 - waiting for the screen saver to exit or the screen to unlock before running actions

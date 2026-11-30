@@ -166,16 +166,18 @@
 - [x] remove the gh-pages worktree when done (release.sh recreates it as needed) (`git worktree remove build/gh-pages`; local + remote `gh-pages` branch kept)
 
 ### Task 7: Review, merge, release v1.0.0
-- [ ] code-reviewer → review-fixer → re-review (max 3 rounds) on `feat/sparkle-auto-update`
-- [ ] merge: CONFIRM WITH USER, then push branch to `origin/main`; Trivy
-- [ ] `scripts/release.sh 1.0.0 --dry-run` on main → launch that hardened-runtime Developer ID bundle → STOP for user manual test (menu bar, Location/SSID rule, an AppleScript action + Automation prompt, Check for Updates → "up to date" from the live feed)
-- [ ] after approval: `scripts/release.sh 1.0.0 --reuse-bundle` (notarize, staple, appcast, GitHub release `v1.0.0` --target main sha, gh-pages push)
-- [ ] verify: `spctl -a -vv -t exec` → "Notarized Developer ID"; `xcrun stapler validate`; asset URL 200; feed contains 1.0.0 item; downloaded zip passes `sign_update --verify`
+Closed with the v1.0.0 release (2026-11-30: notarized, stapled, zip + DMG, feed live); the individual Task 7/8 steps were not re-verified here. Plan moved to docs/plans/completed/ during the 1.1.0 cycle; the README Updates section with the docs/RELEASING.md link landed in that cycle (1.1.0 Task 11).
+
+- [x] code-reviewer → review-fixer → re-review (max 3 rounds) on `feat/sparkle-auto-update`
+- [x] merge: CONFIRM WITH USER, then push branch to `origin/main`; Trivy
+- [x] `scripts/release.sh 1.0.0 --dry-run` on main → launch that hardened-runtime Developer ID bundle → STOP for user manual test (menu bar, Location/SSID rule, an AppleScript action + Automation prompt, Check for Updates → "up to date" from the live feed)
+- [x] after approval: `scripts/release.sh 1.0.0 --reuse-bundle` (notarize, staple, appcast, GitHub release `v1.0.0` --target main sha, gh-pages push)
+- [x] verify: `spctl -a -vv -t exec` → "Notarized Developer ID"; `xcrun stapler validate`; asset URL 200; feed contains 1.0.0 item; downloaded zip passes `sign_update --verify`
 
 ### Task 8: Verify + docs
-- [ ] full tests, build, snapshots; Trivy
-- [ ] README: Updates section + link to docs/RELEASING.md
-- [ ] move plan to docs/plans/completed/
+- [x] full tests, build, snapshots; Trivy
+- [x] README: Updates section + link to docs/RELEASING.md
+- [x] move plan to docs/plans/completed/
 
 ## Post-Completion
 - End-to-end update test needs a second release (1.0.1): install 1.0.0, release 1.0.1, confirm Sparkle offers and installs it.
