@@ -76,6 +76,10 @@
   item reads "Update Available (x.y.z)…" (choosing it calls `checkForUpdates`, which brings the alert forward) and, once
   per found update and only if `Settings.notificationsEnabled`, the coordinator posts "ControlApp x.y.z is available"
   through its notifier. `standardUserDriverDidReceiveUserAttention` / `standardUserDriverWillFinishUpdateSession` clear it.
+  The notification carries the category `UpdateNotification.category`; the app's `UNUserNotificationCenterDelegate`
+  (`UpdateNotificationResponder`, set at launch in the bundle only) passes a click to
+  `UpdatesSettingsModel.handleNotificationClick`, which calls `checkForUpdates` for that category, and lets that
+  notification show as a banner while ControlApp is active.
 - Sparkle tools: use `.build/artifacts/sparkle/Sparkle/bin/{generate_keys,sign_update,generate_appcast}` from the SPM
   artifact (version-matched). Only if absent: download the matching release tarball with pinned SHA-256 to `.tools/`.
 - Versioning helper (pure, unit-tested, in ControlAppKit + a tiny CLI entry in SnapshotTool or a `ReleaseTool` exe):

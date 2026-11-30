@@ -202,6 +202,18 @@ struct UpdatesSettingsModelTests {
         #expect(UpdaterConfiguration.standardDriverShowsScheduledUpdate(inImmediateFocus: immediateFocus) == expected)
     }
 
+    @Test("a click on the update notification opens the update; other notifications do not", arguments: [
+        (UpdateNotification.category, true, 1),
+        ("", true, 0),
+        ("something-else", true, 0),
+        (UpdateNotification.category, false, 0),
+    ])
+    func notificationClick(category: String, canCheck: Bool, expectedChecks: Int) {
+        let controller = FakeUpdateController(canCheck: canCheck)
+        makeModel(controller).handleNotificationClick(category: category)
+        #expect(controller.checkCount == expectedChecks)
+    }
+
     // MARK: NoUpdateController
 
     @Test("NoUpdateController cannot check and keeps toggles in memory")

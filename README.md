@@ -32,7 +32,7 @@ offscreen and needs no window server permissions.
   and Rules panes show a "Grant access" link.
 - **Automation (Apple Events)**: requested the first time an AppleScript action controls another app.
 - **Notifications**: used for "Switched to …" and "ControlApp x.y.z is available" notices
-  (General → Notifications) and the Notification action.
+  (General → Notifications) and the Notification action. Clicking the "is available" notice opens the update.
   ControlApp asks at launch when the notices are on. A Notification action never waits for the prompt:
   without permission it fails with a message in the event log (and brings the prompt up if you were
   never asked), so the next one works once you allow it.

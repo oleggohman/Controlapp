@@ -473,16 +473,17 @@ public final class ControlAppCoordinator {
         postNotification("Switched to \(names(newActive))")
     }
 
-    /// Posts "ControlApp <version> is available" when notifications are enabled; failures go to the event log.
+    /// Posts "ControlApp <version> is available" (marked with `UpdateNotification.category`) when notifications
+    /// are enabled; failures go to the event log.
     public func notifyUpdateAvailable(version: String) {
-        postNotification("ControlApp \(version) is available")
+        postNotification("ControlApp \(version) is available", category: UpdateNotification.category)
     }
 
-    private func postNotification(_ body: String) {
+    private func postNotification(_ body: String, category: String? = nil) {
         guard settings.notificationsEnabled, let notifier else { return }
         scheduler.schedule(after: 0) { [weak self] in
             do {
-                try await notifier.postNotification(title: "ControlApp", body: body)
+                try await notifier.postNotification(title: "ControlApp", body: body, category: category)
             } catch {
                 self?.log("Could not post notification: \(error)", level: .warning)
             }

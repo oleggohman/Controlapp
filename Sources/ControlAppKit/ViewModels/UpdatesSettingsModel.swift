@@ -62,6 +62,13 @@ public final class UpdatesSettingsModel {
         controller.checkForUpdates()
     }
 
+    /// The user clicked a notification of `category`: the update notification opens the update (the same as
+    /// Check Now, which brings the waiting alert forward); any other notification does nothing here.
+    public func handleNotificationClick(category: String) {
+        guard category == UpdateNotification.category else { return }
+        checkForUpdates()
+    }
+
     /// Re-reads every value from the updater.
     public func refresh() {
         canCheckForUpdates = controller.canCheckForUpdates

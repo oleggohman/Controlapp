@@ -16,6 +16,9 @@ public protocol SystemControlActuator: Sendable {
     /// Posts a user notification. Never waits for the permission prompt: without permission it throws
     /// (and, if the user was never asked, brings the prompt up for next time).
     func postNotification(title: String, body: String) async throws
+    /// Same, with a category identifier that tells the app what a click on the notification means
+    /// (see `UpdateNotification`); nil for a plain notice.
+    func postNotification(title: String, body: String, category: String?) async throws
     /// Asks for notification permission up front; never throws (a refusal surfaces on the next post).
     func requestNotificationAuthorization() async
     /// Sets the desktop picture of every screen to the image file at `url`.
@@ -27,6 +30,11 @@ public protocol SystemControlActuator: Sendable {
 public extension SystemControlActuator {
     /// Default: nothing to ask for.
     func requestNotificationAuthorization() async {}
+
+    /// Default: the category is dropped.
+    func postNotification(title: String, body: String, category: String?) async throws {
+        try await postNotification(title: title, body: body)
+    }
 }
 
 /// `SystemControlActuator` backed by AVSpeechSynthesizer, the CoreAudio HAL, UNUserNotificationCenter,
@@ -104,6 +112,10 @@ public struct MacSystemControlActuator: SystemControlActuator {
     // MARK: Notifications
 
     public func postNotification(title: String, body: String) async throws {
+        try await postNotification(title: title, body: body, category: nil)
+    }
+
+    public func postNotification(title: String, body: String, category: String?) async throws {
         // UNUserNotificationCenter traps outside an app bundle (e.g. `swift run`).
         guard Bundle.main.bundleIdentifier != nil else {
             throw ActionError.failed("Notifications require the app bundle")
@@ -123,6 +135,9 @@ public struct MacSystemControlActuator: SystemControlActuator {
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
+            if let category {
+                content.categoryIdentifier = category
+            }
             try await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         } catch {
             throw ActionError.failed(error.localizedDescription)

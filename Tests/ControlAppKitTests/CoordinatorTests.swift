@@ -167,10 +167,10 @@ final class FakeTriggers: TriggerSource {
 /// Records posted notifications and authorization requests; other system controls do nothing.
 final class RecordingNotifier: SystemControlActuator, @unchecked Sendable {
     private let lock = NSLock()
-    private var _posted: [(title: String, body: String)] = []
+    private var _posted: [(title: String, body: String, category: String?)] = []
     private var _authorizationRequests = 0
 
-    var posted: [(title: String, body: String)] { lock.withLock { _posted } }
+    var posted: [(title: String, body: String, category: String?)] { lock.withLock { _posted } }
     var authorizationRequests: Int { lock.withLock { _authorizationRequests } }
 
     func speak(_ text: String) async throws {}
@@ -180,7 +180,11 @@ final class RecordingNotifier: SystemControlActuator, @unchecked Sendable {
     func setWiFiPower(_ on: Bool) async throws {}
 
     func postNotification(title: String, body: String) async throws {
-        lock.withLock { _posted.append((title, body)) }
+        try await postNotification(title: title, body: body, category: nil)
+    }
+
+    func postNotification(title: String, body: String, category: String?) async throws {
+        lock.withLock { _posted.append((title, body, category)) }
     }
 
     func requestNotificationAuthorization() async {
@@ -583,6 +587,7 @@ struct CoordinatorTests {
         coordinator.forceContext(home.id)
         await harness.scheduler.runAll()
         #expect(notifier.posted.map(\.body) == ["Switched to Work", "Switched to Home"])
+        #expect(notifier.posted.map(\.category) == [nil, nil])
         coordinator.stop()
     }
 
@@ -616,6 +621,8 @@ struct CoordinatorTests {
         await harness.scheduler.runAll()
         #expect(notifier.posted.map(\.title) == ["ControlApp"])
         #expect(notifier.posted.map(\.body) == ["ControlApp 1.0.1 is available"])
+        // The marker a click on the notification is recognised by.
+        #expect(notifier.posted.map(\.category) == [UpdateNotification.category])
     }
 
     @Test("an available update posts nothing when notifications are disabled")

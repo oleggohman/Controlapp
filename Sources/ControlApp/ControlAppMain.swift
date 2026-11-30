@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UserNotifications
 import ControlAppKit
 import ControlAppUI
 
@@ -11,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Starts Sparkle's scheduled checks; shared by the General pane and the menu.
     let updates = UpdatesSettingsModel(controller: AppDelegate.makeUpdateController())
     private(set) lazy var menuBarModel = MenuBarModel(coordinator: coordinator, updates: updates)
+    /// The notification center keeps its delegate weakly.
+    private var notificationResponder: UpdateNotificationResponder?
 
     /// Sparkle in the app bundle; an updater that never checks for an unbundled development run
     /// (`swift run ControlApp`), where Sparkle could not start and would show an error alert at every launch.
@@ -26,6 +29,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         updates.onUpdateAvailable = { [coordinator] version in
             coordinator.notifyUpdateAvailable(version: version)
+        }
+        // UNUserNotificationCenter traps outside an app bundle (e.g. `swift run`).
+        if Bundle.main.bundleIdentifier != nil {
+            let responder = UpdateNotificationResponder { [updates] category in
+                updates.handleNotificationClick(category: category)
+            }
+            notificationResponder = responder
+            UNUserNotificationCenter.current().delegate = responder
         }
         Task { await coordinator.start() }
     }

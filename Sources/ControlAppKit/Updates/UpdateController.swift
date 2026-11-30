@@ -54,3 +54,9 @@ public enum UpdaterConfiguration {
         !immediateFocus
     }
 }
+
+/// Marks the "ControlApp x.y.z is available" notification so a click on it can open the update.
+public enum UpdateNotification {
+    /// Category identifier carried by the notification.
+    public static let category = "me.ohlz.ControlApp.update-available"
+}
