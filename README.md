@@ -31,6 +31,13 @@ offscreen and needs no window server permissions.
   permission the Wi-Fi source reports "unauthorized" and its rules are ignored. The Evidence Sources
   and Rules panes show a "Grant access" link.
 - **Automation (Apple Events)**: requested the first time an AppleScript action controls another app.
+  The Pause music action asks once per player (Music, Spotify) the first time it pauses that app. Its
+  script is given up on after 10 s, and the consent prompt can stay open longer than that, so the first
+  run may fail. To grant access beforehand, run the action with "Test action" in the Actions pane while
+  the player is open, once per player: Test action skips players that are not running and still reports
+  success, so it brings up no prompt for them.
+- **Microphone**: none. The Microphone source reads which processes capture audio input from CoreAudio
+  and needs no permission prompt.
 - **Notifications**: used for "Switched to …" and "ControlApp x.y.z is available" notices
   (General → Notifications) and the Notification action. Clicking the "is available" notice opens the update.
   ControlApp asks at launch when the notices are on. A Notification action never waits for the prompt:
@@ -61,7 +68,8 @@ SwiftPM package with four targets:
 | `SnapshotTool` | executable | headless PNG renderer for the UI (offscreen `NSHostingView` + `cacheDisplay`) |
 
 Every system access sits behind a small protocol (probes, actuators, `CommandRunner`, `TriggerSource`,
-`LoginItemService`), and tests replace it with a fake. The real adapters are thin and are not unit-tested.
+`LoginItemService`), and tests replace it with a fake. The real adapters are thin and are not unit-tested,
+except `CoreAudioMicrophoneHAL`, whose listener registry is tested with injected HAL calls.
 
 ### Engine pipeline
 
@@ -76,7 +84,10 @@ evidence sources (SourceRegistry.refresh)
 ```
 
 Ticks come from a timer (`updateInterval`, default 10 s). They also run straight away on wake, on a
-network or Wi-Fi change, and when an app launches, quits or becomes active.
+network or Wi-Fi change, when an app launches, quits or becomes active, and when the set of processes
+capturing microphone input changes. With smoothing on, a switch to another context needs a second
+evaluation, at the latest the next timer tick (up to one `updateInterval`); falling back to the default
+context is immediate.
 
 **Confidence.** A rule matches when `source.matches(rule) XOR negate`. A rule is ignored when it is
 disabled, when its source is disabled, or when its source has no data. For each matching rule with
@@ -151,6 +162,17 @@ run or pinged.
 | `hostAvailability` | Host Availability | `host` | the host answers a single ping |
 | `shellScript` | Shell Script | `command` | `/bin/sh -c command` exits 0; killed after 5 s = no match |
 | `contextActive` | Active Context | `context` (context UUID) | that context is active |
+| `microphoneInUse` | Microphone | `bundleIDs` (comma-separated; spaces and newlines also separate) | any listed app is capturing microphone input, itself or through a helper process `<id>.*` |
+
+Notes on `microphoneInUse`:
+
+- Helper matching is a plain prefix: `com.google.Chrome` also matches `com.google.Chrome.helper` and
+  Chrome Canary (`com.google.Chrome.canary…`). The rule editor's suggestions credit a capturing process
+  to the running app with the longest matching bundle ID.
+- Safari and other WebKit pages capture through `com.apple.WebKit.GPU`, which cannot be attributed to
+  Safari. A Safari meeting does not match `com.apple.Safari`.
+- New evidence sources are turned on only on first launch. Existing installs must enable "Microphone"
+  in Evidence Sources.
 
 Names, bundle IDs and other text compare case-insensitively, except the SSID.
 
@@ -168,6 +190,7 @@ Names, bundle IDs and other text compare case-insensitively, except the SSID.
 | `notification` | `title`, optional `body` | posts a user notification; fails without waiting when the permission is missing |
 | `desktopBackground` | `path` (absolute or `~` image file) | sets the desktop picture on every screen |
 | `wifiPower` | `state` (`on` or `off`) | turns the Wi-Fi radio on or off |
+| `pauseMusic` | none | pauses Apple Music and Spotify, each only if it is running; never launches them. Needs Automation permission for each app; a failure of one player does not stop the other and is reported as one error |
 
 Every action also has `when` (arrival, departure, both), `delay` (0–3600 s in the editor; a hand-edited
 file may go up to 86400 s), `enabled` and a description.
@@ -176,7 +199,8 @@ The Actions pane can run an action straight away with "Test action".
 ## Not implemented yet
 
 - privileged-helper actions: firewall, sharing services, Time Machine, display and system sleep
-- app-specific AppleScript actions for Music, Messages and Mail (the generic AppleScript action covers them)
+- app-specific AppleScript actions for Messages and Mail, and for Music beyond pausing (the generic
+  AppleScript action covers them)
 - Bluetooth, map-based location, ambient light, laptop lid, Bonjour, DNS/search-domain and remote
   desktop sources
 - in-app updates

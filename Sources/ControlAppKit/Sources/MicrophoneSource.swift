@@ -1,0 +1,97 @@
+import Foundation
+
+/// Matches when any of a list of applications is capturing microphone input.
+///
+/// Rule type `microphoneInUse`, parameter `bundleIDs` (comma- or whitespace-separated). A listed app matches when
+/// a capturing process belongs to it: same bundle ID or a helper (`<id>.<suffix>`), case-insensitive.
+@MainActor
+public final class MicrophoneSource: EvidenceSource {
+    public let id: SourceID = .microphone
+    public let name = "Microphone"
+    public let ruleTypes: [RuleType] = [.microphoneInUse]
+
+    /// Suggestion that covers the common video-call apps.
+    public static let videoCallPreset = RuleSuggestion(
+        type: .microphoneInUse,
+        parameter: ["bundleIDs": [
+            "us.zoom.xos", "com.tinyspeck.slackmacgap", "com.microsoft.teams2", "com.microsoft.teams",
+            "com.cisco.webexmeetingsapp", "com.apple.FaceTime",
+        ].joined(separator: ", ")],
+        description: "Microphone in use by Zoom, Slack, Teams, Webex or FaceTime"
+    )
+
+    private let probe: any MicrophoneProbe
+    private let workspaceProbe: any WorkspaceProbe
+    /// Capturing bundle IDs from the last refresh; `nil` = not refreshed yet or the probe failed.
+    private var capturing: [String]?
+    /// Running apps from the last refresh, read only while something captures; used for suggestions only.
+    private var running: [RunningApp] = []
+
+    public init(probe: any MicrophoneProbe, workspaceProbe: any WorkspaceProbe = NSWorkspaceProbe()) {
+        self.probe = probe
+        self.workspaceProbe = workspaceProbe
+    }
+
+    public var status: SourceStatus {
+        capturing == nil ? .noData : .ok
+    }
+
+    public func stop() {
+        capturing = nil
+        running = []
+    }
+
+    public func refresh() async {
+        let ids = await probe.capturingBundleIDs()
+        capturing = ids
+        // Running apps are only needed to name capturing apps in suggestions.
+        if let ids, !ids.isEmpty {
+            running = await workspaceProbe.runningApplications()
+        } else {
+            running = []
+        }
+    }
+
+    public func matches(_ rule: Rule) -> Bool? {
+        guard rule.type == .microphoneInUse, let capturing else { return nil }
+        let apps = MicrophoneRule.bundleIDs(from: rule.parameter["bundleIDs"])
+        guard !apps.isEmpty else { return nil }
+        return apps.contains { app in
+            capturing.contains { AppRule.owns(processBundleID: $0, appBundleID: app) }
+        }
+    }
+
+    public func suggestions() -> [RuleSuggestion] {
+        let regular = running.filter(\.isRegular)
+        // Each capturing process maps to the regular app with the longest owning bundle ID, so
+        // `com.google.Chrome.canary.helper` belongs to Chrome Canary rather than Chrome.
+        let owners = (capturing ?? []).compactMap { process in
+            regular.filter { AppRule.owns(processBundleID: process, appBundleID: $0.bundleID) }
+                .max { $0.bundleID.count < $1.bundleID.count }
+        }
+        let apps = AppRule.regularApplications(owners).map {
+            RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": $0.bundleID],
+                           description: "Microphone in use by \($0.name)")
+        }
+        return [Self.videoCallPreset] + apps
+    }
+}
+
+/// Helpers for the `microphoneInUse` rule.
+enum MicrophoneRule {
+    /// Parses the `bundleIDs` parameter: splits on commas and whitespace (incl. newlines), drops empty entries and
+    /// removes case-insensitive duplicates. The first spelling of each ID is kept so descriptions read naturally;
+    /// matching lowercases at compare time.
+    static func bundleIDs(from text: String?) -> [String] {
+        guard let text else { return [] }
+        var seen: Set<String> = []
+        var result: [String] = []
+        let separators = CharacterSet(charactersIn: ",").union(.whitespacesAndNewlines)
+        for part in text.components(separatedBy: separators) where !part.isEmpty {
+            if seen.insert(part.lowercased()).inserted {
+                result.append(part)
+            }
+        }
+        return result
+    }
+}

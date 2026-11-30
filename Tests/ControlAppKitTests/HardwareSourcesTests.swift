@@ -340,7 +340,8 @@ func fakeSystemSources(
     displayProbe: FakeDisplayProbe = FakeDisplayProbe([]),
     volumeProbe: FakeVolumeProbe = FakeVolumeProbe([]),
     usbProbe: FakeUSBProbe = FakeUSBProbe([]),
-    audioProbe: FakeAudioProbe = FakeAudioProbe(current: nil)
+    audioProbe: FakeAudioProbe = FakeAudioProbe(current: nil),
+    microphoneProbe: FakeMicrophoneProbe = FakeMicrophoneProbe(capturing: [])
 ) -> [any EvidenceSource] {
     SourceRegistry.systemSources(
         wifiProbe: wifiProbe,
@@ -351,7 +352,8 @@ func fakeSystemSources(
         displayProbe: displayProbe,
         volumeProbe: volumeProbe,
         usbProbe: usbProbe,
-        audioOutputProbe: audioProbe
+        audioOutputProbe: audioProbe,
+        microphoneProbe: microphoneProbe
     )
 }
 
@@ -365,15 +367,17 @@ struct HardwareSourcesFactoryTests {
             displayProbe: FakeDisplayProbe([DisplayInfo(id: "1:2:3", name: "Dell U2720Q")]),
             volumeProbe: FakeVolumeProbe([MountedVolume(name: "Backup", path: "/Volumes/Backup")]),
             usbProbe: FakeUSBProbe([USBDevice(vendorID: 0x05AC, productID: 0x024F, name: "Magic Keyboard")]),
-            audioProbe: FakeAudioProbe(current: AudioDevice(uid: "x", name: "AirPods Pro"))
+            audioProbe: FakeAudioProbe(current: AudioDevice(uid: "x", name: "AirPods Pro")),
+            microphoneProbe: FakeMicrophoneProbe(capturing: ["com.tinyspeck.slackmacgap.helper"])
         ))
-        let expected: Set<SourceID> = [.power, .monitor, .mountedVolume, .usb, .audioOutput]
+        let expected: Set<SourceID> = [.power, .monitor, .mountedVolume, .usb, .audioOutput, .microphone]
         #expect(registry.allSourceIDs.isSuperset(of: expected))
         #expect(registry.source(for: .power)?.id == .power)
         #expect(registry.source(for: .monitor)?.id == .monitor)
         #expect(registry.source(for: .mountedVolume)?.id == .mountedVolume)
         #expect(registry.source(for: .usbDevice)?.id == .usb)
         #expect(registry.source(for: .audioOutput)?.id == .audioOutput)
+        #expect(registry.source(for: .microphoneInUse)?.id == .microphone)
 
         await registry.refresh(enabledSources: registry.allSourceIDs)
         let enabled = registry.allSourceIDs
@@ -382,5 +386,7 @@ struct HardwareSourcesFactoryTests {
         #expect(registry.match(rule(.mountedVolume, ["name": "Backup"]), enabledSources: enabled) == true)
         #expect(registry.match(rule(.usbDevice, ["vendorID": "0x05ac"]), enabledSources: enabled) == true)
         #expect(registry.match(rule(.audioOutput, ["name": "AirPods Pro"]), enabledSources: enabled) == true)
+        #expect(registry.match(rule(.microphoneInUse, ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"]),
+                               enabledSources: enabled) == true)
     }
 }

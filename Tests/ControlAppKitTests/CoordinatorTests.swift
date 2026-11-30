@@ -407,7 +407,7 @@ struct CoordinatorTests {
         #expect(coordinator.activeContextIDs == [home.id])
     }
 
-    @Test("wake, network and app triggers cause an immediate tick")
+    @Test("wake, network, app and microphone triggers cause an immediate tick")
     func triggersTick() async throws {
         let harness = try CoordinatorHarness(configuration: Configuration(contexts: [home], settings: testSettings()))
         await harness.coordinator.start()
@@ -421,6 +421,8 @@ struct CoordinatorTests {
         #expect(harness.source.refreshCount == afterLaunch + 2)
         await harness.triggers.fire(.applicationLaunched)
         #expect(harness.source.refreshCount == afterLaunch + 3)
+        await harness.triggers.fire(.microphoneChange)
+        #expect(harness.source.refreshCount == afterLaunch + 4)
     }
 
     @Test("the periodic timer uses the update interval and ticks")

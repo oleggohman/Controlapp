@@ -135,6 +135,9 @@ struct ActionEditorModelTests {
         #expect(keys(.openURL) == ["url"])
         #expect(keys(.shellScript) == ["command", "timeout"])
         #expect(keys(.appleScript) == ["script", "timeout"])
+        #expect(keys(.pauseMusic) == [])
+        #expect(ActionTypeInfo.info(for: .pauseMusic)?.title == "Pause music")
+        #expect(ActionTypeInfo.info(for: .pauseMusic)?.systemImage == "pause.circle")
         #expect(keys(.speak) == ["text"])
         #expect(keys(.mute) == ["state"])
         #expect(keys(.notification) == ["title", "body"])
@@ -167,6 +170,7 @@ struct ActionEditorModelTests {
             (.notification, ["title": "Hi", "body": "There"]),
             (.desktopBackground, ["path": "~/Pictures/a.jpg"]),
             (.wifiPower, ["state": "off"]),
+            (.pauseMusic, [:]),
         ]
         for (type, parameter) in valid {
             #expect(model.isValid(draft(type, parameter)), "\(type.rawValue) \(parameter)")
@@ -334,6 +338,7 @@ struct ActionEditorModelTests {
                 == "Quit com.apple.Safari")
         #expect(model.summary(type: .openURL, parameter: ["url": "https://x.io"]) == "Open https://x.io")
         #expect(model.summary(type: .appleScript, parameter: ["script": "beep"]) == "Run AppleScript")
+        #expect(model.summary(type: .pauseMusic, parameter: [:]) == "Pause music")
         #expect(model.summary(type: .speak, parameter: ["text": "Hello"]) == "Say “Hello”")
         #expect(model.summary(type: .mute, parameter: ["state": "off"]) == "Unmute sound")
         #expect(model.summary(type: .mute, parameter: ["state": "toggle"]) == "Toggle mute")

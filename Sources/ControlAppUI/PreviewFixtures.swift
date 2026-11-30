@@ -102,6 +102,10 @@ public enum PreviewFixtures {
             source(.mountedVolume, "Mounted Volume", [.mountedVolume]),
             source(.usb, "USB", [.usbDevice]),
             source(.audioOutput, "Audio Output", [.audioOutput]),
+            source(.microphone, "Microphone", [.microphoneInUse], suggestions: [
+                RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "us.zoom.xos"],
+                               description: "Microphone in use by zoom.us"),
+            ]),
             source(.hostAvailability, "Host Availability", [.hostAvailability], status: .noData),
             source(.shellScript, "Shell Script", [.shellScript]),
             ContextEvidenceSource(),
@@ -211,6 +215,7 @@ private struct PreviewActuator: SystemActuator, SystemControlActuator {
     func openURL(_ url: URL) async throws {}
     func quitApplication(bundleID: String) async throws {}
     func runAppleScript(_ source: String, timeout: TimeInterval) async throws {}
+    func isApplicationRunning(bundleID: String) async -> Bool { false }
     func speak(_ text: String) async throws {}
     func isOutputMuted() async throws -> Bool { false }
     func setOutputMuted(_ muted: Bool) async throws {}

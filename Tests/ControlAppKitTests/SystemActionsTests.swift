@@ -82,10 +82,10 @@ struct SystemActionRegistryTests {
             systemActuator: FakeSystemControlActuator()
         )
         #expect(Set(performer.registeredTypes) == [
-            .openApplication, .quitApplication, .openURL, .shellScript, .appleScript,
+            .openApplication, .quitApplication, .openURL, .shellScript, .appleScript, .pauseMusic,
             .speak, .mute, .notification, .desktopBackground, .wifiPower,
         ])
-        #expect(performer.registeredTypes.count == 10)
+        #expect(performer.registeredTypes.count == 11)
     }
 
     @Test("display names")

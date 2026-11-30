@@ -73,6 +73,7 @@ public extension SourceID {
     static let mountedVolume: SourceID = "mountedVolume"
     static let usb: SourceID = "usb"
     static let audioOutput: SourceID = "audioOutput"
+    static let microphone: SourceID = "microphone"
 }
 
 public extension RuleType {
@@ -104,4 +105,7 @@ public extension RuleType {
     static let usbDevice: RuleType = "usbDevice"
     /// Parameters: `name` (device name, case-insensitive; default output = match).
     static let audioOutput: RuleType = "audioOutput"
+    /// Parameters: `bundleIDs` (comma-separated application bundle identifiers, case-insensitive; match when any
+    /// of them, or one of its helper processes `<id>.*`, is capturing microphone input).
+    static let microphoneInUse: RuleType = "microphoneInUse"
 }

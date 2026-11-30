@@ -118,7 +118,7 @@ struct RuleEditorModelTests {
             .ipAddress: ["network"], .runningApplication: ["bundleID"], .activeApplication: ["bundleID"],
             .power: ["source"], .monitor: ["name", "id"], .mountedVolume: ["name"],
             .usbDevice: ["vendorID", "productID"], .audioOutput: ["name"], .shellScript: ["command"],
-            .hostAvailability: ["host"], .contextActive: ["context"],
+            .hostAvailability: ["host"], .contextActive: ["context"], .microphoneInUse: ["bundleIDs"],
         ]
         #expect(Set(RuleTypeInfo.catalog.map(\.type)) == Set(expected.keys))
         for (type, keys) in expected {
@@ -271,6 +271,115 @@ struct RuleEditorModelTests {
         #expect(draft.parameter == suggestion.parameter)
         #expect(draft.description == "Weekend, all day")
         #expect(draft.contextID == home.id)
+    }
+
+    @Test("microphone rules need at least one bundle ID", arguments: ["", "  ", ",", " , ,\n"])
+    func microphoneValidationFails(_ text: String) throws {
+        let (_, model) = try makeModel()
+        #expect(issueFields(model, draft(.microphoneInUse, ["bundleIDs": text])) == ["bundleIDs"])
+        #expect(issueFields(model, draft(.microphoneInUse, [:])) == ["bundleIDs"])
+    }
+
+    @Test("a microphone rule with one bundle ID is valid")
+    func microphoneValidationPasses() throws {
+        let (_, model) = try makeModel()
+        #expect(model.validationIssues(for: draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])).isEmpty)
+    }
+
+    @Test("the microphone summary lists the parsed IDs in their original casing")
+    func microphoneSummary() throws {
+        let (_, model) = try makeModel()
+        let text = model.summary(type: .microphoneInUse,
+                                 parameter: ["bundleIDs": " com.apple.FaceTime,us.zoom.xos , com.apple.facetime"])
+        #expect(text == "Microphone in use by com.apple.FaceTime, us.zoom.xos")
+    }
+
+    @Test("applying the video-call preset to an empty microphone draft fills the list and description")
+    func applyPresetToEmptyMicrophoneDraft() throws {
+        let (_, model) = try makeModel()
+        var draft = RuleDraft(type: .microphoneInUse, contextID: home.id)
+        model.apply(MicrophoneSource.videoCallPreset, to: &draft)
+        #expect(draft.type == .microphoneInUse)
+        #expect(draft.parameter == MicrophoneSource.videoCallPreset.parameter)
+        #expect(draft.description == MicrophoneSource.videoCallPreset.description)
+    }
+
+    @Test("applying a microphone suggestion merges its IDs into the draft and keeps the description")
+    func applyMicrophoneSuggestionMerges() throws {
+        let (_, model) = try makeModel()
+        var draft = draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])
+        draft.description = "Zoom call"
+        let slack = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "com.tinyspeck.slackmacgap"],
+                                   description: "Microphone in use by Slack")
+        model.apply(slack, to: &draft)
+        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])
+        #expect(draft.description == "Zoom call")
+        // Applying again (or with different casing) does not duplicate.
+        let upper = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "US.ZOOM.XOS"],
+                                   description: "Microphone in use by Zoom")
+        model.apply(slack, to: &draft)
+        model.apply(upper, to: &draft)
+        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])
+    }
+
+    // Accepted trade-off of the merge rule: the description is not rebuilt from the merged list.
+    @Test("a microphone suggestion merged into a listed draft without description names only the suggested app")
+    func applyMicrophoneSuggestionToListedDraftWithoutDescription() throws {
+        let (_, model) = try makeModel()
+        var draft = draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])
+        draft.description = "  "
+        let slack = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "com.tinyspeck.slackmacgap"],
+                                   description: "Microphone in use by Slack")
+        model.apply(slack, to: &draft)
+        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])
+        #expect(draft.description == "Microphone in use by Slack")
+    }
+
+    @Test("a microphone suggestion applied to a draft of another type replaces it")
+    func applyMicrophoneSuggestionToOtherType() throws {
+        let (_, model) = try makeModel()
+        var draft = draft(.wifiSSID, ["ssid": "HomeNet"])
+        let zoom = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": "us.zoom.xos"],
+                                  description: "Microphone in use by Zoom")
+        model.apply(zoom, to: &draft)
+        #expect(draft.type == .microphoneInUse)
+        #expect(draft.parameter == ["bundleIDs": "us.zoom.xos"])
+        #expect(draft.description == "Microphone in use by Zoom")
+    }
+
+    @Test("other rule types keep replace semantics, including the description")
+    func applyReplacesForOtherTypes() throws {
+        let (_, model) = try makeModel()
+        var draft = draft(.runningApplication, ["bundleID": "us.zoom.xos"])
+        draft.description = "Old"
+        let safari = RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.apple.Safari"],
+                                    description: "Safari is running")
+        model.apply(safari, to: &draft)
+        #expect(draft.parameter == ["bundleID": "com.apple.Safari"])
+        #expect(draft.description == "Safari is running")
+    }
+
+    @Test("a microphone suggestion is selected only when all its IDs are in the draft")
+    func microphoneSuggestionSelected() throws {
+        let (_, model) = try makeModel()
+        let pair = RuleSuggestion(type: .microphoneInUse,
+                                  parameter: ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"],
+                                  description: "Zoom or Slack")
+        #expect(!model.isSelected(pair, in: draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])))
+        #expect(model.isSelected(pair, in: draft(.microphoneInUse,
+                                                 ["bundleIDs": "com.tinyspeck.SlackMacGap, US.zoom.xos, com.apple.FaceTime"])))
+        #expect(!model.isSelected(pair, in: draft(.runningApplication, ["bundleIDs": "us.zoom.xos, com.tinyspeck.slackmacgap"])))
+        let empty = RuleSuggestion(type: .microphoneInUse, parameter: ["bundleIDs": ""], description: "")
+        #expect(!model.isSelected(empty, in: draft(.microphoneInUse, ["bundleIDs": "us.zoom.xos"])))
+    }
+
+    @Test("other suggestions are selected when their parameters equal the draft's")
+    func otherSuggestionSelected() throws {
+        let (_, model) = try makeModel()
+        let safari = RuleSuggestion(type: .runningApplication, parameter: ["bundleID": "com.apple.Safari"],
+                                    description: "Safari is running")
+        #expect(model.isSelected(safari, in: draft(.runningApplication, ["bundleID": "com.apple.Safari"])))
+        #expect(!model.isSelected(safari, in: draft(.runningApplication, ["bundleID": "us.zoom.xos"])))
     }
 
     // MARK: Source alerts

@@ -109,7 +109,8 @@ public final class SourceRegistry {
         displayProbe: (any DisplayProbe)? = nil,
         volumeProbe: (any VolumeProbe)? = nil,
         usbProbe: (any USBProbe)? = nil,
-        audioOutputProbe: (any AudioOutputProbe)? = nil
+        audioOutputProbe: (any AudioOutputProbe)? = nil,
+        microphoneProbe: (any MicrophoneProbe)? = nil
     ) -> [any EvidenceSource] {
         let workspace = workspaceProbe ?? NSWorkspaceProbe()
         return [
@@ -123,6 +124,7 @@ public final class SourceRegistry {
             MountedVolumeSource(probe: volumeProbe ?? FileManagerVolumeProbe()),
             USBSource(probe: usbProbe ?? IOKitUSBProbe()),
             AudioOutputSource(probe: audioOutputProbe ?? CoreAudioOutputProbe()),
+            MicrophoneSource(probe: microphoneProbe ?? CoreAudioProcessProbe(), workspaceProbe: workspace),
         ]
     }
 }
