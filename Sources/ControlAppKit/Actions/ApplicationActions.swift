@@ -34,6 +34,10 @@ public enum ApplicationActions {
     /// Validates every row, then runs `operation` for each app in row order, giving each `perAppTimeout` seconds and
     /// continuing after a failure. Afterwards throws one `ActionError.failed("Could not <verb> A, B")` naming the failed
     /// apps by display name; the underlying errors are dropped because their text may contain bundle IDs.
+    ///
+    /// Once the task is cancelled (e.g. the coordinator's watchdog gave up on the action) no further app is started
+    /// and `CancellationError` is thrown: nobody waits for the result any more, and the user would not expect apps
+    /// to keep opening or quitting in the background.
     static func perform(
         _ objects: [[String: String]], verb: String, perAppTimeout: TimeInterval,
         applicationName: ApplicationNameResolver,
@@ -42,6 +46,7 @@ public enum ApplicationActions {
         let bundleIDs = try bundleIDs(objects)
         var failed: [Int] = []
         for (index, bundleID) in bundleIDs.enumerated() {
+            try Task.checkCancellation()
             do {
                 try await withTimeout(perAppTimeout) { try await operation(bundleID) }
             } catch {

@@ -329,6 +329,24 @@ struct MultiAppActionsTests {
         actuator.releaseHung()
     }
 
+    @Test("once cancelled (e.g. by the coordinator's watchdog) no further app is opened or quit")
+    func cancellationStopsTheList() async {
+        let apps = ["com.example.a", "com.example.b", "com.example.c", "com.example.d"]
+        let actuator = FakeSystemActuator(hangingBundleIDs: Set(apps))
+        defer { actuator.releaseHung() }
+        for handler: any ActionHandler in [OpenApplicationAction(actuator: actuator, perAppTimeout: 0.1),
+                                           QuitApplicationAction(actuator: actuator, perAppTimeout: 0.1)] {
+            let before = actuator.calls.count
+            let task = Task { try await handler.perform(apps.map { app($0, "App") }) }
+            try? await Task.sleep(for: .milliseconds(30))
+            task.cancel()
+            let result = await task.result
+            try? await Task.sleep(for: .milliseconds(600))
+            #expect(actuator.calls.count - before == 1)
+            #expect(throws: CancellationError.self) { try result.get() }
+        }
+    }
+
     @Test("the per-app timeout defaults to 10 s")
     func defaultPerAppTimeout() {
         #expect(ApplicationActions.defaultPerAppTimeout == 10)
