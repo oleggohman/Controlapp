@@ -23,6 +23,9 @@ struct ObjectRowsEditor<RowContent: View, Accessory: View>: View {
     let onRemove: (Int) -> Void
     /// Visible messages of the row at an index.
     let issues: (Int) -> [String]
+    /// What the row at an index holds, for its remove button's accessibility label ("Remove Slack"); nil for a
+    /// blank row ("Remove entry 2"). Never a bundle ID.
+    let rowTitle: (Int) -> String?
     @ViewBuilder let row: (Int) -> RowContent
     @ViewBuilder let accessory: () -> Accessory
 
@@ -62,7 +65,7 @@ struct ObjectRowsEditor<RowContent: View, Accessory: View>: View {
                         .buttonStyle(.ca(.link, size: .small))
                         .disabled(!canRemove)
                         .help("Remove this entry")
-                        .accessibilityLabel("Remove entry \(index + 1)")
+                        .accessibilityLabel(rowTitle(index).map { "Remove \($0)" } ?? "Remove entry \(index + 1)")
                     }
                     ForEach(issues(index), id: \.self) { message in
                         IssueText(message)
@@ -77,10 +80,10 @@ extension ObjectRowsEditor where Accessory == EmptyView {
     init(
         label: String, rowIDs: [UUID], canAdd: Bool, canRemove: Bool, addTitle: String, listIssue: String?,
         onAdd: @escaping () -> Void, onRemove: @escaping (Int) -> Void, issues: @escaping (Int) -> [String],
-        @ViewBuilder row: @escaping (Int) -> RowContent
+        rowTitle: @escaping (Int) -> String?, @ViewBuilder row: @escaping (Int) -> RowContent
     ) {
         self.init(label: label, rowIDs: rowIDs, canAdd: canAdd, canRemove: canRemove, addTitle: addTitle,
-                  listIssue: listIssue, onAdd: onAdd, onRemove: onRemove, issues: issues, row: row,
-                  accessory: { EmptyView() })
+                  listIssue: listIssue, onAdd: onAdd, onRemove: onRemove, issues: issues, rowTitle: rowTitle,
+                  row: row, accessory: { EmptyView() })
     }
 }

@@ -185,6 +185,11 @@ public struct RuleEditor: View {
                 },
                 onRemove: removeRow,
                 issues: { index in model.visibleIssues(row: index, in: draft, showingAll: showAllIssues) },
+                rowTitle: { index in
+                    guard draft.rows.indices.contains(index),
+                          !draft.rows[index].values.allSatisfy(Self.isBlank) else { return nil }
+                    return model.rowSummary(type: draft.type, object: draft.rows[index])
+                },
                 row: { index in
                     HStack(spacing: CASpacing.xs.value) {
                         ForEach(info.fields) { field in

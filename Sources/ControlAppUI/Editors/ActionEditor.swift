@@ -139,6 +139,12 @@ public struct ActionEditor: View {
                     onAdd: { openPicker(row: nil) },
                     onRemove: { draft.removeRow(at: $0) },
                     issues: { _ in [] },
+                    rowTitle: { index in
+                        guard draft.rows.indices.contains(index), !ActionEditorModel.isBlank(draft.rows[index]) else {
+                            return nil
+                        }
+                        return model.displayName(of: draft.rows[index])
+                    },
                     row: applicationRow
                 )
                 applicationSuggestions

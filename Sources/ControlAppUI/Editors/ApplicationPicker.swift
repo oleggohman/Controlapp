@@ -201,5 +201,6 @@ private struct ResultRow: View {
         .onHover { isHovered = $0 }
         .disabled(row.isAdded)
         .help(row.isAdded ? "\(row.name) is already in the list" : "Add \(row.name)")
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     }
 }
