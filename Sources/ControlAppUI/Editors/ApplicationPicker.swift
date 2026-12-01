@@ -58,6 +58,9 @@ public struct ApplicationPicker: View {
         .padding(CASpacing.l.value)
         .frame(width: 440)
         .background(Color.caSurface)
+        // The search field takes the keyboard when the sheet opens; `onAppear` alone may run before the sheet's
+        // window can take focus.
+        .defaultFocus($searchFocused, true)
         .onAppear { searchFocused = true }
         .task { await model.refresh() }
     }
