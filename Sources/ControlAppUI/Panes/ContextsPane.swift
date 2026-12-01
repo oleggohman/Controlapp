@@ -292,8 +292,3 @@ private func drop(_ items: [String], onto parentID: UUID?, model: ContextOutline
           model.canMove(contextID, to: parentID) else { return false }
     return model.move(contextID, to: parentID)
 }
-
-extension Color {
-    /// Selected / drop-target row fill.
-    static let caSelection = Color.ca(light: .lightestBlue, dark: .mutedBlue)
-}

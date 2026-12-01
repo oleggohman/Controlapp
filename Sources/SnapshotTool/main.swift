@@ -50,7 +50,7 @@ enum SceneRegistry {
                 GeneralPaneContent(model: model, updates: PreviewFixtures.makeUpdatesModel())
                     .padding(CASpacing.xl.value)
                     .frame(width: 760)
-                    .background(Color.caSecondarySurface)
+                    .background(Color.ca(.windowBackground))
             )
         }),
         ("general-check-enabled", {
@@ -65,7 +65,7 @@ enum SceneRegistry {
                 GeneralPaneContent(model: model, updates: PreviewFixtures.makeUpdatesModel(canCheck: true))
                     .padding(CASpacing.xl.value)
                     .frame(width: 760)
-                    .background(Color.caSecondarySurface)
+                    .background(Color.ca(.windowBackground))
             )
         }),
         ("contexts", {
@@ -191,7 +191,7 @@ enum SceneRegistry {
                 EvidenceSourcesPaneContent(model: model)
                     .padding(CASpacing.xl.value)
                     .frame(width: 860)
-                    .background(Color.caSecondarySurface)
+                    .background(Color.ca(.windowBackground))
             )
         }),
         ("advanced", {
@@ -200,7 +200,7 @@ enum SceneRegistry {
                 AdvancedPaneContent(model: model)
                     .padding(CASpacing.xl.value)
                     .frame(width: 860)
-                    .background(Color.caSecondarySurface)
+                    .background(Color.ca(.windowBackground))
             )
         }),
         ("app-icon", { AnyView(AppIconView(edge: 256)) }),

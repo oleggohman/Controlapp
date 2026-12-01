@@ -64,14 +64,14 @@ private struct EventLogCard: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             if rows.isEmpty {
                                 Text("No events yet. Context switches, actions and errors appear here.")
-                                    .foregroundStyle(Color.caSecondaryText)
+                                    .foregroundStyle(Color.ca(.secondaryText))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, CASpacing.xl.value)
                             }
                             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                                 if index > 0 {
                                     Rectangle()
-                                        .fill(Color.caBorder)
+                                        .fill(Color.ca(.separator))
                                         .frame(height: 1)
                                 }
                                 LogRowView(row: row)
@@ -94,10 +94,10 @@ private struct EventLogCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Event log")
                     .font(.system(size: CACardSpec.titleSize, weight: .semibold))
-                    .foregroundStyle(Color.caText)
+                    .foregroundStyle(Color.ca(.text))
                 Text(subtitle)
                     .font(.system(size: 12))
-                    .foregroundStyle(model.hiddenEntryCount > 0 ? Color(CAColorToken.orange) : Color.caSecondaryText)
+                    .foregroundStyle(model.hiddenEntryCount > 0 ? Color.ca(.warningText) : Color.ca(.secondaryText))
             }
             Spacer(minLength: CASpacing.s.value)
             Button {
@@ -132,28 +132,46 @@ private struct LogRowView: View {
     let row: LogRow
 
     var body: some View {
-        let tint = Color(AdvancedSettingsModel.color(for: row.level))
+        let tint = Self.tint(for: row.level)
         HStack(alignment: .firstTextBaseline, spacing: CASpacing.s.value) {
             Text(row.timeText)
-                .font(.system(size: 12).monospacedDigit())
-                .foregroundStyle(Color.caSecondaryText)
-                .frame(width: 64, alignment: .leading)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(Color.ca(.secondaryText))
+                .frame(width: 72, alignment: .leading)
             Text(AdvancedSettingsModel.title(for: row.level).uppercased())
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.6)
-                .foregroundStyle(tint)
+                .foregroundStyle(Self.textTint(for: row.level))
                 .padding(.horizontal, CASpacing.xs.value)
                 .padding(.vertical, 2)
                 .background(Capsule().fill(tint.opacity(0.15)))
                 .frame(width: 80, alignment: .leading)
             Text(row.message)
                 .font(.system(size: 13))
-                .foregroundStyle(row.level == .error ? Color.caDangerText : Color.caText)
+                .foregroundStyle(row.level == .error ? Color.ca(.danger) : Color.ca(.text))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, CASpacing.xs.value)
         .padding(.vertical, CASpacing.xs.value)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Badge fill colour per level (theme roles, so both appearances stay readable).
+    private static func tint(for level: LogLevel) -> Color {
+        switch level {
+        case .info: Color.ca(.accent)
+        case .warning: Color.ca(.warningLink)
+        case .error: Color.ca(.danger)
+        }
+    }
+
+    /// Badge text colour per level.
+    private static func textTint(for level: LogLevel) -> Color {
+        switch level {
+        case .info: Color.ca(.accentText)
+        case .warning: Color.ca(.warningText)
+        case .error: Color.ca(.danger)
+        }
     }
 }

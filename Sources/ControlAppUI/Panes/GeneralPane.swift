@@ -77,17 +77,9 @@ public struct GeneralPaneContent: View {
                 HStack(spacing: CASpacing.s.value) {
                     SettingLabel("Default context", caption: nil)
                     Spacer(minLength: CASpacing.s.value)
-                    Picker("Default context", selection: $model.defaultContextID) {
-                        if model.defaultContextID == nil {
-                            Text("None").tag(UUID?.none)
-                        }
-                        ForEach(model.defaultContextOptions) { option in
-                            Text(option.title).tag(Optional(option.id))
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 220)
+                    CAMenuField("Default context", selection: $model.defaultContextID, options: defaultContextOptions,
+                                placeholder: "None")
+                        .frame(width: 220)
                 }
                 .disabled(!model.useDefaultContext || model.defaultContextOptions.isEmpty)
                 Toggle(isOn: $model.restorePersistentContext) {
@@ -96,6 +88,12 @@ public struct GeneralPaneContent: View {
                 }
             }
         }
+    }
+
+    private var defaultContextOptions: [CAMenuOption<UUID?>] {
+        var options = model.defaultContextOptions.map { CAMenuOption<UUID?>($0.id, $0.title) }
+        if model.defaultContextID == nil { options.insert(CAMenuOption(nil, "None"), at: 0) }
+        return options
     }
 
     private var applicationCard: some View {
@@ -168,7 +166,7 @@ public struct GeneralPaneContent: View {
                 Spacer(minLength: CASpacing.s.value)
                 Text(thresholdDraft ?? model.minimumConfidence, format: .percent.precision(.fractionLength(0)))
                     .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color(CAColorToken.blue))
+                    .foregroundStyle(Color.ca(.accentText))
             }
             // No `step`: on macOS it draws a tick mark per step. Round to whole percents instead.
             Slider(value: roundedThreshold, in: GeneralSettingsModel.thresholdRange) {
@@ -186,8 +184,8 @@ public struct GeneralPaneContent: View {
             }
             .labelsHidden()
             .font(.system(size: 11))
-            .foregroundStyle(Color.caSecondaryText)
-            .tint(Color(CAColorToken.blue))
+            .foregroundStyle(Color.ca(.secondaryText))
+            .tint(Color.ca(.accent))
         }
     }
 
@@ -224,11 +222,11 @@ public struct GeneralPaneContent: View {
                     .textFieldStyle(.plain)
                     .multilineTextAlignment(.trailing)
                     .font(.system(size: CAInputSpec.fontSize).monospacedDigit())
-                    .foregroundStyle(Color.caText)
+                    .foregroundStyle(Color.ca(.text))
                     .frame(width: 44)
                     .caInputChrome(focused: false)
                 Text("s")
-                    .foregroundStyle(Color.caSecondaryText)
+                    .foregroundStyle(Color.ca(.secondaryText))
                 Stepper("Seconds", value: steppedInterval, in: GeneralSettingsModel.intervalRange, step: 1)
                     .labelsHidden()
             }
@@ -247,7 +245,7 @@ struct SettingsRows<Content: View>: View {
                 ForEach(Array(subviews.enumerated()), id: \.element.id) { index, subview in
                     if index > 0 {
                         Rectangle()
-                            .fill(Color.caBorder)
+                            .fill(Color.ca(.separator))
                             .frame(height: 1)
                     }
                     subview
@@ -274,11 +272,11 @@ struct SettingLabel: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.caText)
+                .foregroundStyle(Color.ca(.text))
             if let caption {
                 Text(caption)
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.caSecondaryText)
+                    .foregroundStyle(Color.ca(.secondaryText))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

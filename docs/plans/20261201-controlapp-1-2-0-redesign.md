@@ -317,12 +317,17 @@ Notes (Task 10):
 **Files:**
 - Modify: `Sources/ControlAppUI/Panes/GeneralPane.swift`, `EvidenceSourcesPane.swift`, `AdvancedPane.swift`, `Sources/ControlAppUI/Editors/ApplicationPicker.swift`
 
-- [ ] settings cards (panel + border, switch rows with captions); Updates section incl. "Check Now" icon + label
-- [ ] Evidence Sources rows + permission banners in warning roles; Advanced event log panel with monospaced timestamps
-- [ ] application picker restyled (search + icon rows)
-- [ ] pane model tests stay green
-- [ ] render `general`, `general-check-enabled`, `sources`, `advanced`, `application-picker`, `application-picker-empty` light + dark; inspect
-- [ ] run tests - must pass before next task
+- [x] settings cards (panel + border, switch rows with captions); Updates section incl. "Check Now" icon + label
+- [x] Evidence Sources rows + permission banners in warning roles; Advanced event log panel with monospaced timestamps
+- [x] application picker restyled (search + icon rows)
+- [x] pane model tests stay green
+- [x] render `general`, `general-check-enabled`, `sources`, `advanced`, `application-picker`, `application-picker-empty` light + dark; inspect
+- [x] run tests - must pass before next task
+
+Notes (Task 11):
+- No new Kit API, so no new tests; 699 tests green. Panes keep `CACard` (already on theme roles) and `SettingsRows`; old `ca*` aliases and `CAColorToken` colours replaced by theme roles.
+- Default context uses `CAMenuField` (with a "None" option while unset). Evidence Sources: the Wi-Fi "Grant access" action moved from the row into a warning `CAAlertBanner` above the table; status dots/text use accent / tertiary / warning roles. Event log: monospaced timestamps, level badges in accent / warning / danger roles.
+- Application picker: panelSunken sheet, panel list, accentSoft + accentSoftBorder highlight. `Color.caSelection` is retired. The four pane scenes sit on `windowBackground`.
 
 ### Task 12: Menu-bar panel
 

@@ -30,7 +30,7 @@ public struct ApplicationPicker: View {
         VStack(alignment: .leading, spacing: CASpacing.m.value) {
             Text("Add application")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Color.caText)
+                .foregroundStyle(Color.ca(.text))
 
             searchField
 
@@ -57,7 +57,7 @@ public struct ApplicationPicker: View {
         }
         .padding(CASpacing.l.value)
         .frame(width: 440)
-        .background(Color.caSurface)
+        .background(Color.ca(.panelSunken))
         // The search field takes the keyboard when the sheet opens; `onAppear` alone may run before the sheet's
         // window can take focus.
         .defaultFocus($searchFocused, true)
@@ -68,13 +68,13 @@ public struct ApplicationPicker: View {
     private var searchField: some View {
         HStack(spacing: CASpacing.xs.value) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Color.caSecondaryText)
+                .foregroundStyle(Color.ca(.secondaryText))
             TextField("Search applications", text: Binding(get: { model.query }, set: { model.query = $0 }),
-                      prompt: Text("Search applications").foregroundStyle(Color.caCaption))
+                      prompt: Text("Search applications").foregroundStyle(Color.ca(.tertiaryText)))
                 .labelsHidden()
                 .textFieldStyle(.plain)
                 .font(.system(size: CAInputSpec.fontSize))
-                .foregroundStyle(Color.caText)
+                .foregroundStyle(Color.ca(.text))
                 .focused($searchFocused)
                 .onKeyPress(.downArrow) {
                     moveHighlight(by: 1)
@@ -99,7 +99,7 @@ public struct ApplicationPicker: View {
             if let empty = model.emptyStateText {
                 Text(empty)
                     .font(.system(size: 13))
-                    .foregroundStyle(Color.caSecondaryText)
+                    .foregroundStyle(Color.ca(.secondaryText))
                     .multilineTextAlignment(.center)
                     .padding(CASpacing.l.value)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -124,8 +124,8 @@ public struct ApplicationPicker: View {
             }
         }
         .frame(height: Self.listHeight)
-        .background(shape.fill(Color.caSurface))
-        .overlay(shape.strokeBorder(Color.caBorder, lineWidth: 1))
+        .background(shape.fill(Color.ca(.panel)))
+        .overlay(shape.strokeBorder(Color.ca(.border), lineWidth: 1))
         .clipShape(shape)
     }
 
@@ -175,26 +175,26 @@ private struct ResultRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.name)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(row.isAdded ? Color.caSecondaryText : Color.caText)
+                        .foregroundStyle(row.isAdded ? Color.ca(.secondaryText) : Color.ca(.text))
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Text(row.folder)
                         .font(.system(size: 11))
-                        .foregroundStyle(Color.caCaption)
+                        .foregroundStyle(Color.ca(.tertiaryText))
                         .lineLimit(1)
                 }
                 Spacer(minLength: CASpacing.xs.value)
                 if row.isAdded {
                     Label("Added", systemImage: "checkmark.circle.fill")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.caSecondaryText)
+                        .foregroundStyle(Color.ca(.secondaryText))
                 }
             }
             .padding(.horizontal, CASpacing.s.value)
             .padding(.vertical, CASpacing.xs.value)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(isHighlighted ? Color.caSelection : Color.clear))
-            .overlay(shape.strokeBorder(isHovered && !row.isAdded ? Color.caBorder : Color.clear, lineWidth: 1))
+            .background(shape.fill(isHighlighted ? Color.ca(.accentSoft) : Color.clear))
+            .overlay(shape.strokeBorder(isHighlighted ? Color.ca(.accentSoftBorder) : (isHovered && !row.isAdded ? Color.ca(.border) : Color.clear), lineWidth: isHighlighted ? 2 : 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)

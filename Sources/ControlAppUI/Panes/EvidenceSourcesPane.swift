@@ -30,19 +30,25 @@ public struct EvidenceSourcesPaneContent: View {
         VStack(alignment: .leading, spacing: CASpacing.m.value) {
             Text(model.summaryText)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.caSecondaryText)
+                .foregroundStyle(Color.ca(.secondaryText))
+            ForEach(rows.filter(\.needsAccess)) { row in
+                CAAlertBanner(.warning, title: "\(row.name): \(row.statusText)", message: row.statusDetail,
+                              actionTitle: EvidenceSourcesModel.grantAccessTitle) {
+                    NSWorkspace.shared.open(EvidenceSourcesModel.locationServicesSettingsURL)
+                }
+            }
             CACard {
                 VStack(alignment: .leading, spacing: 0) {
                     SourceTableHeader()
                     if rows.isEmpty {
                         Text("No evidence sources are available.")
-                            .foregroundStyle(Color.caSecondaryText)
+                            .foregroundStyle(Color.ca(.secondaryText))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, CASpacing.xl.value)
                     }
                     ForEach(rows) { row in
                         Rectangle()
-                            .fill(Color.caBorder)
+                            .fill(Color.ca(.separator))
                             .frame(height: 1)
                         SourceRowView(
                             row: row,
@@ -74,7 +80,7 @@ private struct SourceTableHeader: View {
         }
         .font(.system(size: 10, weight: .semibold))
         .tracking(0.6)
-        .foregroundStyle(Color.caSecondaryText)
+        .foregroundStyle(Color.ca(.secondaryText))
         .padding(.horizontal, CASpacing.xs.value)
         .padding(.vertical, CASpacing.xs.value)
     }
@@ -89,23 +95,23 @@ private struct SourceRowView: View {
         HStack(alignment: .center, spacing: CASpacing.s.value) {
             Image(systemName: Self.symbol(for: row.id))
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color(row.enabled ? CAColorToken.blue : CAColorToken.lightGray))
+                .foregroundStyle(Color.ca(row.enabled ? .accentText : .tertiaryText))
                 .frame(width: SourceColumn.icon, height: SourceColumn.icon)
-                .background(Circle().fill(Color(CAColorToken.blue).opacity(row.enabled ? 0.12 : 0.05)))
+                .background(Circle().fill(Color.ca(row.enabled ? .accentSoft : .panelSunken)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(row.enabled ? Color.caText : Color.caSecondaryText)
+                    .foregroundStyle(row.enabled ? Color.ca(.text) : Color.ca(.secondaryText))
                     .lineLimit(1)
                 Text(row.ruleTypesText)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.caSecondaryText)
+                    .foregroundStyle(Color.ca(.secondaryText))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(row.ruleCountText)
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
-                .foregroundStyle(row.ruleCount > 0 ? Color.caText : Color.caCaption)
+                .foregroundStyle(row.ruleCount > 0 ? Color.ca(.text) : Color.ca(.tertiaryText))
                 .frame(width: SourceColumn.rules, alignment: .leading)
             status
                 .frame(width: SourceColumn.status, alignment: .leading)
@@ -126,43 +132,36 @@ private struct SourceRowView: View {
         VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
             HStack(spacing: CASpacing.xxs.value) {
                 Circle()
-                    .fill(Color(Self.color(for: row.state)))
+                    .fill(Self.color(for: row.state))
                     .frame(width: 8, height: 8)
                 Text(row.statusText)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Self.textColor(for: row.state))
             }
-            if let detail = row.statusDetail {
+            if let detail = row.statusDetail, !row.needsAccess {
                 Text(detail)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.caSecondaryText)
+                    .foregroundStyle(Color.ca(.secondaryText))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .help(detail)
             }
-            if row.needsAccess {
-                Button(EvidenceSourcesModel.grantAccessTitle) {
-                    NSWorkspace.shared.open(EvidenceSourcesModel.locationServicesSettingsURL)
-                }
-                .buttonStyle(.ca(.secondary, size: .small))
-            }
         }
     }
 
-    static func color(for state: SourceRowState) -> CAColorToken {
+    static func color(for state: SourceRowState) -> Color {
         switch state {
-        case .ok: .blue
-        case .noData: .lightGray
-        case .unauthorized: .orange
-        case .off: .mutedGray
+        case .ok: Color.ca(.accent)
+        case .noData, .off: Color.ca(.tertiaryText)
+        case .unauthorized: Color.ca(.warningLink)
         }
     }
 
     static func textColor(for state: SourceRowState) -> Color {
         switch state {
-        case .ok: Color.caText
-        case .noData, .off: Color.caSecondaryText
-        case .unauthorized: Color(CAColorToken.orange)
+        case .ok: Color.ca(.text)
+        case .noData, .off: Color.ca(.secondaryText)
+        case .unauthorized: Color.ca(.warningText)
         }
     }
 
