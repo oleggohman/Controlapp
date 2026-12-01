@@ -9,8 +9,8 @@ colour resolves per appearance at draw time, so switching System Settings > Appe
 
 | Layer | Where | What lives there |
 |---|---|---|
-| Theme and tokens | `Sources/ControlAppKit/Design/` (`CATheme`, `CATokens`, `CAButtonSpec`) | colour roles, context tints, spacing/radius/duration tokens, component specs (`CAButtonSpec`, `CASwitchSpec`, `CARingSpec`). Pure Swift, unit-tested |
-| SwiftUI bridge | `Sources/ControlAppUI/DesignSystem/Color+CA.swift` | `Color.ca(_ role:)` and `Color.caTint(_ token:)` through `NSColor(name:dynamicProvider:)` |
+| Theme and tokens | `Sources/ControlAppKit/Design/` (`CATheme`, `CATokens`, `CAButtonSpec`) | colour roles, context tints, spacing/radius/duration tokens, component specs (`CAButtonSpec`, `CASwitchSpec`, `CARingSpec`, `CAAlertKind`, `CAShapeSpec` for the radii, dash and disabled opacities off the `CARadius` scale, `CAEditorSpec` for the editor sheet layout). Pure Swift, unit-tested |
+| SwiftUI bridge | `Sources/ControlAppUI/DesignSystem/Color+CA.swift` | `Color.ca(_ role:)`, `Color.caTint(_ token:)` and `Color.caTintOrAccent(_:)` (accent when there is no context) through `NSColor(name:dynamicProvider:)` |
 | Shared components | `Sources/ControlAppUI/DesignSystem/` | the views listed below |
 | Screens | `Sources/ControlAppUI/{Panes,Editors,MenuBar}` | compose the components; never hard-code a colour |
 
@@ -80,27 +80,31 @@ the fixed brand icon.
 
 | Component | Notes |
 |---|---|
-| `ConfidenceRing` | trimmed circle with the integer percent; geometry only from a `CARingSpec` preset (`mainStrip` 52/6, `editor` 58/6, `menuPanel` 40/5, `outline` 40/4 pt); the accessibility label comes from a Kit model; value changes animate unless Reduce Motion is on |
+| `ConfidenceRing` | trimmed circle with the integer percent on the shared `CARingSpec.track`; geometry only from a `CARingSpec` preset (`mainStrip` 52/6, `editor` 58/6, `menuPanel` 40/5, `outline` 40/4 pt); the accessibility label comes from a Kit model; value changes animate unless Reduce Motion is on |
 | `StatusDot`, `StatusBadge` (`StatusDot.swift`) | rule match state (matching, not matching, unknown, disabled); the shape differs per state, so state is never colour alone; the badge is the dot plus text in a pill |
 | `caPill(_:)`, `CAPillTone` (`Pill.swift`) | capsule pill modifier with `accent`, `neutral` and `warning` tones (status and trigger badges, "Switching is off") |
-| `AppTile`, `AppAddTile`, `AppTilesGrid`, `ApplicationIcon` (`AppTile.swift`) | application tiles (icon + name, remove badge) and the "Add application" placeholder; the grid renders the editor draft rows; `ApplicationIcon` draws an installed app's icon or the generic one |
-| `Chip`, `ChipFlow` (`Chip.swift`) | small rounded label with an optional tinted dot (object chips, active-context chip); `ChipFlow` wraps chips onto new lines |
+| `AppTile`, `AppAddTile`, `AppTilesGrid`, `ApplicationIcon` (`AppTile.swift`) | application tiles (icon + name, remove badge) and the "Add application" placeholder; the grid renders the Kit `ApplicationTile`s of the editor draft rows; `ApplicationIcon` draws an installed app's icon or the generic one |
+| `Chip`, `ChipFlow` (`Chip.swift`) | small `caPill(.neutral)` label with an optional tinted dot (object chips, active-context chip); `ChipFlow` wraps chips onto new lines |
 | `IconRailItem` | 44 x 44 pt rail button with `.help` and accessibility label; selected = `accentSoft`; `showsFocus` adds the 2 pt accent outline of a focused rail |
 | `SegmentedFilter` | pill-shaped segmented control on `panel` (Actions filters, General "Menu bar shows"); each segment is a button with the selected trait |
 | `CAMenuField` | labelled popup (menu) field used for context and evidence pickers |
-| `cardChrome(enabled:isSelected:isFocused:)`, `cardInteractions(...)`, `CardGrid`, `CardIconTile` (`Card.swift`) | rule and action cards: panel fill (`panelSunken` and a dashed border when disabled), 1 pt accent outline when selected, 2 pt when focused; click selects, double-click or Return edits, Delete removes (also used by the Contexts rows); adaptive 300 pt grid where focus selects; the 32 pt type tile |
-| `CACard`, `CAAlertBanner` | settings card and warning banner (warning roles) |
+| `caPanelChrome(radius:highlighted:)` (`Card.swift`) | panel fill and 1 pt border (accent-soft when highlighted) for fields, filters, tiles, ring cards and editor panels |
+| `cardChrome(enabled:isSelected:isFocused:)`, `cardInteractions(...)`, `CardGrid`, `CardIconTile`, `CardHeader`, `CardTitle` (`Card.swift`) | rule and action cards: panel fill (`panelSunken` and a dashed border when disabled), 1 pt accent outline when selected, 2 pt when focused; click selects, double-click or Return edits, Delete removes (also used by the Contexts rows); adaptive 300 pt grid where focus selects; the 32 pt type tile; the header row (tile, title over subtitle, trailing badges) |
+| `CACard`, `CAAlertBanner` | settings card and error / warning / success banner (paints from `CAAlertKind`) |
 | `SourceAlertBanner`, `ActionTestBanner` (`Banners.swift`) | `CAAlertBanner` for an ignored evidence source (with "Open System Settings" when unauthorized) and for a "Test action" result |
 | `FieldLabel`, `IssueText`, `ToggleLabel`, `editorPanel()` (`EditorFields.swift`) | editor field caption, validation message, switch title with caption, and the editor panel card |
-| `CAButtonStyle` | variants `primary` (teal), `secondary` and `link`; `destructive: true` draws the label in `danger` (Delete, Remove) |
+| `CAButtonStyle` | variants `primary` (teal), `secondary` and `link`; `destructive: true` (`CAButtonSpec.isDestructive`) draws the label in `danger` (Delete, Remove) |
 | `CASwitchToggleStyle` | 34 x 20 pt switch; geometry and colours in `CASwitchSpec`; `CAOptionCardToggleStyle` for option cards |
 | `CATextFieldStyle` | text fields on `panel` |
 
 `CAComponentGallery` shows them all; render it with `swift run SnapshotTool gallery`.
 
 Screen-level scaffolding shared by several screens lives next to them: `PaneSearchToolbar`, `PaneEmptyState`
-and `removalConfirmation(_:item:message:onRemove:)` in `Panes/PaneScaffold.swift`, and `EditorHeader` /
-`EditorFooter` (Delete, extra buttons, Cancel, save) in `Editors/EditorChrome.swift`.
+and `removalConfirmation(_:item:titleVisibility:message:onRemove:)` in `Panes/PaneScaffold.swift`, and
+`EditorSheet` (header, scrolling content, banners, footer), `EditorHeader`, `EditorFooter` (Delete, extra
+buttons, Cancel, save), `LabeledField` and `EditorDescriptionField` in `Editors/EditorChrome.swift`. The
+main window's icon rail is `IconRail` (`IconRail.swift`, with `MainPane`); the menu-bar label is
+`MenuBarLabel` (`MenuBar/MenuBarLabel.swift`).
 
 ## The snapshot gate: how to do UI work
 

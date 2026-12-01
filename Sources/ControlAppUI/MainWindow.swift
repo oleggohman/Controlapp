@@ -38,7 +38,7 @@ public struct MainWindow: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            Sidebar(selection: $selection, versionText: versionText)
+            IconRail(selection: $selection, versionText: versionText)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

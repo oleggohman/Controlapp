@@ -130,9 +130,7 @@ public struct MenuBarPanel: View {
             .foregroundStyle(Color.ca(.text))
             .padding(.horizontal, CASpacing.xs.value)
             .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous).fill(Color.ca(.panel)))
-            .overlay(RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
-                .strokeBorder(Color.ca(.border), lineWidth: 1))
+            .caPanelChrome(radius: CARadius.xs.value)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -158,22 +156,19 @@ public struct MenuBarPanel: View {
 
     private var commands: some View {
         VStack(spacing: 0) {
-            PanelCommandRow(title: "Evaluate now", shortcut: "⌘E") {
+            PanelCommandRow(title: model.evaluateTitle, shortcut: "e") {
                 // Keeps the panel open: the rings show the result.
                 Task { await model.evaluateNow() }
             }
-            .keyboardShortcut("e")
-            PanelCommandRow(title: "Open ControlApp", shortcut: "⌘,") {
+            PanelCommandRow(title: model.openWindowTitle, shortcut: ",") {
                 run { openWindow(id: MainWindow.sceneID) }
             }
-            .keyboardShortcut(",")
             PanelCommandRow(title: model.checkForUpdatesTitle, shortcut: nil, isEnabled: model.canCheckForUpdates) {
                 run { model.checkForUpdates() }
             }
-            PanelCommandRow(title: "Quit ControlApp", shortcut: "⌘Q", secondary: true) {
+            PanelCommandRow(title: model.quitTitle, shortcut: "q", secondary: true) {
                 NSApplication.shared.terminate(nil)
             }
-            .keyboardShortcut("q")
         }
     }
 
@@ -211,11 +206,8 @@ private struct RingTile: View {
             .padding(.vertical, 10)
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.ca(highlighted ? .accentSoft : .panel)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.ca(highlighted ? .accentSoftBorder : .border), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .caPanelChrome(radius: CAShapeSpec.panelRadius, highlighted: highlighted)
+            .contentShape(RoundedRectangle(cornerRadius: CAShapeSpec.panelRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(entry.accessibilityLabel)
@@ -226,10 +218,11 @@ private struct RingTile: View {
     }
 }
 
-/// A command row: title left, shortcut hint right.
+/// A command row: title left, the ⌘ shortcut's hint right; the shortcut is bound to the row.
 private struct PanelCommandRow: View {
     let title: String
-    let shortcut: String?
+    /// Pressed with Command.
+    let shortcut: KeyEquivalent?
     var isEnabled = true
     var secondary = false
     let action: () -> Void
@@ -242,7 +235,7 @@ private struct PanelCommandRow: View {
                 Text(title)
                 Spacer()
                 if let shortcut {
-                    Text(shortcut).foregroundStyle(Color.ca(.secondaryText))
+                    Text("⌘" + String(shortcut.character).uppercased()).foregroundStyle(Color.ca(.secondaryText))
                 }
             }
             .font(.system(size: 13))
@@ -254,8 +247,9 @@ private struct PanelCommandRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(shortcut.map { KeyboardShortcut($0) })
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.5)
+        .opacity(isEnabled ? 1 : CAShapeSpec.disabledOpacity)
         .onHover { isHovered = $0 }
     }
 }

@@ -117,6 +117,10 @@ public final class MenuBarModel {
         coordinator.setSwitchingEnabled(!isSwitchingEnabled)
     }
 
+    public let evaluateTitle = "Evaluate now"
+    public let openWindowTitle = "Open ControlApp"
+    public let quitTitle = "Quit ControlApp"
+
     /// Re-evaluates the rules immediately.
     public func evaluateNow() async {
         await coordinator.tick()

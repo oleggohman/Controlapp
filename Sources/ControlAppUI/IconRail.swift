@@ -1,7 +1,7 @@
 import SwiftUI
 import ControlAppKit
 
-/// The preference panes of the main window, in sidebar order.
+/// The preference panes of the main window, in icon-rail order.
 public enum MainPane: String, CaseIterable, Identifiable, Hashable, Sendable {
     case general, contexts, rules, actions, evidenceSources, advanced
 
@@ -16,6 +16,11 @@ public enum MainPane: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .evidenceSources: "Evidence Sources"
         case .advanced: "Advanced"
         }
+    }
+
+    /// Short caption under the rail icon; the full title stays in the tooltip and accessibility label.
+    public var railCaption: String {
+        self == .evidenceSources ? "Sources" : title
     }
 
     public var subtitle: String {
@@ -44,7 +49,7 @@ public enum MainPane: String, CaseIterable, Identifiable, Hashable, Sendable {
 /// 76 pt icon rail: app mark at the top, one `IconRailItem` per pane (the selected one on
 /// accent-soft) and the compact app version at the bottom. Up/down arrows step through the panes
 /// while the rail has keyboard focus; the selected item then shows a 2 pt accent outline.
-struct Sidebar: View {
+struct IconRail: View {
     @Binding var selection: MainPane
     /// Compact app version (`AppVersion.currentCompact` in the app; fixed in snapshots).
     let versionText: String
@@ -59,7 +64,7 @@ struct Sidebar: View {
                 .padding(.bottom, CASpacing.s.value)
             ForEach(MainPane.allCases) { pane in
                 IconRailItem(
-                    pane.title, caption: railCaption(pane), systemImage: pane.systemImage,
+                    pane.title, caption: pane.railCaption, systemImage: pane.systemImage,
                     isSelected: pane == selection, showsFocus: isFocused && pane == selection
                 ) {
                     select(pane)
@@ -89,17 +94,13 @@ struct Sidebar: View {
     }
 
     private var appMark: some View {
-        Image(systemName: "switch.2")
+        Image(systemName: MenuBarModel.iconSystemName)
             .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(Color.ca(.onPrimaryButton))
             .frame(width: 36, height: 36)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ca(.primaryButton)))
+            .background(RoundedRectangle(cornerRadius: CAShapeSpec.fieldRadius, style: .continuous)
+                .fill(Color.ca(.primaryButton)))
             .accessibilityLabel("ControlApp")
-    }
-
-    /// Short caption under the icon; the full title stays in the tooltip and accessibility label.
-    private func railCaption(_ pane: MainPane) -> String {
-        pane == .evidenceSources ? "Sources" : pane.title
     }
 
     private func select(_ pane: MainPane) {
