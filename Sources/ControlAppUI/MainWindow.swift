@@ -1,7 +1,8 @@
 import SwiftUI
 import ControlAppKit
 
-/// Main window: dark-blue sidebar on the left, the selected pane on a pale-blue panel with large radius.
+/// Main window: the 76 pt icon rail on the left, the selected pane on the window background. The
+/// contexts model is shared through the environment so every pane header can show the active contexts.
 public struct MainWindow: View {
     public static let minimumSize = CGSize(width: 900, height: 620)
 
@@ -21,7 +22,7 @@ public struct MainWindow: View {
         loginItems: any LoginItemService,
         updates: UpdatesSettingsModel,
         selection: MainPane = .general,
-        versionText: String = AppVersion.current
+        versionText: String = AppVersion.currentCompact
     ) {
         self.coordinator = coordinator
         self.versionText = versionText
@@ -37,14 +38,12 @@ public struct MainWindow: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            Sidebar(selection: $selection, coordinator: coordinator, versionText: versionText)
+            Sidebar(selection: $selection, versionText: versionText)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.caSecondarySurface)
-                .clipShape(RoundedRectangle(cornerRadius: CARadius.xl.value, style: .continuous))
-                .padding([.top, .bottom, .trailing], CASpacing.xs.value)
         }
-        .background(Color.caBrandSurface)
+        .background(Color.ca(.windowBackground))
+        .environment(contextsModel)
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
     }
 

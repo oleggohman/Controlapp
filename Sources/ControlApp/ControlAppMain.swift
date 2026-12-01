@@ -66,7 +66,8 @@ struct ControlAppMain: App {
             MainWindow(
                 coordinator: appDelegate.coordinator,
                 loginItems: appDelegate.loginItems,
-                updates: appDelegate.updates
+                updates: appDelegate.updates,
+                versionText: AppVersion.currentCompact
             )
         }
         .defaultLaunchBehavior(.suppressed)

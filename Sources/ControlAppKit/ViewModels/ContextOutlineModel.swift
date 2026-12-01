@@ -172,6 +172,16 @@ public final class ContextOutlineModel {
         }
     }
 
+    /// Status chip text in every pane header: the active contexts' names in pre-order, then
+    /// " · forced" when one of them is forced, " · auto" otherwise; "No context" when none is active
+    /// (the same wording as `MenuBarModel.title`).
+    public var activeSummary: String {
+        let active = rows.filter(\.isActive)
+        guard !active.isEmpty else { return "No context" }
+        let mode = active.contains(where: \.isForced) ? "forced" : "auto"
+        return active.map(\.name).joined(separator: ", ") + " · " + mode
+    }
+
     /// Whole percent, clamped to 0...100; non-finite values read as 0 %.
     public static func percentText(_ value: Double) -> String {
         guard value.isFinite else { return "0%" }

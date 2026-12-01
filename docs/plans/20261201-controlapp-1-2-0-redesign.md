@@ -220,12 +220,20 @@ Notes (Task 5):
 - Modify: `Sources/ControlAppUI/Sidebar.swift` (becomes the icon rail; `MainPane` unchanged), `Sources/ControlAppUI/MainWindow.swift`, `Sources/ControlAppUI/Panes/PaneContainer.swift`
 - Modify: `Sources/ControlAppKit/Release/AppVersion.swift`, `Tests/ControlAppKitTests/AppVersionTests.swift`, `Sources/ControlAppUI/PreviewFixtures.swift`, `Sources/ControlApp/ControlAppMain.swift` (pass compact text)
 
-- [ ] write failing `AppVersionTests` for `compactText(info:)` ("v1.2.0\n(3)" style two lines; "Dev" when unbundled); `displayText` unchanged; implement
-- [ ] 76 pt rail: SF Symbols, selected item `accentSoft` + `accentSoftBorder`, `.help` + accessibility labels, arrow up/down changes pane, compact version at bottom
-- [ ] active contexts (shown in the old sidebar bottom) move to the pane header area of every pane as a status chip; text from a Kit helper `ContextOutlineModel.activeSummary` written test-first in `ContextOutlineModelTests`: one active "Office · auto" / "Office · forced", several "Work, Office · auto", none "No context" (matches `MenuBarModel.title`)
-- [ ] pane container: `windowBackground`, bold title + subtitle
-- [ ] render `main-window` light + dark and inspect
-- [ ] run tests - must pass before next task
+- [x] write failing `AppVersionTests` for `compactText(info:)` ("v1.2.0\n(3)" style two lines; "Dev" when unbundled); `displayText` unchanged; implement
+- [x] 76 pt rail: SF Symbols, selected item `accentSoft` + `accentSoftBorder`, `.help` + accessibility labels, arrow up/down changes pane, compact version at bottom
+- [x] active contexts (shown in the old sidebar bottom) move to the pane header area of every pane as a status chip; text from a Kit helper `ContextOutlineModel.activeSummary` written test-first in `ContextOutlineModelTests`: one active "Office · auto" / "Office · forced", several "Work, Office · auto", none "No context" (matches `MenuBarModel.title`)
+- [x] pane container: `windowBackground`, bold title + subtitle
+- [x] render `main-window` light + dark and inspect
+- [x] run tests - must pass before next task
+
+Notes (Task 6):
+- API: `AppVersion.compactText(info:)` / `compactText(bundle:)` / `currentCompact` ("v1.2.0\n(3)", "v1.2.0" without a build, "Dev" unbundled). `MainWindow`'s default `versionText` is now `currentCompact`; `ControlAppMain` passes it explicitly; `PreviewFixtures.versionText` = "v9.8.7\n(65)". `displayText` is unchanged.
+- `ContextOutlineModel.activeSummary`: bare names of the active contexts in pre-order joined by ", ", then " · forced" if any of them is forced, else " · auto"; "No context" when none. (`forceContext` leaves exactly one active context today, so a mixed list can't happen yet.)
+- The rail (`Sidebar`, 76 pt) no longer takes the coordinator. `MainWindow` puts `ContextOutlineModel` in the environment; `PaneHeader` reads it as optional and shows the chip (tinted dot of the first active context + `activeSummary`) only when it is present, so standalone pane scenes are unaffected. The old sidebar's "Switching is off" line moved to a warning-role chip beside it.
+- ➕ `IconRailItem` gained `caption:` (visible label; tooltip/accessibility keep the full title). "Evidence Sources" shows as "Sources" in the rail, since the full title does not fit 68 pt at 10 pt.
+- Arrow keys: the rail is `.focusable()` (focus effect off; the selected item shows where you are), up/down step through `MainPane.allCases` and stop at the ends.
+- The window drops the dark-blue surface and the rounded inset panel: rail on `railBackground` with a `separator` hairline, content on `windowBackground`. Pane bodies are not restyled yet (their own tasks).
 
 ### Task 7: Rules pane
 

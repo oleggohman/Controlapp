@@ -2,9 +2,11 @@ import SwiftUI
 import ControlAppKit
 
 /// One item of the 76 pt icon rail: SF Symbol in a 44 x 44 hit target with a small caption.
-/// The selected item sits on accent-soft with an accent-soft border.
+/// The selected item sits on accent-soft with an accent-soft border. `caption` (default: the title)
+/// is the visible label; the tooltip and the accessibility label always use the full title.
 public struct IconRailItem: View {
     private let title: String
+    private let caption: String
     private let systemImage: String
     private let isSelected: Bool
     private let action: () -> Void
@@ -12,8 +14,12 @@ public struct IconRailItem: View {
     @Environment(\.caPreviewInteraction) private var previewInteraction
     @State private var isHovered = false
 
-    public init(_ title: String, systemImage: String, isSelected: Bool, action: @escaping () -> Void) {
+    public init(
+        _ title: String, caption: String? = nil, systemImage: String, isSelected: Bool,
+        action: @escaping () -> Void
+    ) {
         self.title = title
+        self.caption = caption ?? title
         self.systemImage = systemImage
         self.isSelected = isSelected
         self.action = action
@@ -31,7 +37,7 @@ public struct IconRailItem: View {
                     .frame(width: 44, height: 44)
                     .background(shape.fill(fill))
                     .overlay(shape.strokeBorder(isSelected ? Color.ca(.accentSoftBorder) : .clear, lineWidth: 1))
-                Text(title)
+                Text(caption)
                     .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? Color.ca(.accentText) : Color.ca(.secondaryText))
                     .lineLimit(1)

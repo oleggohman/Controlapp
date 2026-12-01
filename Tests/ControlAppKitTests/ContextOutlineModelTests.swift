@@ -297,6 +297,49 @@ struct ContextOutlineModelTests {
         #expect(rings[officeID]?.state == .activeParent)
     }
 
+    // MARK: Active summary
+
+    @Test("no active context reads 'No context', like the menu-bar title")
+    func activeSummaryNone() throws {
+        let (_, model) = try makeModel()
+        #expect(model.activeSummary == "No context")
+    }
+
+    @Test("an empty tree reads 'No context'")
+    func activeSummaryEmptyTree() throws {
+        let (_, model) = try makeModel(contexts: [])
+        #expect(model.activeSummary == "No context")
+    }
+
+    @Test("one context activated by evaluation reads '<name> · auto'")
+    func activeSummaryAuto() async throws {
+        let (harness, model) = try makeEvaluatingModel(rules: [keyed("o", officeID, confidence: 0.95)], threshold: 0.9)
+        harness.source.matchingKeys = ["o"]
+        await harness.coordinator.tick()
+        try #require(harness.coordinator.activeContextIDs == [officeID])
+        #expect(model.activeSummary == "Office · auto", "bare name, not the 'Work › Office' title")
+    }
+
+    @Test("one forced context reads '<name> · forced'")
+    func activeSummaryForced() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.forceContext(officeID)
+        #expect(model.activeSummary == "Office · forced")
+    }
+
+    @Test("several active contexts are listed in pre-order, comma-separated")
+    func activeSummaryMultiple() async throws {
+        // Stored order puts Desk first; the summary still follows the outline (Home, then Work › Office › Desk).
+        let (harness, model) = try makeEvaluatingModel(
+            contexts: [desk, office, work, home],
+            rules: [keyed("h", home.id, confidence: 0.95), keyed("d", deskID, confidence: 0.95)],
+            threshold: 0.9, multiple: true)
+        harness.source.matchingKeys = ["h", "d"]
+        await harness.coordinator.tick()
+        try #require(harness.coordinator.activeContextIDs == [home.id, deskID])
+        #expect(model.activeSummary == "Desk, Home · auto")
+    }
+
     // MARK: Reparent
 
     @Test("moving a context into itself or its subtree is rejected")
