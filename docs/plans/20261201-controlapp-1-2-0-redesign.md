@@ -78,7 +78,7 @@
 | separator | #EDF0F4 | #1E2330 |
 | text | #0E1116 | #F2F4F8 |
 | secondaryText | #5B6372 | #A3A9B8 |
-| tertiaryText (disabled) | #8A92A1 | #7D8496 |
+| tertiaryText (disabled) | #868E9C ⚠️ | #7D8496 |
 | accent (switch on, active ring, links, focus) | #0D9488 | #2DD4BF |
 | accentText (accent-coloured text) | #0B6B60 | #99F6E4 |
 | accentSoft (selected rail item, active card) | #E3F8F4 | #153B37 |
@@ -89,9 +89,15 @@
 | warningBackground / warningBorder / warningText | #FFF7E6 / #F2D49B / #5A3D00 | #2A2110 / #5C4513 / #FDE7B0 |
 | warningLink | #8A5300 | #FCD34D |
 | danger | #B42318 | #F87171 |
-| switchOff | #D4DAE3 | #2A303D |
+| switchOff | #8C94A2 ⚠️ | #606878 ⚠️ |
 
   The implementer may adjust a value only to pass the contrast tests, and must note any change in this plan.
+
+  ⚠️ Changed in Task 1 to pass the contrast tests (WCAG 2.x):
+  - light tertiaryText #8A92A1 -> #868E9C: was 2.87:1 on windowBackground, now 3.02:1 (3.30:1 on panel).
+  - light switchOff #D4DAE3 -> #8C94A2: was 1.41:1 on panel, now 3.06:1.
+  - dark switchOff #2A303D -> #606878: was 1.32:1 on panel, now 3.11:1.
+  - Visible effect: the switch's off track becomes a mid-grey instead of a pale grey in both themes. Later snapshot tasks should expect that.
 - **Context tints**: `CAColorToken.contextTint` -> light/dark pair, **total over `CAColorToken.allCases`** (persisted/legacy configs can hold any of the 19 tokens; low-contrast tokens such as white, ghost-gray, dark-blue map to a readable tint). No token renamed; persisted raw values unchanged.
 - **SwiftUI bridge**: `Color.ca(_ role: CATheme.Role)` and `Color.caTint(_ token:)` via `NSColor(name:dynamicProvider:)`. Old aliases are NOT remapped early (that would give white-on-white in the old sidebar); each screen task moves its own views to roles, and Task 13 removes the aliases and every non-swatch `Color(CAColorToken.…)` use.
 - **Shared components** (ControlAppUI/DesignSystem): `ConfidenceRing(value:tint:size:lineWidth:accessibilityLabel:)` (trimmed circle; label string comes from a Kit model), `CASwitchStyle` (34×20), `StatusDot(state:)` (shape differs per state — not colour alone), `IconRailItem`, `AppTile`/`AppTilesGrid`, restyled `CAButtonStyle` (primary teal / secondary / plain), `CATextFieldStyle`, `CACard`.
@@ -135,10 +141,11 @@
 **Files:**
 - Create: `Sources/ControlAppKit/Design/CATheme.swift`
 - Create: `Tests/ControlAppKitTests/CAThemeTests.swift`
+- ➕ Modify: `Sources/ControlAppKit/Design/CATokens.swift` (`CARGB.init(hex:)`, now also used by `CAColorToken.rgb`)
 
-- [ ] write failing tests: every `CATheme.Role` has a light and dark `CARGB`; `contrastRatio` known values (black/white = 21, equal = 1); every pair from Technical Details meets 4.5:1 / 3:1 in both appearances
-- [ ] implement `CATheme` (Role enum, `rgb(for: .light/.dark)` stored as `CARGB`, reusing existing `CARGB` hex parsing; `contrastRatio`) with the table values; note any value changed to pass contrast in this plan
-- [ ] run tests - must pass before next task
+- [x] write failing tests: every `CATheme.Role` has a light and dark `CARGB`; `contrastRatio` known values (black/white = 21, equal = 1); every pair from Technical Details meets 4.5:1 / 3:1 in both appearances
+- [x] implement `CATheme` (Role enum, `rgb(for: .light/.dark)` stored as `CARGB`, reusing existing `CARGB` hex parsing; `contrastRatio`) with the table values; note any value changed to pass contrast in this plan
+- [x] run tests - must pass before next task
 
 ### Task 2: Context tints for every token (Kit)
 

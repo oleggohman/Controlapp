@@ -12,6 +12,17 @@ public struct CARGB: Hashable, Sendable {
         self.blue = blue
     }
 
+    /// Parses `#rrggbb` or `rrggbb` (any case). Unparseable input yields black.
+    public init(hex: String) {
+        let digits = hex.hasPrefix("#") ? hex.dropFirst() : Substring(hex)
+        let value = UInt32(digits, radix: 16) ?? 0
+        self.init(
+            red: UInt8((value >> 16) & 0xff),
+            green: UInt8((value >> 8) & 0xff),
+            blue: UInt8(value & 0xff)
+        )
+    }
+
     public var redUnit: Double { Double(red) / 255 }
     public var greenUnit: Double { Double(green) / 255 }
     public var blueUnit: Double { Double(blue) / 255 }
@@ -65,14 +76,7 @@ public enum CAColorToken: String, CaseIterable, Codable, Hashable, Sendable {
     }
 
     /// RGB components parsed from `hex`.
-    public var rgb: CARGB {
-        let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
-        return CARGB(
-            red: UInt8((value >> 16) & 0xff),
-            green: UInt8((value >> 8) & 0xff),
-            blue: UInt8(value & 0xff)
-        )
-    }
+    public var rgb: CARGB { CARGB(hex: hex) }
 }
 
 /// Spacing scale in points.
