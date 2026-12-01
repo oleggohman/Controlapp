@@ -88,6 +88,15 @@ public struct RuleEditor: View {
     /// Everything between the header and the buttons.
     private var content: some View {
         VStack(alignment: .leading, spacing: CAEditorSpec.sectionSpacing) {
+            // Target context, evidence type and description come first: they say what the fields below are for.
+            HStack(alignment: .top, spacing: CAEditorSpec.columnSpacing) {
+                contextPicker
+                typePicker
+            }
+
+            EditorDescriptionField(text: $draft.description,
+                                   placeholder: model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
+
             if let alert = model.sourceAlert(for: draft.type) {
                 SourceAlertBanner(alert: alert)
             }
@@ -95,11 +104,6 @@ public struct RuleEditor: View {
             parameterFields
 
             suggestionsSection
-
-            HStack(alignment: .top, spacing: CAEditorSpec.columnSpacing) {
-                contextPicker
-                typePicker
-            }
 
             confidenceRow
 
@@ -109,9 +113,6 @@ public struct RuleEditor: View {
                 switchRow("Enabled", caption: "Disabled rules are kept but never evaluated.", isOn: $draft.enabled)
             }
             .editorPanel()
-
-            EditorDescriptionField(text: $draft.description,
-                                   placeholder: model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
 
             if let error = model.errorMessage {
                 CAAlertBanner(title: "Could not save the rule", message: error)
