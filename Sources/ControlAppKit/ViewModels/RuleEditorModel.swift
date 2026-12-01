@@ -259,6 +259,12 @@ public struct RuleRow: Identifiable, Hashable, Sendable {
         "→ \(contextName) · \(confidenceText)"
     }
 
+    /// One VoiceOver label for the whole card, e.g. "Wi-Fi network, HomeNet, points to Home, confidence 90%, Matching".
+    public var accessibilityLabel: String {
+        ([secondaryText] + chips + ["points to \(contextName)", "confidence \(confidenceText)", statusBadge])
+            .joined(separator: ", ")
+    }
+
     /// Text of the card's status pill.
     public var statusBadge: String {
         switch matchState {

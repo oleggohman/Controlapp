@@ -1187,6 +1187,23 @@ struct RuleEditorModelTests {
         #expect(model.rows.map(\.secondaryText) == ["Wi-Fi network", "Power source · negated", "Wi-Fi network"])
     }
 
+    @Test("the accessibility label combines type, items, context, confidence and status")
+    func cardAccessibilityLabel() throws {
+        let keyed = KeyedSource()
+        keyed.matchingKeys = ["a"]
+        let rules = [
+            Rule(type: KeyedSource.ruleType, objects: [["key": "a"], ["key": "b"]], contextID: home.id, confidence: 0.9),
+            Rule(type: KeyedSource.ruleType, objects: [[:]], contextID: work.id, confidence: 0.5, negate: true, enabled: false),
+        ]
+        let (_, model) = try makeModel(rules: rules, sources: [keyed, ContextEvidenceSource()])
+        let title = try #require(model.rows.first?.typeTitle)
+        let labels = model.rows.map(\.accessibilityLabel)
+        #expect(labels == [
+            "\(title), key=a, key=b, points to Home, confidence 90%, Matching",
+            "\(title) · negated, points to Work, confidence 50%, Off",
+        ])
+    }
+
     @Test("every rule type has an SF Symbol; rows carry it, unknown types a generic one")
     func systemImages() throws {
         for info in RuleTypeInfo.catalog {

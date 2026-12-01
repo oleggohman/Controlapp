@@ -55,7 +55,7 @@ public struct MainWindow: View {
         case .contexts:
             ContextsPane(model: contextsModel)
         case .rules:
-            RulesPane(model: rulesModel)
+            RulesPane(model: rulesModel, outline: contextsModel) { selection = .contexts }
         case .actions:
             ActionsPane(model: actionsModel)
         case .evidenceSources:

@@ -240,13 +240,22 @@ Notes (Task 6):
 **Files:**
 - Modify: `Sources/ControlAppUI/Panes/RulesPane.swift`
 
-- [ ] wiring: `RulesPaneContent` gains a `ContextOutlineModel` and an `onShowContexts` closure (MainWindow sets the selected pane); update the `rules` scene in `Sources/SnapshotTool/main.swift` accordingly
-- [ ] header: title, `headerText`, search field bound to `filteredRows(query:)`, "New rule" primary button
-- [ ] ring strip from `ringEntries(limit: 6)` + "+N" button selecting Contexts
-- [ ] Location warning banner in warning roles (condition/actions unchanged)
-- [ ] rule CARDS (user decision 2026-12-01: rules presented like mockup B, in C's colours/themes) in a 2-column adaptive grid (`LazyVGrid`, min card width ~300 pt; 1 column when narrow): icon tile (type symbol, tinted with context tint when matching, neutral otherwise), type title (+ " · not" when negated), `targetText` in secondary text, `statusBadge` pill (Matching = accentSoft/accentText, Idle/Unknown = neutral, Off = neutral), chips row (`chips`, wrapping, panelSunken background) , thin confidence bar (context tint when matching, ringTrack-muted otherwise), enabled switch in the card footer; disabled card = panelSunken + dashed border. Selection: click selects (accentSoftBorder outline), double-click / Return edits, Delete key removes (today's confirmation); context menu keeps Edit, Negate, Remove (negate also stays in the editor). VoiceOver: one element per card with a combined label (type, items, context, confidence, status)
-- [ ] render `rules` + `main-window` light + dark; inspect against the mockup
-- [ ] run tests - must pass before next task
+- [x] wiring: `RulesPaneContent` gains a `ContextOutlineModel` and an `onShowContexts` closure (MainWindow sets the selected pane); update the `rules` scene in `Sources/SnapshotTool/main.swift` accordingly
+- [x] header: title, `headerText`, search field bound to `filteredRows(query:)`, "New rule" primary button
+- [x] ring strip from `ringEntries(limit: 6)` + "+N" button selecting Contexts
+- [x] Location warning banner in warning roles (condition/actions unchanged)
+- [x] rule CARDS (user decision 2026-12-01: rules presented like mockup B, in C's colours/themes) in a 2-column adaptive grid (`LazyVGrid`, min card width ~300 pt; 1 column when narrow): icon tile (type symbol, tinted with context tint when matching, neutral otherwise), type title (+ " · not" when negated), `targetText` in secondary text, `statusBadge` pill (Matching = accentSoft/accentText, Idle/Unknown = neutral, Off = neutral), chips row (`chips`, wrapping, panelSunken background) , thin confidence bar (context tint when matching, ringTrack-muted otherwise), enabled switch in the card footer; disabled card = panelSunken + dashed border. Selection: click selects (accentSoftBorder outline), double-click / Return edits, Delete key removes (today's confirmation); context menu keeps Edit, Negate, Remove (negate also stays in the editor). VoiceOver: one element per card with a combined label (type, items, context, confidence, status)
+- [x] render `rules` + `main-window` light + dark; inspect against the mockup
+- [x] run tests - must pass before next task
+
+Notes (Task 7):
+- Negated cards use Kit's `secondaryText` (" · negated"), not " · not" (resolves the Task 5 question).
+- ➕ `RuleRow.accessibilityLabel` (Kit, test-first): "Wi-Fi network, HomeNet, points to Home, confidence 90%, Matching" is the card's single VoiceOver label.
+- Title and subtitle stay in `PaneContainer` (so the active-context chip stays); `headerText`, the search field and "New rule" sit in a toolbar row right below. The old Edit/Remove toolbar buttons are gone: Edit = double-click / Return / context menu, Remove = Delete key / context menu (both confirm as before), Negate in the context menu.
+- `RulesPane`/`RulesPaneContent` take `outline:` and `onShowContexts:`. The "+N" button reads "+N more contexts" and shows only when contexts overflow 6. Ring strip is 3 columns.
+- Keyboard: cards are `.focusable()`; focus selects the card and draws a 2 pt accent outline (the system focus ring is off). Selected = 1 pt accent outline. Disabled cards use panelSunken + dashed border.
+- ➕ SnapshotTool scene `main-window-rules` (window opened on Rules). The `rules` scene now sits on `windowBackground`.
+
 
 ### Task 8: Rule editor
 

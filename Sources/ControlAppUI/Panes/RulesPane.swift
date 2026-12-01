@@ -2,17 +2,21 @@ import AppKit
 import SwiftUI
 import ControlAppKit
 
-/// The rules table with live match status; add, edit, enable/disable, negate and remove rules.
+/// The rules as cards with live match status; add, edit, enable/disable, negate and remove rules.
 public struct RulesPane: View {
     @Bindable private var model: RuleEditorModel
+    private let outline: ContextOutlineModel
+    private let onShowContexts: () -> Void
 
-    public init(model: RuleEditorModel) {
+    public init(model: RuleEditorModel, outline: ContextOutlineModel, onShowContexts: @escaping () -> Void) {
         self.model = model
+        self.outline = outline
+        self.onShowContexts = onShowContexts
     }
 
     public var body: some View {
         PaneContainer(.rules) {
-            RulesPaneContent(model: model)
+            RulesPaneContent(model: model, outline: outline, onShowContexts: onShowContexts)
         }
     }
 }
@@ -23,20 +27,30 @@ private struct RuleEditorRequest: Identifiable {
     let draft: RuleDraft
 }
 
-/// The pane's toolbar, source alerts and rules table without header or scrolling; rendered on its own by
-/// the snapshot tool.
+/// Number of context rings in the strip before the "+N" button.
+private let ringStripLimit = 6
+
+/// The pane's toolbar, context ring strip, source alerts and rule cards without header or scrolling;
+/// rendered on its own by the snapshot tool.
 public struct RulesPaneContent: View {
     @Bindable private var model: RuleEditorModel
+    private let outline: ContextOutlineModel
+    private let onShowContexts: () -> Void
     @State private var editorRequest: RuleEditorRequest?
     @State private var pendingRemoval: RuleRow?
+    @State private var query = ""
+    @FocusState private var focusedCard: UUID?
 
-    public init(model: RuleEditorModel) {
+    public init(model: RuleEditorModel, outline: ContextOutlineModel, onShowContexts: @escaping () -> Void) {
         self.model = model
+        self.outline = outline
+        self.onShowContexts = onShowContexts
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: CASpacing.m.value) {
             toolbar
+            ringStrip
             ForEach(model.alerts, id: \.self) { alert in
                 SourceAlertBanner(alert: alert)
             }
@@ -44,7 +58,7 @@ public struct RulesPaneContent: View {
                 CAAlertBanner(title: "Could not change the rule", message: error,
                               actionTitle: "Dismiss") { model.errorMessage = nil }
             }
-            tableCard
+            cards
         }
         .sheet(item: $editorRequest) { request in
             RuleEditor(model: model, draft: request.draft) { editorRequest = nil }
@@ -64,65 +78,95 @@ public struct RulesPaneContent: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
-        HStack(spacing: CASpacing.xs.value) {
+        HStack(spacing: CASpacing.s.value) {
+            Text(model.headerText)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.ca(.secondaryText))
+            Spacer(minLength: CASpacing.s.value)
+            HStack(spacing: CASpacing.xs.value) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.ca(.secondaryText))
+                    .accessibilityHidden(true)
+                TextField("Search rules", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ca(.text))
+                    .accessibilityLabel("Search rules")
+            }
+            .padding(.horizontal, CASpacing.s.value)
+            .frame(width: 220, height: 34)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ca(.panel)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ca(.border), lineWidth: 1))
             Button {
                 editorRequest = RuleEditorRequest(draft: model.newDraft(contextID: nil))
             } label: {
-                Label("Add rule", systemImage: "plus")
+                Label("New rule", systemImage: "plus")
             }
             .buttonStyle(.ca(.primary, size: .small))
             .disabled(model.contextOptions.isEmpty)
-            Button("Edit") { edit(model.selectedID) }
-                .buttonStyle(.ca(.inverted, size: .small))
-                .disabled(model.selectedID == nil)
-            Button("Remove") { confirmRemoval(model.selectedID) }
-                .buttonStyle(.ca(.inverted, size: .small))
-                .disabled(model.selectedID == nil)
-            Spacer(minLength: CASpacing.s.value)
         }
     }
 
-    // MARK: Table
+    // MARK: Ring strip
 
-    private var tableCard: some View {
-        let rows = model.rows
-        return CACard {
-            VStack(alignment: .leading, spacing: 0) {
-                RuleTableHeader()
-                if rows.isEmpty {
-                    emptyState
+    @ViewBuilder
+    private var ringStrip: some View {
+        let entries = outline.ringEntries(limit: ringStripLimit)
+        if !entries.visible.isEmpty {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: CASpacing.s.value), count: 3),
+                      spacing: CASpacing.s.value) {
+                ForEach(entries.visible) { RingCard(entry: $0) }
+            }
+            if !entries.overflow.isEmpty {
+                Button("+\(entries.overflow.count) more contexts", action: onShowContexts)
+                    .buttonStyle(.ca(.secondary, size: .small))
+                    .help("Show all contexts")
+            }
+        }
+    }
+
+    // MARK: Cards
+
+    private var cards: some View {
+        let rows = model.filteredRows(query: query)
+        return Group {
+            if model.rows.isEmpty {
+                emptyState(model.contextOptions.isEmpty
+                           ? "Add a context first, then add rules that point to it."
+                           : "No rules yet. Add one for each piece of evidence, such as a Wi-Fi network or a monitor.")
+            } else if rows.isEmpty {
+                emptyState("No rules match “\(query)”.")
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: CASpacing.s.value, alignment: .top)],
+                          alignment: .leading, spacing: CASpacing.s.value) {
+                    ForEach(rows) { row in
+                        RuleCard(
+                            row: row,
+                            isSelected: model.selectedID == row.id,
+                            focus: $focusedCard,
+                            onSelect: { model.selectedID = row.id },
+                            onEdit: { edit(row.id) },
+                            onRemove: { pendingRemoval = row },
+                            enabled: Binding(get: { row.enabled }, set: { model.setEnabled($0, for: row.id) }),
+                            negate: Binding(get: { row.negate }, set: { model.setNegate($0, for: row.id) })
+                        )
+                    }
                 }
-                ForEach(rows) { row in
-                    Rectangle()
-                        .fill(Color.caBorder)
-                        .frame(height: 1)
-                    RuleRowView(
-                        row: row,
-                        isSelected: model.selectedID == row.id,
-                        onSelect: { model.selectedID = row.id },
-                        onEdit: { edit(row.id) },
-                        onRemove: { pendingRemoval = row },
-                        enabled: Binding(get: { row.enabled }, set: { model.setEnabled($0, for: row.id) }),
-                        negate: Binding(get: { row.negate }, set: { model.setNegate($0, for: row.id) })
-                    )
-                }
-                if !rows.isEmpty {
-                    StatusLegend()
-                        .padding(.top, CASpacing.s.value)
+                .onChange(of: focusedCard) { _, id in
+                    if let id { model.selectedID = id }
                 }
             }
         }
     }
 
-    private var emptyState: some View {
+    private func emptyState(_ text: String) -> some View {
         VStack(spacing: CASpacing.s.value) {
             Image(systemName: MainPane.rules.systemImage)
                 .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color(CAColorToken.mediumBlue))
-            Text(model.contextOptions.isEmpty
-                 ? "Add a context first, then add rules that point to it."
-                 : "No rules yet. Add one for each piece of evidence, such as a Wi-Fi network or a monitor.")
-                .foregroundStyle(Color.caSecondaryText)
+                .foregroundStyle(Color.ca(.accent))
+            Text(text)
+                .foregroundStyle(Color.ca(.secondaryText))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -133,159 +177,203 @@ public struct RulesPaneContent: View {
         guard let ruleID, let draft = model.draft(for: ruleID) else { return }
         editorRequest = RuleEditorRequest(draft: draft)
     }
-
-    private func confirmRemoval(_ ruleID: UUID?) {
-        guard let ruleID else { return }
-        pendingRemoval = model.rows.first { $0.id == ruleID }
-    }
 }
 
-/// Column widths shared by the header and the rows.
-private enum RuleColumn {
-    static let status: Double = 16
-    static let context: Double = 130
-    static let confidence: Double = 90
-    static let negate: Double = 56
-    static let enabled: Double = 48
-}
+/// One context of the strip: confidence ring, name and status line; the active context is highlighted.
+private struct RingCard: View {
+    let entry: ContextRingEntry
 
-private struct RuleTableHeader: View {
     var body: some View {
+        let highlighted = entry.state == .active || entry.state == .forced
         HStack(spacing: CASpacing.s.value) {
-            Color.clear.frame(width: RuleColumn.status, height: 1)
-            Text("RULE").frame(maxWidth: .infinity, alignment: .leading)
-            Text("CONTEXT").frame(width: RuleColumn.context, alignment: .leading)
-            Text("CONFIDENCE").frame(width: RuleColumn.confidence, alignment: .trailing)
-            Text("NEGATE").frame(width: RuleColumn.negate, alignment: .center)
-            Text("ON").frame(width: RuleColumn.enabled, alignment: .center)
+            ConfidenceRing(value: entry.confidence, tint: Color.caTint(entry.iconColor),
+                           spec: .mainStrip, accessibilityLabel: entry.accessibilityLabel)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.name)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.ca(.text))
+                    .lineLimit(1)
+                Text(entry.statusText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.ca(highlighted ? .accentText : .secondaryText))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
         }
-        .font(.system(size: 10, weight: .semibold))
-        .tracking(0.6)
-        .foregroundStyle(Color.caSecondaryText)
-        .padding(.horizontal, CASpacing.xs.value)
+        .padding(.horizontal, CASpacing.s.value)
         .padding(.vertical, CASpacing.xs.value)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(Color.ca(highlighted ? .accentSoft : .panel)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder(Color.ca(highlighted ? .accentSoftBorder : .border), lineWidth: 1))
     }
 }
 
-/// One rule: status dot, description with type, context, confidence, negate checkbox and enable switch.
-private struct RuleRowView: View {
+/// One rule as a card: type tile, title with target, status badge, object chips, confidence bar and
+/// enable switch. Click selects, double-click or Return edits, Delete removes.
+private struct RuleCard: View {
     let row: RuleRow
     let isSelected: Bool
+    var focus: FocusState<UUID?>.Binding
     let onSelect: () -> Void
     let onEdit: () -> Void
     let onRemove: () -> Void
     @Binding var enabled: Bool
     @Binding var negate: Bool
 
+    private var isFocused: Bool { focus.wrappedValue == row.id }
+
+    private var tint: Color {
+        row.matchState == .matching ? row.contextColor.map { Color.caTint($0) } ?? Color.ca(.accent) : Color.ca(.switchOff)
+    }
+
     var body: some View {
-        HStack(spacing: CASpacing.s.value) {
-            MatchDot(state: row.matchState)
-                .frame(width: RuleColumn.status)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.description)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(row.enabled ? Color.caText : Color.caSecondaryText)
-                    .lineLimit(1)
-                HStack(spacing: CASpacing.xxs.value) {
-                    if row.alert != nil {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color(CAColorToken.orange))
-                    }
-                    Text(row.typeTitle)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        VStack(alignment: .leading, spacing: CASpacing.s.value) {
+            header
+            if !row.chips.isEmpty {
+                ChipFlow(spacing: 6) {
+                    ForEach(Array(row.chips.enumerated()), id: \.offset) { Chip($0.element) }
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(Color.caSecondaryText)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: CASpacing.xs.value) {
-                Circle()
-                    .fill(row.contextColor.map { Color($0) } ?? Color.caCaption)
-                    .frame(width: 10, height: 10)
-                Text(row.contextName)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.caText)
-                    .lineLimit(1)
+            HStack(spacing: CASpacing.s.value) {
+                ConfidenceBar(value: row.confidence, tint: tint)
+                Toggle("Enabled", isOn: $enabled)
+                    .toggleStyle(.caSwitch)
+                    .labelsHidden()
+                    .accessibilityLabel("\(row.secondaryText) enabled")
             }
-            .frame(width: RuleColumn.context, alignment: .leading)
-            Text(row.confidenceText)
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color.caSecondaryText)
-                .frame(width: RuleColumn.confidence, alignment: .trailing)
-            Toggle("Negate", isOn: $negate)
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-                .help("Match when the evidence is absent")
-                .frame(width: RuleColumn.negate)
-            Toggle("Enabled", isOn: $enabled)
-                .toggleStyle(.caSwitch)
-                .labelsHidden()
-                .frame(width: RuleColumn.enabled)
         }
-        .padding(.horizontal, CASpacing.xs.value)
-        .frame(minHeight: 52)
-        .background(
-            RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
-                .fill(isSelected ? Color.caSelection.opacity(0.7) : .clear)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 13)
+        .background(shape.fill(Color.ca(row.enabled ? .panel : .panelSunken)))
+        .overlay(
+            shape.strokeBorder(
+                isFocused || isSelected ? Color.ca(.accent) : Color.ca(.border),
+                style: StrokeStyle(lineWidth: isFocused ? 2 : 1,
+                                   dash: row.enabled || isSelected || isFocused ? [] : [4, 3])
+            )
         )
-        .contentShape(Rectangle())
+        .contentShape(shape)
         .onTapGesture(count: 2) { onEdit() }
         .simultaneousGesture(TapGesture().onEnded { onSelect() })
+        .focusable()
+        .focused(focus, equals: row.id)
+        .focusEffectDisabled()  // the 2 pt accent outline above is the visible focus indication
+        .onKeyPress(.return) { onEdit(); return .handled }
+        .onKeyPress(.delete) { onRemove(); return .handled }
         .contextMenu {
             Button("Edit…", action: onEdit)
+            Button(row.negate ? "Match when present" : "Negate") { negate.toggle() }
             Button(row.enabled ? "Disable" : "Enable") { enabled.toggle() }
             Divider()
             Button("Remove…", role: .destructive, action: onRemove)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(row.description), \(row.contextName), \(row.confidenceText), \(MatchDot.title(row.matchState))")
+        .accessibilityLabel(row.accessibilityLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
-}
 
-/// Live match state: filled blue = matching, gray ring = not matching, orange = unknown, dashed = disabled.
-private struct MatchDot: View {
-    let state: RuleMatchState
-
-    static func title(_ state: RuleMatchState) -> String {
-        switch state {
-        case .matching: "Matching"
-        case .notMatching: "Not matching"
-        case .unknown: "Unknown"
-        case .disabled: "Disabled"
-        }
-    }
-
-    var body: some View {
-        ZStack {
-            switch state {
-            case .matching:
-                Circle().fill(Color(CAColorToken.blue))
-            case .notMatching:
-                Circle().strokeBorder(Color(CAColorToken.lightGray), lineWidth: 2)
-            case .unknown:
-                Circle().fill(Color(CAColorToken.orange))
-            case .disabled:
-                Circle().strokeBorder(Color.caCaption, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
-            }
-        }
-        .frame(width: 10, height: 10)
-        .help(Self.title(state))
-    }
-}
-
-private struct StatusLegend: View {
-    var body: some View {
-        HStack(spacing: CASpacing.m.value) {
-            ForEach([RuleMatchState.matching, .notMatching, .unknown, .disabled], id: \.self) { state in
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: row.systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(row.matchState == .matching ? tint : Color.ca(.secondaryText))
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(row.matchState == .matching ? tint.opacity(0.18) : Color.ca(.separator)))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: CASpacing.xxs.value) {
-                    MatchDot(state: state)
-                    Text(MatchDot.title(state))
+                    if row.alert != nil {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Color.ca(.warningLink))
+                    }
+                    Text(row.secondaryText)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.ca(row.enabled ? .text : .secondaryText))
+                        .lineLimit(1)
                 }
+                Text(row.targetText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.ca(.secondaryText))
+                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            StatusBadge(state: row.matchState, text: row.statusBadge)
         }
-        .font(.system(size: 12))
-        .foregroundStyle(Color.caCaption)
+    }
+}
+
+/// Pill with the match state: shape glyph plus text (never colour alone); matching uses accent colours.
+private struct StatusBadge: View {
+    let state: RuleMatchState
+    let text: String
+
+    var body: some View {
+        let matching = state == .matching
+        HStack(spacing: 5) {
+            StatusDot(state: state, size: 8)
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+        }
+        .foregroundStyle(Color.ca(matching ? .accentText : .secondaryText))
+        .padding(.horizontal, CASpacing.xs.value)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(Color.ca(matching ? .accentSoft : .panelSunken)))
+        .overlay(Capsule().strokeBorder(Color.ca(matching ? .accentSoftBorder : .border), lineWidth: 1))
+    }
+}
+
+/// Thin confidence bar: the filled part is `value` of the width.
+private struct ConfidenceBar: View {
+    let value: Double
+    let tint: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.ca(.ringTrack))
+                Capsule().fill(tint).frame(width: proxy.size.width * CARingSpec.clamped(value))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Left-to-right layout that wraps its children onto new lines.
+private struct ChipFlow: Layout {
+    var spacing: Double
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width ?? .infinity, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let placed = arrange(width: bounds.width, subviews: subviews)
+        for (subview, origin) in zip(subviews, placed.origins) {
+            subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+        }
+    }
+
+    private func arrange(width: Double, subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
+        var origins: [CGPoint] = []
+        var x = 0.0, y = 0.0, lineHeight = 0.0, maxX = 0.0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            origins.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            maxX = max(maxX, x - spacing)
+            lineHeight = max(lineHeight, size.height)
+        }
+        return (CGSize(width: maxX, height: y + lineHeight), origins)
     }
 }
 

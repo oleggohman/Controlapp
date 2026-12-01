@@ -27,6 +27,18 @@ enum SceneRegistry {
                 .frame(width: 1040, height: 760)
             )
         }),
+        ("main-window-rules", {
+            AnyView(
+                MainWindow(
+                    coordinator: PreviewFixtures.makeCoordinator(),
+                    loginItems: PreviewFixtures.makeLoginItemService(),
+                    updates: PreviewFixtures.makeUpdatesModel(),
+                    selection: .rules,
+                    versionText: PreviewFixtures.versionText
+                )
+                .frame(width: 1040, height: 900)
+            )
+        }),
         ("general", {
             let model = GeneralSettingsModel(
                 coordinator: PreviewFixtures.makeCoordinator(),
@@ -72,13 +84,14 @@ enum SceneRegistry {
             return AnyView(ContextEditor(model: model, draft: draft) {})
         }),
         ("rules", {
-            let model = RuleEditorModel(coordinator: PreviewFixtures.makeCoordinator())
+            let coordinator = PreviewFixtures.makeCoordinator()
+            let model = RuleEditorModel(coordinator: coordinator)
             model.selectedID = model.rows.first(where: { $0.contextName == "Work" })?.id
             return AnyView(
-                RulesPaneContent(model: model)
+                RulesPaneContent(model: model, outline: ContextOutlineModel(coordinator: coordinator), onShowContexts: {})
                     .padding(CASpacing.xl.value)
                     .frame(width: 860)
-                    .background(Color.caSecondarySurface)
+                    .background(Color.ca(.windowBackground))
             )
         }),
         ("rule-editor", {
