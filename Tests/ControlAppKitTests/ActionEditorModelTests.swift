@@ -743,21 +743,37 @@ struct ActionCardTests {
         try #require(makeModel([action], applications: applications).rows.first)
     }
 
+    /// (type, objects, expected chips) for `chipsPerType`.
+    nonisolated static let chipCases: [(ActionType, [[String: String]], [String])] = [
+        (.openURL, [["url": "https://intranet.example.com/start?x=1"]], ["intranet.example.com"]),
+        // No host: the raw text.
+        (.openURL, [["url": "notes"]], ["notes"]),
+        // Several objects of a non-app type: one chip each, in order.
+        (.openURL, [["url": "https://a.example.com"], ["url": "https://b.example.com"]],
+         ["a.example.com", "b.example.com"]),
+        (.desktopBackground, [["path": "~/Pictures/Beach.heic"]], ["Beach.heic"]),
+        (.speak, [["text": "Welcome home"]], ["“Welcome home”"]),
+        // An empty text gives no empty quotes.
+        (.speak, [["text": "", "voice": "Alex"]], []),
+        (.notification, [["title": "Arrived"]], ["“Arrived”"]),
+        (.mute, [["state": "on"]], ["Output muted"]),
+        (.mute, [["state": "off"]], ["Output unmuted"]),
+        (.mute, [["state": "toggle"]], ["Mute toggled"]),
+        (.wifiPower, [["state": "off"]], ["Wi-Fi off"]),
+        (.wifiPower, [["state": "on"]], ["Wi-Fi on"]),
+        (.shellScript, [["command": "/usr/local/bin/backup.sh --full\nexit"]], ["/usr/local/bin/backup.sh --full"]),
+        (.shellScript, [["command": String(repeating: "x", count: 45)]], [String(repeating: "x", count: 40) + "…"]),
+        (.appleScript, [["script": "tell application \"Finder\" to activate\nend"]],
+         ["tell application \"Finder\" to activate"]),
+    ]
+
     @Test("chips name the objects of each action type and never show a bundle ID",
-          arguments: [
-            (ActionType.openURL, ["url": "https://intranet.example.com/start?x=1"], "intranet.example.com"),
-            (.desktopBackground, ["path": "~/Pictures/Beach.heic"], "Beach.heic"),
-            (.speak, ["text": "Welcome home"], "“Welcome home”"),
-            (.notification, ["title": "Arrived"], "“Arrived”"),
-            (.mute, ["state": "on"], "Output muted"),
-            (.mute, ["state": "off"], "Output unmuted"),
-            (.mute, ["state": "toggle"], "Mute toggled"),
-            (.wifiPower, ["state": "off"], "Wi-Fi off"),
-            (.shellScript, ["command": "/usr/local/bin/backup.sh --full\nexit"], "/usr/local/bin/backup.sh --full"),
-          ])
-    func chipsPerType(type: ActionType, object: [String: String], expected: String) throws {
-        let action = ActionItem(type: type, objects: [object], contextID: home.id)
-        #expect(try row(action).chips == [expected])
+          arguments: ActionCardTests.chipCases)
+    func chipsPerType(type: ActionType, objects: [[String: String]], expected: [String]) throws {
+        let action = ActionItem(type: type, objects: objects, contextID: home.id)
+        let chips = try row(action).chips
+        #expect(chips == expected)
+        BundleIDVisibility.assertNone(in: chips)
     }
 
     @Test("open and quit actions list one chip per app by display name")
@@ -788,10 +804,20 @@ struct ActionCardTests {
     }
 
     @Test("the subtitle names the context and the delay",
-          arguments: [(0.0, "Home"), (5.0, "Home · after 5 s"), (90.0, "Home · after 1 min 30 s")])
+          arguments: [(0.0, "Home"), (5.0, "Home · after 5 s"), (90.0, "Home · after 1 min 30 s"),
+                      (-1.0, "Home · invalid delay")])
     func subtitle(delay: TimeInterval, expected: String) throws {
         let action = ActionItem(type: .pauseMusic, objects: [[:]], contextID: home.id, delay: delay)
         #expect(try row(action).subtitleText == expected)
+    }
+
+    @Test("the delay suffix follows the context name in the subtitle",
+          arguments: [(0.0, ""), (5.0, " · after 5 s"), (-1.0, " · invalid delay")])
+    func delaySuffix(delay: TimeInterval, expected: String) throws {
+        let action = ActionItem(type: .pauseMusic, objects: [[:]], contextID: home.id, delay: delay)
+        let row = try row(action)
+        #expect(row.delaySuffixText == expected)
+        #expect(row.subtitleText == row.contextName + expected)
     }
 
     @Test("the card title is the type title, or the description the user wrote")
@@ -821,6 +847,41 @@ struct ActionCardTests {
         #expect(try row(action).accessibilityLabel == "Speak text, “Hi”, Home, after 5 s, On arrival, enabled")
         let off = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, enabled: false)
         #expect(try row(off).accessibilityLabel == "Speak text, “Hi”, Home, On arrival, off")
+    }
+
+    @Test("VoiceOver says 'On leaving' for departure actions and names an invalid delay")
+    func accessibilityLabelDepartureAndInvalidDelay() throws {
+        let leaving = ActionItem(type: .speak, objects: [["text": "Bye"]], contextID: home.id, when: .departure)
+        #expect(try row(leaving).accessibilityLabel == "Speak text, “Bye”, Home, On leaving, enabled")
+        let invalid = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, delay: -1)
+        #expect(try row(invalid).accessibilityLabel == "Speak text, “Hi”, Home, invalid delay, On arrival, enabled")
+    }
+
+    // MARK: Application tiles
+
+    @Test("open/quit tiles follow the draft rows by display name and icon location; blank rows are placeholders")
+    func applicationTiles() async throws {
+        let installed = [InstalledApplication(bundleID: "us.zoom.xos", name: "zoom.us",
+                                              url: URL(fileURLWithPath: "/Applications/zoom.us.app"))]
+        let apps = ApplicationCatalog(enumerator: FixedApplicationEnumerator(installed), lookup: FixedApplicationLookup())
+        await apps.refresh()
+        let model = try makeModel([], applications: apps)
+        var draft = ActionDraft(type: .openApplication, contextID: home.id)
+        draft.rows = [["bundleID": "us.zoom.xos", "name": "Zoom"], [:], ["bundleID": "com.example.gone"]]
+        let tiles = model.applicationTiles(in: draft)
+        #expect(tiles.map(\.id) == draft.rowIDs)
+        #expect(tiles.map(\.title) == ["zoom.us", nil, ApplicationCatalog.unknownName])
+        #expect(tiles.map(\.isPlaceholder) == [false, true, false])
+        #expect(tiles.map { $0.url?.lastPathComponent } == ["zoom.us.app", nil, nil])
+        BundleIDVisibility.assertNone(in: tiles.compactMap(\.title))
+    }
+
+    @Test("types that take no application have no tiles")
+    func applicationTilesOtherTypes() throws {
+        let model = try makeModel([])
+        var draft = ActionDraft(type: .openURL, contextID: home.id)
+        draft.parameter = ["url": "https://example.com"]
+        #expect(model.applicationTiles(in: draft).isEmpty)
     }
 
     // MARK: Filters

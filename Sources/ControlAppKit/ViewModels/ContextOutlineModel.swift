@@ -54,6 +54,12 @@ public struct ContextRingEntry: Identifiable, Hashable, Sendable {
     public var statusText: String
     /// E.g. "Office, confidence 97 percent, active".
     public var accessibilityLabel: String
+
+    /// Tooltip: the ancestor path and the status, e.g. "Work › Office · Active now · forced" (tells apart
+    /// contexts with the same name under different parents).
+    public var helpText: String {
+        "\(title) · \(statusText)"
+    }
 }
 
 /// Ring entries split at a display limit; both parts keep pre-order.
@@ -128,8 +134,8 @@ public struct ContextDraft: Hashable, Sendable {
 public final class ContextOutlineModel {
     /// Indent per tree level in points.
     public static let indentStep: Double = 20
-    /// Icon colours offered by the editor: palette tokens that stay visible on white, pale-blue and the
-    /// dark-blue sidebar / dark appearance (so no white, light grays, dark-blue or muted-blue).
+    /// Icon colours offered by the editor: palette tokens that stay visible on the light and dark panels
+    /// (so no white, light grays, dark-blue or muted-blue).
     public static let iconColorOptions: [CAColorToken] = [
         .blue, .purple, .pink, .red, .orange, .mediumBlue, .lightBlue, .mediumGray, .darkMutedGray,
     ]

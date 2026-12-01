@@ -21,7 +21,8 @@ public struct MenuBarForceEntry: Identifiable, Hashable, Sendable {
 @MainActor
 @Observable
 public final class MenuBarModel {
-    /// SF Symbol shown in the menu bar.
+    /// SF Symbol of the app icon's glyph. The menu bar itself shows a dot in the active context's colour
+    /// (see `MenuBarLabel`).
     public static let iconSystemName = "switch.2"
     /// Indent per tree level in the force submenu.
     public static let indentUnit = "    "

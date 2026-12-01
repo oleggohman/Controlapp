@@ -173,8 +173,13 @@ public struct ActionRow: Identifiable, Hashable, Sendable {
 
     /// Context plus delay, e.g. "Home · after 5 s".
     public var subtitleText: String {
-        if delayText == "None" { return contextName }
-        return delayText == "Invalid" ? "\(contextName) · invalid delay" : "\(contextName) · after \(delayText)"
+        contextName + delaySuffixText
+    }
+
+    /// The part of `subtitleText` after the context name: "", " · after 5 s" or " · invalid delay".
+    public var delaySuffixText: String {
+        if delayText == "None" { return "" }
+        return delayText == "Invalid" ? " · invalid delay" : " · after \(delayText)"
     }
 
     /// One VoiceOver label for the whole card, e.g. "Speak text, “Hi”, Home, after 5 s, On arrival, enabled".
@@ -417,11 +422,7 @@ public final class ActionEditorModel {
     private func chips(for action: ActionItem) -> [String] {
         let objects = action.objects.filter { !Self.isBlank($0) }
         func value(_ object: [String: String], _ key: String) -> String { Self.trimmed(object[key]) }
-        func firstLine(_ text: String) -> String {
-            let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-            let trimmed = Self.trimmed(line)
-            return trimmed.count > 40 ? String(trimmed.prefix(40)) + "…" : trimmed
-        }
+        func firstLine(_ text: String) -> String { CardChip.shortened(text) }
         let texts: [String]
         switch action.type {
         case .openApplication, .quitApplication:
@@ -717,6 +718,17 @@ public final class ActionEditorModel {
     /// The display name of an app row: installed app, workspace lookup, stored `name`, else "Unknown application".
     public func displayName(of object: [String: String]) -> String {
         displayText.displayName(of: object)
+    }
+
+    /// One tile per draft row for open/quit application: the app's display name and icon location, or the
+    /// "Add application" placeholder for a blank row. Empty for other types.
+    public func applicationTiles(in draft: ActionDraft) -> [ApplicationTile] {
+        guard ActionTypeInfo.info(for: draft.type)?.isApplication == true else { return [] }
+        return zip(draft.rowIDs, draft.rows).map { id, object in
+            Self.isBlank(object)
+                ? ApplicationTile(id: id, title: nil, url: nil)
+                : ApplicationTile(id: id, title: displayName(of: object), url: applicationURL(of: object))
+        }
     }
 
     /// Location of an app row's application (for its icon), nil when the app is not installed or the row is blank.

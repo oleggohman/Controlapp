@@ -1204,10 +1204,105 @@ struct RuleEditorModelTests {
         ])
     }
 
+    @Test("a description the user wrote is the card title, with the type title underneath")
+    func cardTitleFromDescription() throws {
+        let rules = [
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id, confidence: 0.9,
+                 description: "Living room"),
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id, confidence: 0.9),
+            Rule(type: .power, objects: [["source": "ac"]], contextID: work.id, confidence: 0.5,
+                 description: "Desk charger", negate: true),
+            // The generated summary saved as the description is not the user's own text.
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"], ["ssid": "Guest"]], contextID: home.id,
+                 confidence: 0.9, description: "Wi-Fi: HomeNet, Guest"),
+        ]
+        let (_, model) = try makeModel(rules: rules)
+        #expect(model.rows.map(\.title) == ["Living room", "Wi-Fi network", "Desk charger", "Wi-Fi network"])
+        #expect(model.rows.map(\.subtitleText) == [
+            "Wi-Fi network → Home · 90%",
+            "→ Home · 90%",
+            "Power source · negated → Work · 50%",
+            "→ Home · 90%",
+        ])
+    }
+
+    @Test("the accessibility label starts with the user's description, then the type title")
+    func cardAccessibilityLabelWithDescription() throws {
+        let rules = [Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id, confidence: 0.9,
+                          description: "Living room", enabled: false)]
+        let (_, model) = try makeModel(rules: rules)
+        #expect(model.rows.first?.accessibilityLabel
+                == "Living room, Wi-Fi network, HomeNet, points to Home, confidence 90%, Off")
+    }
+
+    @Test("rule chips keep only the first line and cut long text at 40 characters with an ellipsis")
+    func chipsShortened() throws {
+        let long = String(repeating: "a", count: 45)
+        let rules = [
+            Rule(type: .shellScript, objects: [["command": "  ping -c1 intranet\n  echo done"]], contextID: home.id),
+            Rule(type: .hostAvailability, objects: [["host": long]], contextID: home.id),
+            Rule(type: .hostAvailability, objects: [["host": String(repeating: "b", count: 40)]], contextID: home.id),
+        ]
+        let (_, model) = try makeModel(rules: rules)
+        #expect(model.rows.map(\.chips) == [
+            ["ping -c1 intranet"],
+            [String(repeating: "a", count: 40) + "…"],
+            [String(repeating: "b", count: 40)],
+        ])
+    }
+
+    @Test("a time range whose start equals its end covers the whole day and reads 'all day' on its chip")
+    func allDayTimeChip() throws {
+        let rules = [Rule(type: .timeOfDay,
+                          objects: [["day": "weekend", "start": "00:00", "end": "00:00"],
+                                    ["day": "weekday", "start": "09:00", "end": "12:00"]],
+                          contextID: home.id)]
+        let (_, model) = try makeModel(rules: rules)
+        let weekends = try #require(RuleTypeInfo.dayChoices.first { $0.value == "weekend" }).title
+        #expect(model.rows.first?.chips == ["\(weekends) · all day", "Weekdays 09:00–12:00"])
+    }
+
+    // MARK: Application tiles
+
+    @Test("app tiles follow the draft rows: names and icon locations; a blank row is the placeholder")
+    func applicationTiles() async throws {
+        let apps = await catalog([("us.zoom.xos", "zoom.us")])
+        let (_, model) = try makeModel(applications: apps)
+        let rules = draft(.microphoneInUse, rows: [zoom, [:], ["bundleID": "com.example.gone"], ["name": "No ID"]])
+        let tiles = model.applicationTiles(in: rules)
+        #expect(tiles.map(\.id) == rules.rowIDs)
+        #expect(tiles.map(\.title) == ["zoom.us", nil, ApplicationCatalog.unknownName, nil])
+        #expect(tiles.map(\.isPlaceholder) == [false, true, false, true])
+        #expect(tiles.first?.url?.lastPathComponent == "zoom.us.app")
+        #expect(tiles.dropFirst().allSatisfy { $0.url == nil })
+        BundleIDVisibility.assertNone(in: tiles.compactMap(\.title))
+    }
+
+    @Test("types without an application field have no app tiles")
+    func applicationTilesOtherTypes() throws {
+        let (_, model) = try makeModel()
+        #expect(model.applicationTiles(in: draft(.wifiSSID, ["ssid": "HomeNet"])).isEmpty)
+    }
+
+    @Test("app issues are listed once each, the row-list issue last")
+    func applicationIssuesDeduplicated() throws {
+        let (_, model) = try makeModel()
+        let blanks = draft(.runningApplication, rows: [[:], [:]])
+        let rowIssue = try #require(model.visibleIssues(row: 0, in: blanks, showingAll: true).first)
+        #expect(model.applicationIssues(in: blanks, showingAll: true) == [rowIssue])
+        #expect(model.applicationIssues(in: blanks, showingAll: false).isEmpty)
+
+        let none = draft(.runningApplication, rows: [])
+        let listIssue = try #require(model.visibleIssue(for: RuleValidationIssue.rowsField, row: nil, in: none,
+                                                        showingAll: false))
+        #expect(model.applicationIssues(in: none, showingAll: false) == [listIssue])
+        #expect(model.applicationIssues(in: draft(.runningApplication, rows: [zoom]), showingAll: true).isEmpty)
+    }
+
     @Test("every rule type has an SF Symbol; rows carry it, unknown types a generic one")
     func systemImages() throws {
         for info in RuleTypeInfo.catalog {
-            #expect(!info.systemImage.isEmpty)
+            #expect(info.systemImage.isEmpty == false)
             #expect(NSImage(systemSymbolName: info.systemImage, accessibilityDescription: nil) != nil,
                     "\(info.type.rawValue): \(info.systemImage)")
         }

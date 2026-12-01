@@ -236,6 +236,8 @@ public struct RuleRow: Identifiable, Hashable, Sendable {
     public var typeTitle: String
     /// The rule's description, or a summary of its objects when empty (e.g. "Wi-Fi: Home, Home-5G").
     public var description: String
+    /// The description the user wrote; nil when there is none or it is only the generated summary.
+    public var userDescription: String?
     public var contextName: String
     public var contextColor: CAColorToken?
     public var confidence: Double
@@ -259,9 +261,22 @@ public struct RuleRow: Identifiable, Hashable, Sendable {
         "→ \(contextName) · \(confidenceText)"
     }
 
-    /// One VoiceOver label for the whole card, e.g. "Wi-Fi network, HomeNet, points to Home, confidence 90%, Matching".
+    /// Card title: the description the user wrote, else the type title (`secondaryText`).
+    public var title: String {
+        userDescription ?? secondaryText
+    }
+
+    /// Line under the card title: the target, preceded by the type title when the title is the user's
+    /// description ("Wi-Fi network → Home · 90%").
+    public var subtitleText: String {
+        userDescription == nil ? targetText : "\(secondaryText) \(targetText)"
+    }
+
+    /// One VoiceOver label for the whole card, e.g. "Wi-Fi network, HomeNet, points to Home, confidence 90%, Matching";
+    /// the user's description comes first when there is one.
     public var accessibilityLabel: String {
-        ([secondaryText] + chips + ["points to \(contextName)", "confidence \(confidenceText)", statusBadge])
+        ([userDescription, secondaryText].compactMap { $0 } + chips
+            + ["points to \(contextName)", "confidence \(confidenceText)", statusBadge])
             .joined(separator: ", ")
     }
 
@@ -428,10 +443,13 @@ public final class RuleEditorModel {
         let enabledSources = coordinator.settings.enabledSources
         return coordinator.rules.map { rule in
             let context = tree.context(rule.contextID)
+            let summary = summary(type: rule.type, objects: rule.objects)
+            let stored = storedDescription(of: rule)
             return RuleRow(
                 id: rule.id,
                 typeTitle: RuleTypeInfo.info(for: rule.type)?.title ?? rule.type.rawValue,
-                description: storedDescription(of: rule) ?? summary(type: rule.type, objects: rule.objects),
+                description: stored ?? summary,
+                userDescription: stored == summary ? nil : stored,
                 contextName: context?.name ?? "Unknown context",
                 contextColor: context?.iconColor,
                 confidence: rule.confidence,
@@ -848,6 +866,34 @@ public final class RuleEditorModel {
         return coordinator.applications.application(bundleID: bundleID)?.url
     }
 
+    /// One tile per draft row for application types (running/active app, microphone): the app's display name
+    /// and icon location, or the "Add application" placeholder for a row without an app. Empty for other types.
+    public func applicationTiles(in draft: RuleDraft) -> [ApplicationTile] {
+        guard let info = RuleTypeInfo.info(for: draft.type), info.isApplication else { return [] }
+        let key = info.fields.first { $0.kind == .application }?.key ?? MicrophoneRule.bundleIDKey
+        return zip(draft.rowIDs, draft.rows).map { id, object in
+            guard !Self.trimmed(object[key]).isEmpty else { return ApplicationTile(id: id, title: nil, url: nil) }
+            return ApplicationTile(id: id, title: rowSummary(type: draft.type, object: object),
+                                   url: applicationURL(of: object))
+        }
+    }
+
+    /// The messages shown under the app tiles: every row's visible issues, then the row-list issue, each once
+    /// (several blank rows would otherwise repeat "Choose an application.").
+    public func applicationIssues(in draft: RuleDraft, showingAll: Bool) -> [String] {
+        var issues: [String] = []
+        for index in draft.rows.indices {
+            for message in visibleIssues(row: index, in: draft, showingAll: showingAll) where !issues.contains(message) {
+                issues.append(message)
+            }
+        }
+        if let listIssue = visibleIssue(for: RuleValidationIssue.rowsField, row: nil, in: draft, showingAll: showingAll),
+           !issues.contains(listIssue) {
+            issues.append(listIssue)
+        }
+        return issues
+    }
+
     /// Human-readable rule text from its objects. One object reads as a sentence ("Wi-Fi network is Home",
     /// "Slack is running"); several as a list ("Wi-Fi: Home, Home-5G"; apps without a prefix, the first two by
     /// name and the rest counted: "Zoom, Slack +1" — the table shows the type title underneath).
@@ -893,12 +939,16 @@ public final class RuleEditorModel {
         }
     }
 
-    /// Label of one object on a rule card: the row summary, time ranges without the comma ("Weekdays 09:00–12:00").
+    /// Label of one object on a rule card: the row summary cut to one short line (`CardChip.shortened`); time
+    /// ranges without the comma ("Weekdays 09:00–12:00"), and "Weekends · all day" when start equals end (the
+    /// whole day, see `TimeOfDaySource`).
     private func chipText(type: RuleType, object: [String: String]) -> String {
-        guard type == .timeOfDay else { return rowSummary(type: type, object: object) }
+        guard type == .timeOfDay else { return CardChip.shortened(rowSummary(type: type, object: object)) }
         let value = { (key: String) in Self.trimmed(object[key]) }
         let day = RuleTypeInfo.dayChoices.first { $0.value == value("day").lowercased() }?.title ?? value("day")
-        return "\(day) \(value("start"))–\(value("end"))"
+        let start = value("start"), end = value("end")
+        if !start.isEmpty, start == end { return "\(day) · all day" }
+        return "\(day) \(start)–\(end)"
     }
 
     /// One row as a sentence, e.g. "Wi-Fi network is HomeNet".

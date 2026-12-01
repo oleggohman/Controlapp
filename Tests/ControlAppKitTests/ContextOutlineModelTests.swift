@@ -174,6 +174,19 @@ struct ContextOutlineModelTests {
         #expect(rings[home.id]?.state == .aboveThreshold)
     }
 
+    @Test("an active parent wins over its own above-threshold confidence")
+    func ringActiveParentBeatsThreshold() async throws {
+        let (harness, model) = try makeEvaluatingModel(rules: [keyed("w", work.id, confidence: 0.9)], threshold: 0.75)
+        harness.source.matchingKeys = ["w"]
+        await harness.coordinator.tick()
+        try #require(entries(model)[work.id]?.state == .active)
+
+        harness.coordinator.forceContext(officeID)
+        let workRing = try #require(entries(model)[work.id])
+        #expect(workRing.confidence >= 0.75, "Work still scores above the threshold")
+        #expect(workRing.state == .activeParent)
+    }
+
     @Test("confidence at the threshold counts as above it, like the switching engine")
     func ringThresholdBoundary() async throws {
         let (harness, model) = try makeEvaluatingModel(
@@ -251,12 +264,25 @@ struct ContextOutlineModelTests {
         #expect(rings[officeID]?.accessibilityLabel.hasPrefix("Office, confidence ") == true)
         #expect(rings[officeID]?.accessibilityLabel.hasSuffix(" percent, forced") == true)
         #expect(rings[work.id]?.accessibilityLabel.hasSuffix(" percent, active parent") == true)
+    }
 
-        let (aboveHarness, aboveModel) = try makeEvaluatingModel(
+    @Test("the accessibility label names the above-threshold state")
+    func ringAccessibilityLabelAbove() async throws {
+        let (harness, model) = try makeEvaluatingModel(
             rules: [keyed("h", home.id, confidence: 0.97), keyed("w", work.id, confidence: 0.8)], threshold: 0.75)
-        aboveHarness.source.matchingKeys = ["h", "w"]
-        await aboveHarness.coordinator.tick()
-        #expect(entries(aboveModel)[work.id]?.accessibilityLabel == "Work, confidence 80 percent, above threshold")
+        harness.source.matchingKeys = ["h", "w"]
+        await harness.coordinator.tick()
+        #expect(entries(model)[work.id]?.accessibilityLabel == "Work, confidence 80 percent, above threshold")
+    }
+
+    @Test("the help text gives the ancestor path and the status, so equal names stay apart")
+    func ringHelpText() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.forceContext(officeID)
+        let rings = entries(model)
+        #expect(rings[officeID]?.helpText == "Work › Office · Active now · forced")
+        #expect(rings[deskID]?.helpText == "Work › Office › Desk · 0 rules · below threshold")
+        #expect(rings[home.id]?.helpText == "Home · 0 rules · below threshold")
     }
 
     // MARK: Rings: empty states
@@ -329,15 +355,15 @@ struct ContextOutlineModelTests {
 
     @Test("several active contexts are listed in pre-order, comma-separated")
     func activeSummaryMultiple() async throws {
-        // Stored order puts Desk first; the summary still follows the outline (Home, then Work › Office › Desk).
+        // Stored order puts Desk before Home; the summary follows the outline (Home, then Work › Office › Desk).
         let (harness, model) = try makeEvaluatingModel(
-            contexts: [desk, office, work, home],
+            contexts: [desk, home, office, work],
             rules: [keyed("h", home.id, confidence: 0.95), keyed("d", deskID, confidence: 0.95)],
             threshold: 0.9, multiple: true)
         harness.source.matchingKeys = ["h", "d"]
         await harness.coordinator.tick()
         try #require(harness.coordinator.activeContextIDs == [home.id, deskID])
-        #expect(model.activeSummary == "Desk, Home · auto")
+        #expect(model.activeSummary == "Home, Desk · auto")
     }
 
     // MARK: Reparent

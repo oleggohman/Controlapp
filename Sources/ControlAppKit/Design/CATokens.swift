@@ -12,10 +12,10 @@ public struct CARGB: Hashable, Sendable {
         self.blue = blue
     }
 
-    /// Parses `#rrggbb` or `rrggbb` (any case). Unparseable input yields black.
+    /// Parses `#rrggbb` or `rrggbb` (any case). Anything else (3 or 8 digits, non-hex characters) yields black.
     public init(hex: String) {
         let digits = hex.hasPrefix("#") ? hex.dropFirst() : Substring(hex)
-        let value = UInt32(digits, radix: 16) ?? 0
+        let value = digits.count == 6 && digits.allSatisfy(\.isHexDigit) ? UInt32(digits, radix: 16) ?? 0 : 0
         self.init(
             red: UInt8((value >> 16) & 0xff),
             green: UInt8((value >> 8) & 0xff),

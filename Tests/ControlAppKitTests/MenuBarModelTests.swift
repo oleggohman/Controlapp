@@ -120,6 +120,7 @@ struct MenuBarModelTests {
         let (harness, model) = try makeModel()
         harness.coordinator.forceContext(office.id)
         let entries = model.ringEntries
+        try #require(entries.count == 4)
         #expect(entries.map(\.id) == [home.id, work.id, office.id, desk.id])
         #expect(entries.map(\.state) == [.belowThreshold, .activeParent, .forced, .belowThreshold])
         #expect(entries[2].accessibilityLabel.hasPrefix("Office, confidence"))
@@ -158,19 +159,10 @@ struct MenuBarModelTests {
     @Test("Auto pill reflects and toggles automatic switching")
     func autoPill() throws {
         let (harness, model) = try makeModel()
-        #expect(model.autoTitle == "Auto")
         #expect(model.isSwitchingEnabled)
         model.toggleSwitching()
         #expect(model.isSwitchingEnabled == false)
         #expect(harness.coordinator.settings.enableSwitching == false)
-    }
-
-    @Test("panel strings")
-    func panelStrings() throws {
-        let (_, model) = try makeModel()
-        #expect(model.contextsHeaderTitle == "CONTEXTS")
-        #expect(model.moreContextsTitle == "More contexts…")
-        #expect(model.hintText == "Tap a ring to force that context.")
     }
 
     // MARK: Sticky

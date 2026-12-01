@@ -19,19 +19,19 @@ struct CAButtonSpecTests {
         #expect(spec.hoverBackground == hover)
     }
 
-    @Test("Only panel-coloured variants draw a border when enabled", arguments: [
-        (CAButtonVariant.primary, CAPaint.clear),
-        (.secondary, .role(.border)),
-        (.inverted, .role(.border)),
-        (.invertedTransparent, .clear),
-        (.transparent, .clear),
-        (.link, .clear),
+    @Test("Border per variant: only panel-coloured variants when enabled, all but link when disabled", arguments: [
+        (CAButtonVariant.primary, CAPaint.clear, CAPaint.role(.border)),
+        (.secondary, .role(.border), .role(.border)),
+        (.inverted, .role(.border), .role(.border)),
+        (.invertedTransparent, .clear, .role(.border)),
+        (.transparent, .clear, .role(.border)),
+        (.link, .clear, .clear),
     ])
-    func border(variant: CAButtonVariant, border: CAPaint) {
+    func border(variant: CAButtonVariant, enabled: CAPaint, disabled: CAPaint) {
         let spec = CAButtonSpec(variant: variant, size: .normal)
-        #expect(spec.border == border)
-        #expect(spec.resolvedBorder(isEnabled: true) == border)
-        #expect(spec.resolvedBorder(isEnabled: false) == (variant == .link ? .clear : .role(.border)))
+        #expect(spec.border == enabled)
+        #expect(spec.resolvedBorder(isEnabled: true) == enabled)
+        #expect(spec.resolvedBorder(isEnabled: false) == disabled)
     }
 
     @Test("Variants without a hover colour dim instead; link underlines")
