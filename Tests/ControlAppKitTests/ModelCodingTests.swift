@@ -385,6 +385,58 @@ struct PersistedSchemaTests {
         #expect(actions.map(\.objects) == [[["bundleID": "com.tinyspeck.slackmacgap"]], [[:]], [["state": "on"]]])
         #expect(actions[1].delay == 2.5 && actions[1].when == .departure)
     }
+
+    @Test("1.0.0 contexts.json and settings.json load through ConfigStore and are saved back in the same shape")
+    func contextAndSettingsFixturesRoundTrip() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PersistedSchemaTests-\(UUID().uuidString)", isDirectory: true)
+        let saved = directory.appendingPathComponent("saved", isDirectory: true)
+        try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let names = ["contexts.json", "settings.json"]
+        for name in names {
+            try FileManager.default.copyItem(at: Self.fixturesDirectory.appendingPathComponent(name),
+                                             to: directory.appendingPathComponent(name))
+        }
+
+        let result = ConfigStore(directory: directory).load()
+
+        #expect(result.errors.isEmpty)
+        let contexts = result.configuration.contexts
+        let home = UUID(uuidString: "11111111-1111-1111-1111-111111111111")
+        let work = UUID(uuidString: "22222222-2222-2222-2222-222222222222")
+        let office = UUID(uuidString: "33333333-3333-3333-3333-333333333333")
+        #expect(contexts.map(\.name) == ["Home", "Work", "Office"])
+        #expect(contexts.map(\.iconColor) == [.blue, .orange, .darkMutedGray])
+        #expect(contexts.map(\.parentID) == [nil, nil, home])
+        let settings = result.configuration.settings
+        #expect(!settings.enableSwitching && !settings.switchSmoothing && settings.minimumConfidence == 0.6)
+        #expect(settings.useDefaultContext && settings.defaultContextID == work)
+        #expect(settings.allowMultipleActiveContexts && !settings.restorePersistentContext)
+        #expect(settings.persistentContextIDs == Set([office].compactMap { $0 }))
+        #expect(settings.updateInterval == 30 && settings.menuBarDisplay == .nameOnly)
+        #expect(settings.enabledSources == ["power", "wifi"])
+        #expect(!settings.notificationsEnabled && settings.startAtLogin)
+
+        // What 1.1.0 writes is what 1.0.0 wrote, key for key, so 1.0.0 reads it after a downgrade.
+        try ConfigStore(directory: saved).save(result.configuration)
+        for name in names {
+            let fixture = try Self.canonicalJSON(Self.fixturesDirectory.appendingPathComponent(name))
+            let written = try Self.canonicalJSON(saved.appendingPathComponent(name))
+            #expect(written == fixture, "\(name) changed shape")
+        }
+    }
+
+    /// The JSON file as Foundation objects, with string arrays sorted (sets are written in any order).
+    private static func canonicalJSON(_ url: URL) throws -> NSObject? {
+        func canonical(_ value: Any) -> Any {
+            if let strings = value as? [String] { return strings.sorted() }
+            if let array = value as? [Any] { return array.map(canonical) }
+            if let dictionary = value as? [String: Any] { return dictionary.mapValues(canonical) }
+            return value
+        }
+        return canonical(try JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? NSObject
+    }
 }
 
 // MARK: - ControlApp 1.0.0 model (copied from 183a544, renamed), used to prove downgrade compatibility

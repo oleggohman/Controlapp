@@ -1,0 +1,20 @@
+{
+  "allowMultipleActiveContexts" : true,
+  "defaultContextID" : "22222222-2222-2222-2222-222222222222",
+  "enableSwitching" : false,
+  "enabledSources" : [
+    "power",
+    "wifi"
+  ],
+  "menuBarDisplay" : "nameOnly",
+  "minimumConfidence" : 0.6,
+  "notificationsEnabled" : false,
+  "persistentContextIDs" : [
+    "33333333-3333-3333-3333-333333333333"
+  ],
+  "restorePersistentContext" : false,
+  "startAtLogin" : true,
+  "switchSmoothing" : false,
+  "updateInterval" : 30,
+  "useDefaultContext" : true
+}
