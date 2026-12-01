@@ -187,10 +187,15 @@ Notes (Task 3):
 - Modify: `Sources/ControlAppKit/ViewModels/ContextOutlineModel.swift`
 - Modify: `Tests/ControlAppKitTests/ContextOutlineModelTests.swift`
 
-- [ ] write failing tests: `ringEntries(limit:)` pre-order; state precedence forced > active > activeParent > above/below threshold; rule count (all rules targeting the context); status texts; accessibility labels; `limit` + overflow entries
-- [ ] implement as a thin derivation over `ContextOption.options(for:)` / `ContextOutlineRow`
-- [ ] write tests for empty states (no contexts; no rules; missing confidence -> 0; multiple active contexts)
-- [ ] run tests - must pass before next task
+- [x] write failing tests: `ringEntries(limit:)` pre-order; state precedence forced > active > activeParent > above/below threshold; rule count (all rules targeting the context); status texts; accessibility labels; `limit` + overflow entries
+- [x] implement as a thin derivation over `ContextOption.options(for:)` / `ContextOutlineRow`
+- [x] write tests for empty states (no contexts; no rules; missing confidence -> 0; multiple active contexts)
+- [x] run tests - must pass before next task
+
+Notes (Task 4):
+- API: `ringEntries(limit:) -> ContextRingEntries` (`visible`, `overflow`). Each `ContextRingEntry` carries id, name, title ("Work › Office"), iconColor, confidence (clamped via `CARingSpec.clamped`), `percentText` (`CARingSpec.percentText`, e.g. "97"), isActive, isForced, `state: ContextRingState`, ruleCount, statusText and accessibilityLabel. A limit of 0 or less puts everything in `overflow`.
+- `activeParent` = `tree.closure(activeContextIDs)` minus the active set (the coordinator's active set holds no ancestors). The threshold check is `>= settings.minimumConfidence`, like `SwitchingEngine`. The rule count is `rule.contextID == id` (enabled and disabled; `contextActive` object references are not counted).
+- Strings added beyond the plan's examples: "N rules · above threshold"; "1 rule" in the singular. Accessibility state words: forced / active / active parent / above threshold / below threshold. The label uses the bare name.
 
 ### Task 5: Rule list additions in RuleEditorModel (Kit)
 

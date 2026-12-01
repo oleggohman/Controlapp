@@ -95,6 +95,208 @@ struct ContextOutlineModelTests {
         #expect(model.rows.first { $0.id == work.id }?.isActive == false)
     }
 
+    // MARK: Rings
+
+    /// Harness with a keyed source whose matching keys drive evaluation (no smoothing).
+    private func makeEvaluatingModel(
+        contexts: [ContextItem]? = nil, rules: [Rule], threshold: Double = 0.75, multiple: Bool = false
+    ) throws -> (CoordinatorHarness, ContextOutlineModel) {
+        var settings = Settings()
+        settings.switchSmoothing = false
+        settings.minimumConfidence = threshold
+        settings.allowMultipleActiveContexts = multiple
+        settings.enabledSources = ["keyed", .contextEvidence]
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: contexts ?? [home, work, office, desk], rules: rules, settings: settings))
+        return (harness, ContextOutlineModel(coordinator: harness.coordinator))
+    }
+
+    private func entries(_ model: ContextOutlineModel) -> [UUID: ContextRingEntry] {
+        Dictionary(uniqueKeysWithValues: model.ringEntries(limit: .max).visible.map { ($0.id, $0) })
+    }
+
+    @Test("ring entries follow the outline pre-order with ancestor titles and colours")
+    func ringEntriesPreOrder() throws {
+        let (_, model) = try makeModel(contexts: [desk, office, work, home])
+        let ring = model.ringEntries(limit: 10)
+        #expect(ring.visible.map(\.id) == [work.id, officeID, deskID, home.id])
+        #expect(ring.visible.map(\.name) == ["Work", "Office", "Desk", "Home"])
+        #expect(ring.visible.map(\.title) == ["Work", "Work › Office", "Work › Office › Desk", "Home"])
+        #expect(ring.visible.map(\.iconColor) == [.purple, .pink, .orange, .blue])
+        #expect(ring.overflow.isEmpty)
+    }
+
+    @Test("limit splits the entries into visible and overflow, both in pre-order")
+    func ringEntriesLimit() throws {
+        let (_, model) = try makeModel()
+        let ring = model.ringEntries(limit: 3)
+        #expect(ring.visible.map(\.id) == [home.id, work.id, officeID])
+        #expect(ring.overflow.map(\.id) == [deskID])
+
+        let exact = model.ringEntries(limit: 4)
+        #expect(exact.visible.count == 4)
+        #expect(exact.overflow.isEmpty)
+    }
+
+    @Test("a zero or negative limit puts every entry in overflow", arguments: [0, -3])
+    func ringEntriesNonPositiveLimit(limit: Int) throws {
+        let (_, model) = try makeModel()
+        let ring = model.ringEntries(limit: limit)
+        #expect(ring.visible.isEmpty)
+        #expect(ring.overflow.map(\.id) == [home.id, work.id, officeID, deskID])
+    }
+
+    @Test("forced beats active, active parents come next, then the threshold decides")
+    func ringStatePrecedence() async throws {
+        // Only Home qualifies by evaluation. Forcing Office afterwards makes it forced and Work its active parent.
+        let (harness, model) = try makeEvaluatingModel(
+            rules: [keyed("h", home.id, confidence: 0.8), keyed("d", deskID, confidence: 0.6)], threshold: 0.75)
+        harness.source.matchingKeys = ["h", "d"]
+        await harness.coordinator.tick()
+
+        var rings = entries(model)
+        #expect(rings[home.id]?.state == .active)
+        #expect(rings[home.id]?.isActive == true)
+        #expect(rings[work.id]?.state == .belowThreshold)
+        #expect(rings[officeID]?.state == .belowThreshold)
+        #expect(rings[deskID]?.state == .belowThreshold)
+
+        harness.coordinator.forceContext(officeID)
+        rings = entries(model)
+        #expect(rings[officeID]?.state == .forced)
+        #expect(rings[officeID]?.isForced == true)
+        #expect(rings[officeID]?.isActive == true)
+        #expect(rings[work.id]?.state == .activeParent)
+        #expect(rings[work.id]?.isActive == false)
+        // Desk is below Office and not active itself: the threshold decides.
+        #expect(rings[deskID]?.state == .belowThreshold)
+        // Home lost its active state to the forced context but still scores 0.8 >= 0.75.
+        #expect(rings[home.id]?.state == .aboveThreshold)
+    }
+
+    @Test("confidence at the threshold counts as above it, like the switching engine")
+    func ringThresholdBoundary() async throws {
+        let (harness, model) = try makeEvaluatingModel(
+            rules: [keyed("h", home.id, confidence: 0.9), keyed("w", work.id, confidence: 0.75)], threshold: 0.75)
+        harness.source.matchingKeys = ["h", "w"]
+        await harness.coordinator.tick()
+
+        let rings = entries(model)
+        #expect(rings[home.id]?.state == .active)
+        #expect(rings[work.id]?.state == .aboveThreshold)
+        #expect(rings[work.id]?.percentText == "75")
+        #expect(rings[deskID]?.state == .belowThreshold)
+    }
+
+    @Test("rule count includes every rule targeting the context, enabled or not")
+    func ringRuleCount() throws {
+        let disabled = Rule(
+            type: KeyedSource.ruleType, objects: [["key": "x"]], contextID: work.id, confidence: 0.9, enabled: false)
+        // Refers to Work through its objects but targets Home: not counted for Work.
+        let contextRule = Rule(type: .contextActive, objects: [["context": work.id.uuidString]], contextID: home.id)
+        let (_, model) = try makeModel(rules: [keyed("a", work.id), keyed("b", work.id), disabled, contextRule])
+        let rings = entries(model)
+        #expect(rings[work.id]?.ruleCount == 3)
+        #expect(rings[home.id]?.ruleCount == 1)
+        #expect(rings[officeID]?.ruleCount == 0)
+    }
+
+    @Test("status texts per state, with rule counts in singular and plural")
+    func ringStatusTexts() async throws {
+        let (harness, model) = try makeEvaluatingModel(
+            rules: [
+                keyed("h", home.id, confidence: 0.95), keyed("w", work.id, confidence: 0.8),
+                keyed("w2", work.id, confidence: 0.1), keyed("d", deskID, confidence: 0.1),
+            ],
+            threshold: 0.9)
+        harness.source.matchingKeys = ["h", "w"]
+        await harness.coordinator.tick()
+
+        var rings = entries(model)
+        #expect(rings[home.id]?.statusText == "Active now · auto")
+        #expect(rings[work.id]?.statusText == "2 rules · below threshold")
+        #expect(rings[deskID]?.statusText == "1 rule · below threshold")
+        #expect(rings[officeID]?.statusText == "0 rules · below threshold")
+
+        harness.coordinator.forceContext(deskID)
+        rings = entries(model)
+        #expect(rings[deskID]?.statusText == "Active now · forced")
+        #expect(rings[work.id]?.statusText == "2 rules · active (parent)")
+        #expect(rings[officeID]?.statusText == "0 rules · active (parent)")
+    }
+
+    @Test("above-threshold status text")
+    func ringStatusAbove() async throws {
+        let (harness, model) = try makeEvaluatingModel(
+            rules: [keyed("h", home.id, confidence: 0.95), keyed("w", work.id, confidence: 0.8)], threshold: 0.75)
+        harness.source.matchingKeys = ["h", "w"]
+        await harness.coordinator.tick()
+        #expect(entries(model)[work.id]?.statusText == "1 rule · above threshold")
+    }
+
+    @Test("accessibility labels name the context, the percent and the state")
+    func ringAccessibilityLabels() async throws {
+        let (harness, model) = try makeEvaluatingModel(
+            rules: [keyed("h", home.id, confidence: 0.97), keyed("w", work.id, confidence: 0.8)], threshold: 0.9)
+        harness.source.matchingKeys = ["h", "w"]
+        await harness.coordinator.tick()
+
+        var rings = entries(model)
+        #expect(rings[home.id]?.accessibilityLabel == "Home, confidence 97 percent, active")
+        #expect(rings[work.id]?.accessibilityLabel == "Work, confidence 80 percent, below threshold")
+
+        harness.coordinator.forceContext(officeID)
+        rings = entries(model)
+        // The bare name, not the "Work › Office" path.
+        #expect(rings[officeID]?.accessibilityLabel.hasPrefix("Office, confidence ") == true)
+        #expect(rings[officeID]?.accessibilityLabel.hasSuffix(" percent, forced") == true)
+        #expect(rings[work.id]?.accessibilityLabel.hasSuffix(" percent, active parent") == true)
+
+        let (aboveHarness, aboveModel) = try makeEvaluatingModel(
+            rules: [keyed("h", home.id, confidence: 0.97), keyed("w", work.id, confidence: 0.8)], threshold: 0.75)
+        aboveHarness.source.matchingKeys = ["h", "w"]
+        await aboveHarness.coordinator.tick()
+        #expect(entries(aboveModel)[work.id]?.accessibilityLabel == "Work, confidence 80 percent, above threshold")
+    }
+
+    // MARK: Rings: empty states
+
+    @Test("no contexts means no ring entries")
+    func ringEntriesEmptyTree() throws {
+        let (_, model) = try makeModel(contexts: [])
+        let ring = model.ringEntries(limit: 6)
+        #expect(ring.visible.isEmpty)
+        #expect(ring.overflow.isEmpty)
+    }
+
+    @Test("without rules or evaluation every ring reads 0 % and below threshold")
+    func ringEntriesNoRules() throws {
+        let (_, model) = try makeModel()
+        let rings = model.ringEntries(limit: 6).visible
+        #expect(rings.count == 4)
+        #expect(rings.allSatisfy { $0.confidence == 0 && $0.percentText == "0" })
+        #expect(rings.allSatisfy { $0.ruleCount == 0 && $0.state == .belowThreshold })
+        #expect(rings.allSatisfy { $0.statusText == "0 rules · below threshold" })
+        #expect(rings.first?.accessibilityLabel == "Home, confidence 0 percent, below threshold")
+    }
+
+    @Test("several active contexts are each active, and each of their ancestors an active parent")
+    func ringEntriesMultipleActive() async throws {
+        let (harness, model) = try makeEvaluatingModel(
+            rules: [keyed("h", home.id, confidence: 0.95), keyed("d", deskID, confidence: 0.95)],
+            threshold: 0.9, multiple: true)
+        harness.source.matchingKeys = ["h", "d"]
+        await harness.coordinator.tick()
+
+        let rings = entries(model)
+        #expect(rings[home.id]?.state == .active)
+        #expect(rings[deskID]?.state == .active)
+        #expect(rings[home.id]?.statusText == "Active now · auto")
+        #expect(rings[deskID]?.statusText == "Active now · auto")
+        #expect(rings[work.id]?.state == .activeParent)
+        #expect(rings[officeID]?.state == .activeParent)
+    }
+
     // MARK: Reparent
 
     @Test("moving a context into itself or its subtree is rejected")

@@ -21,6 +21,48 @@ public struct ContextOutlineRow: Identifiable, Hashable, Sendable {
     public var isForced: Bool
 }
 
+/// Live state of a context ring, in precedence order: a context matches the first case that applies.
+public enum ContextRingState: Hashable, Sendable {
+    /// Forced manually by the user.
+    case forced
+    /// Active through evaluation.
+    case active
+    /// Not active itself, but an ancestor of an active context.
+    case activeParent
+    /// Confidence at or above the switching threshold.
+    case aboveThreshold
+    case belowThreshold
+}
+
+/// One confidence ring (main-window strip, menu-bar panel): a context with its live state and texts.
+public struct ContextRingEntry: Identifiable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    /// Ancestor path, e.g. "Work › Office".
+    public var title: String
+    public var iconColor: CAColorToken
+    /// Latest confidence clamped to 0...1; missing reads as 0.
+    public var confidence: Double
+    /// Integer percent drawn inside the ring, e.g. "97".
+    public var percentText: String
+    public var isActive: Bool
+    public var isForced: Bool
+    public var state: ContextRingState
+    /// Every rule targeting this context, enabled or not.
+    public var ruleCount: Int
+    /// E.g. "Active now · auto" or "2 rules · below threshold".
+    public var statusText: String
+    /// E.g. "Office, confidence 97 percent, active".
+    public var accessibilityLabel: String
+}
+
+/// Ring entries split at a display limit; both parts keep pre-order.
+public struct ContextRingEntries: Hashable, Sendable {
+    public var visible: [ContextRingEntry]
+    /// The entries past the limit (the "+N" of the strip).
+    public var overflow: [ContextRingEntry]
+}
+
 /// What removing a context takes with it; shown in the confirmation before removal.
 public struct ContextRemovalSummary: Hashable, Sendable {
     public var contextID: UUID
@@ -135,6 +177,64 @@ public final class ContextOutlineModel {
         guard value.isFinite else { return "0%" }
         let percent = Int((min(max(value, 0), 1) * 100).rounded())
         return "\(percent)%"
+    }
+
+    // MARK: Rings
+
+    /// Every context as a ring entry in pre-order; the first `limit` are `visible`, the rest `overflow`.
+    public func ringEntries(limit: Int) -> ContextRingEntries {
+        let titles = Dictionary(uniqueKeysWithValues: ContextOption.options(for: tree).map { ($0.id, $0.title) })
+        let ruleCounts = coordinator.rules.reduce(into: [UUID: Int]()) { $0[$1.contextID, default: 0] += 1 }
+        let activeParents = tree.closure(coordinator.activeContextIDs).subtracting(coordinator.activeContextIDs)
+        let threshold = coordinator.settings.minimumConfidence
+        let entries = rows.map { row in
+            let confidence = CARingSpec.clamped(row.confidence)
+            let state: ContextRingState =
+                if row.isForced { .forced }
+                else if row.isActive { .active }
+                else if activeParents.contains(row.id) { .activeParent }
+                else if confidence >= threshold { .aboveThreshold }
+                else { .belowThreshold }
+            let ruleCount = ruleCounts[row.id] ?? 0
+            let percent = CARingSpec.percentText(confidence)
+            return ContextRingEntry(
+                id: row.id,
+                name: row.name,
+                title: titles[row.id] ?? row.name,
+                iconColor: row.iconColor,
+                confidence: confidence,
+                percentText: percent,
+                isActive: row.isActive,
+                isForced: row.isForced,
+                state: state,
+                ruleCount: ruleCount,
+                statusText: Self.ringStatusText(state, ruleCount: ruleCount),
+                accessibilityLabel: "\(row.name), confidence \(percent) percent, \(Self.ringStateName(state))"
+            )
+        }
+        let split = min(max(limit, 0), entries.count)
+        return ContextRingEntries(visible: Array(entries[..<split]), overflow: Array(entries[split...]))
+    }
+
+    private static func ringStatusText(_ state: ContextRingState, ruleCount: Int) -> String {
+        let rules = "\(ruleCount) \(ruleCount == 1 ? "rule" : "rules")"
+        return switch state {
+        case .forced: "Active now · forced"
+        case .active: "Active now · auto"
+        case .activeParent: "\(rules) · active (parent)"
+        case .aboveThreshold: "\(rules) · above threshold"
+        case .belowThreshold: "\(rules) · below threshold"
+        }
+    }
+
+    private static func ringStateName(_ state: ContextRingState) -> String {
+        switch state {
+        case .forced: "forced"
+        case .active: "active"
+        case .activeParent: "active parent"
+        case .aboveThreshold: "above threshold"
+        case .belowThreshold: "below threshold"
+        }
     }
 
     // MARK: Reparent
