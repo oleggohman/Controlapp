@@ -602,6 +602,33 @@ struct ActionEditorModelTests {
         #expect(model.draft(for: actions[2].id)?.description == "Chat")
     }
 
+    @Test("1.0.0 open/quit summaries that went stale (app or type changed later) are still treated as generated")
+    func staleLegacyApplicationSummaries() throws {
+        let actions = [
+            // The app was changed after 1.0.0 generated the description.
+            ActionItem(type: .openApplication, objects: [slack], contextID: home.id, description: "Open us.zoom.xos"),
+            // The type was changed from open to quit.
+            ActionItem(type: .quitApplication, objects: [mail], contextID: home.id, description: "Open com.apple.mail"),
+            ActionItem(type: .openApplication, objects: [mail, slack], contextID: home.id,
+                       description: "Quit com.apple.Safari"),
+            // Descriptions of the user's own are kept, including "Open <host>" on an Open URL action.
+            ActionItem(type: .openApplication, objects: [slack], contextID: home.id, description: "Open Slack"),
+            ActionItem(type: .openURL, objects: [["url": "https://intranet.local"]], contextID: home.id,
+                       description: "Open intranet.local"),
+        ]
+        let (_, model) = try makeModel(actions: actions)
+        #expect(model.rows.map(\.description) == [
+            "Open Slack", "Quit Mail", "Open Mail, Slack", "Open Slack", "Open intranet.local",
+        ])
+        for action in actions.prefix(3) {
+            #expect(model.draft(for: action.id)?.description == "")
+        }
+        for action in actions.suffix(2) {
+            #expect(model.draft(for: action.id)?.description == action.description)
+        }
+        BundleIDVisibility.assertNone(in: model.rows.map(\.description))
+    }
+
     @Test("test action opens every app and reports results by name")
     func testApplicationRows() async throws {
         let apps = await catalog([("us.zoom.xos", "Zoom")])

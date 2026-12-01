@@ -761,6 +761,41 @@ struct RuleEditorModelTests {
         #expect(try #require(model.draft(for: rules[4].id)).description.isEmpty)
     }
 
+    @Test("1.0.0 app summaries that went stale (app, type or app list changed later) are still treated as generated")
+    func staleLegacyApplicationSummaries() async throws {
+        let apps = await catalog([("com.apple.Safari", "Safari")])
+        let rules = [
+            // The app was changed after 1.0.0 generated the description.
+            Rule(type: .runningApplication, objects: [slack], contextID: home.id,
+                 description: "us.zoom.xos is running"),
+            // The type was changed from running to active application.
+            Rule(type: .activeApplication, objects: [["bundleID": "com.apple.Safari"]], contextID: home.id,
+                 description: "com.apple.mail is running"),
+            // The microphone app list was changed.
+            Rule(type: .microphoneInUse, objects: [zoom], contextID: home.id,
+                 description: "Microphone in use by us.zoom.xos, com.apple.FaceTime"),
+            Rule(type: .runningApplication, objects: [zoom], contextID: home.id,
+                 description: "com.apple.Safari is the active application"),
+            // Descriptions of the user's own are kept, including dotted names on other rule types.
+            Rule(type: .runningApplication, objects: [zoom], contextID: home.id, description: "Slack is running"),
+            Rule(type: .hostAvailability, objects: [["host": "nas.local"]], contextID: home.id,
+                 description: "nas.local is running"),
+            Rule(type: .microphoneInUse, objects: [zoom], contextID: home.id, description: "Microphone in use by Zoom"),
+        ]
+        let (_, model) = try makeModel(rules: rules, applications: apps)
+        #expect(model.rows.map(\.description) == [
+            "Slack is running", "Safari is the active application", "Microphone in use by Zoom", "Zoom is running",
+            "Slack is running", "nas.local is running", "Microphone in use by Zoom",
+        ])
+        for rule in rules.prefix(4) {
+            #expect(try #require(model.draft(for: rule.id)).description.isEmpty)
+        }
+        for rule in rules.suffix(3) {
+            #expect(try #require(model.draft(for: rule.id)).description == rule.description)
+        }
+        BundleIDVisibility.assertNone(in: model.rows.map(\.description))
+    }
+
     // MARK: Source alerts
 
     @Test("an unauthorized source raises an alert with its reason")

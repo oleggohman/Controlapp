@@ -55,6 +55,13 @@ private final class SweepHarness {
                  description: "\(mail) is the active application"),
             Rule(type: .microphoneInUse, objects: [["bundleID": zoom], ["bundleID": slack]], contextID: home.id,
                  description: "Microphone in use by \(zoom), \(slack)"),
+            // 1.0.0 kept a generated description when the app, the type or the app list changed later.
+            Rule(type: .runningApplication, objects: [["bundleID": mail]], contextID: home.id,
+                 description: "\(safari) is running"),
+            Rule(type: .activeApplication, objects: [["bundleID": safari]], contextID: home.id,
+                 description: "\(unknownApp) is running"),
+            Rule(type: .microphoneInUse, objects: [["bundleID": zoom]], contextID: home.id,
+                 description: "Microphone in use by \(slack), \(zoom)"),
             // 1.1.0 shapes without a description: names come from the catalog, the stored name or "Unknown".
             Rule(type: .runningApplication, objects: [["bundleID": unknownApp]], contextID: work.id),
             Rule(type: .activeApplication, objects: [["bundleID": zoom, "name": "zoom.us"], ["bundleID": unknownApp]],
@@ -72,6 +79,11 @@ private final class SweepHarness {
             ActionItem(type: .openApplication, objects: [["bundleID": unknownApp]], contextID: home.id),
             ActionItem(type: .quitApplication, objects: [["bundleID": unknownApp]], contextID: home.id,
                        description: "Quit \(unknownApp)"),
+            // Stale 1.0.0 summaries: the app (then the type) changed after the description was generated.
+            ActionItem(type: .openApplication, objects: [["bundleID": safari]], contextID: home.id,
+                       description: "Open \(mail)"),
+            ActionItem(type: .quitApplication, objects: [["bundleID": mail]], contextID: home.id,
+                       description: "Open \(spotify)"),
             ActionItem(type: .pauseMusic, contextID: home.id),
             // A type this version does not know (e.g. from a newer config): its values are never shown.
             ActionItem(type: "thirdParty", objects: [["bundleID": unknownApp]], contextID: home.id),
