@@ -6,10 +6,6 @@ struct CAButtonSpecTests {
     @Test("Variant maps to background, foreground and hover paint on theme roles", arguments: [
         (CAButtonVariant.primary, CAPaint.role(.primaryButton), CAPaint.role(.onPrimaryButton), CAPaint.clear),
         (.secondary, .role(.panel), .role(.text), .role(.panelSunken)),
-        // Inverted sat on the retired dark-blue surface; until Task 13 it renders like secondary.
-        (.inverted, .role(.panel), .role(.text), .role(.panelSunken)),
-        (.invertedTransparent, .clear, .role(.text), .clear),
-        (.transparent, .clear, .inherited, .clear),
         (.link, .clear, .role(.accentText), .clear),
     ])
     func variantPaint(variant: CAButtonVariant, background: CAPaint, foreground: CAPaint, hover: CAPaint) {
@@ -22,9 +18,6 @@ struct CAButtonSpecTests {
     @Test("Border per variant: only panel-coloured variants when enabled, all but link when disabled", arguments: [
         (CAButtonVariant.primary, CAPaint.clear, CAPaint.role(.border)),
         (.secondary, .role(.border), .role(.border)),
-        (.inverted, .role(.border), .role(.border)),
-        (.invertedTransparent, .clear, .role(.border)),
-        (.transparent, .clear, .role(.border)),
         (.link, .clear, .clear),
     ])
     func border(variant: CAButtonVariant, enabled: CAPaint, disabled: CAPaint) {
@@ -38,8 +31,6 @@ struct CAButtonSpecTests {
     func hoverFallback() {
         #expect(CAButtonSpec(variant: .primary, size: .normal).hoverOpacity == 0.85)
         #expect(CAButtonSpec(variant: .secondary, size: .normal).hoverOpacity == 1)
-        #expect(CAButtonSpec(variant: .invertedTransparent, size: .normal).hoverOpacity == 0.75)
-        #expect(CAButtonSpec(variant: .transparent, size: .normal).hoverOpacity == 0.75)
         #expect(CAButtonSpec(variant: .link, size: .normal).hoverOpacity == 1)
         #expect(CAButtonSpec(variant: .link, size: .normal).hoverUnderline)
         #expect(!CAButtonSpec(variant: .primary, size: .normal).hoverUnderline)
@@ -60,7 +51,7 @@ struct CAButtonSpecTests {
     }
 
     @Test("Disabled filled variants use the sunken panel and tertiary text", arguments: [
-        CAButtonVariant.primary, .secondary, .inverted, .invertedTransparent, .transparent,
+        CAButtonVariant.primary, .secondary,
     ])
     func disabledBackground(variant: CAButtonVariant) {
         let spec = CAButtonSpec(variant: variant, size: .normal)
@@ -86,8 +77,8 @@ struct CAButtonSpecTests {
         #expect(spec.resolvedForeground(isEnabled: false) == .role(.tertiaryText))
         let secondary = CAButtonSpec(variant: .secondary, size: .normal)
         #expect(secondary.resolvedBackground(isEnabled: true, isHovered: true) == .role(.panelSunken))
-        let ghost = CAButtonSpec(variant: .transparent, size: .normal)
-        #expect(ghost.resolvedBackground(isEnabled: true, isHovered: true) == .clear)
+        let link = CAButtonSpec(variant: .link, size: .normal)
+        #expect(link.resolvedBackground(isEnabled: true, isHovered: true) == .clear)
     }
 
     @Test("Input, card, alert, option card and scrollbar metrics")
@@ -143,6 +134,7 @@ struct CAButtonSpecTests {
         (CARingSpec.mainStrip, 52.0, 6.0),
         (.editor, 58, 6),
         (.menuPanel, 40, 5),
+        (.outline, 40, 4),
     ])
     func ringGeometry(ring: CARingSpec, size: Double, lineWidth: Double) {
         #expect(ring.size == size)

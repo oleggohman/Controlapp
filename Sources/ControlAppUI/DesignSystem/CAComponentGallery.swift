@@ -6,8 +6,7 @@ public struct CAComponentGallery: View {
     public init() {}
 
     private let variants: [(String, CAButtonVariant)] = [
-        ("Primary", .primary), ("Secondary", .secondary), ("Inverted", .inverted),
-        ("Inv. transparent", .invertedTransparent), ("Transparent", .transparent), ("Link", .link),
+        ("Primary", .primary), ("Secondary", .secondary), ("Link", .link),
     ]
 
     public var body: some View {
@@ -123,8 +122,8 @@ public struct CAComponentGallery: View {
                 }
                 section("Chips") {
                     HStack(spacing: CASpacing.xxs.value) {
-                        Chip("Slack", systemImage: "app")
-                        Chip("Office-5G", systemImage: "wifi")
+                        Chip("Slack")
+                        Chip("Office-5G")
                         Chip("Office", tint: .caTint(.blue))
                         Chip("Home", tint: .caTint(.pink))
                     }
@@ -179,8 +178,6 @@ public struct CAComponentGallery: View {
             ForEach(variants, id: \.0) { title, variant in
                 Button(title) {}
                     .buttonStyle(.ca(variant))
-                    // Shows the `.transparent` variant's inherited foreground.
-                    .foregroundStyle(Color.ca(.text))
             }
         }
         .disabled(!enabled)

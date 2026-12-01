@@ -215,7 +215,7 @@ private struct ContextRowView: View {
                         .accessibilityHidden(true)
                 }
                 ConfidenceRing(value: entry.confidence, tint: Color.caTint(entry.iconColor),
-                               size: 40, lineWidth: 4, accessibilityLabel: entry.accessibilityLabel)
+                               spec: .outline, accessibilityLabel: entry.accessibilityLabel)
                 Text(row.name)
                     .font(.system(size: 14, weight: highlighted ? .bold : .semibold))
                     .foregroundStyle(Color.ca(.text))

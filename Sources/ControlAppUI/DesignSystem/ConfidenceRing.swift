@@ -12,18 +12,14 @@ public struct ConfidenceRing: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// `value` is a confidence in 0...1; values outside are clamped.
-    public init(value: Double, tint: Color, size: Double, lineWidth: Double, accessibilityLabel: String) {
+    /// Ring with the geometry of a placement (`.mainStrip`, `.editor`, `.menuPanel`, `.outline`); `value` is a
+    /// confidence in 0...1, values outside are clamped.
+    public init(value: Double, tint: Color, spec: CARingSpec, accessibilityLabel: String) {
         self.value = CARingSpec.clamped(value)
         self.tint = tint
-        self.size = size
-        self.lineWidth = lineWidth
+        self.size = spec.size
+        self.lineWidth = spec.lineWidth
         self.accessibilityLabel = accessibilityLabel
-    }
-
-    /// Ring with the geometry of a placement (`.mainStrip`, `.editor`, `.menuPanel`).
-    public init(value: Double, tint: Color, spec: CARingSpec, accessibilityLabel: String) {
-        self.init(value: value, tint: tint, size: spec.size, lineWidth: spec.lineWidth, accessibilityLabel: accessibilityLabel)
     }
 
     public var body: some View {

@@ -9,15 +9,6 @@ public extension Color {
         self.init(.sRGB, red: rgb.redUnit, green: rgb.greenUnit, blue: rgb.blueUnit, opacity: 1)
     }
 
-    /// Colour that resolves to `light` in Aqua and `dark` in Dark Aqua appearances.
-    static func ca(light: CAColorToken, dark: CAColorToken) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let token = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            let rgb = token.rgb
-            return NSColor(srgbRed: rgb.redUnit, green: rgb.greenUnit, blue: rgb.blueUnit, alpha: 1)
-        })
-    }
-
     /// Colour of a 1.2.0 theme role; follows the system appearance (Aqua / Dark Aqua).
     static func ca(_ role: CATheme.Role) -> Color {
         CAColorCache.roles[role] ?? dynamic(light: role.rgb(for: .light), dark: role.rgb(for: .dark))
@@ -52,7 +43,6 @@ public extension CAPaint {
     var shapeStyle: AnyShapeStyle {
         switch self {
         case .token(let token): AnyShapeStyle(Color(token))
-        case .tinted(let token, let opacity): AnyShapeStyle(Color(token).opacity(opacity))
         case .role(let role): AnyShapeStyle(Color.ca(role))
         case .roleTinted(let role, let opacity): AnyShapeStyle(Color.ca(role).opacity(opacity))
         case .clear: AnyShapeStyle(Color.clear)

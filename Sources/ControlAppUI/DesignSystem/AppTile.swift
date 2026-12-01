@@ -57,14 +57,13 @@ public struct AppTile: View {
 
 /// Placeholder tile for a row without an app yet; opens the application picker.
 public struct AppAddTile: View {
-    private let title: String
+    private let title = "Add application"
     private let action: () -> Void
 
     @Environment(\.caPreviewInteraction) private var previewInteraction
     @State private var isHovered = false
 
-    public init(_ title: String = "Add application", action: @escaping () -> Void) {
-        self.title = title
+    public init(action: @escaping () -> Void) {
         self.action = action
     }
 

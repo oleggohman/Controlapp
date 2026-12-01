@@ -4,8 +4,6 @@ import Foundation
 public enum CAPaint: Hashable, Sendable {
     /// Solid token colour.
     case token(CAColorToken)
-    /// Token colour at reduced opacity (e.g. the error banner's red tint).
-    case tinted(CAColorToken, opacity: Double)
     /// Semantic theme role; resolves per appearance (light / dark).
     case role(CATheme.Role)
     /// Theme role at reduced opacity.
@@ -18,7 +16,7 @@ public enum CAPaint: Hashable, Sendable {
 
 /// Button variants from the ControlApp design system.
 public enum CAButtonVariant: CaseIterable, Hashable, Sendable {
-    case primary, secondary, inverted, invertedTransparent, transparent, link
+    case primary, secondary, link
 }
 
 /// Button sizes from the ControlApp design system.
@@ -39,17 +37,15 @@ public struct CAButtonSpec: Hashable, Sendable {
     public var background: CAPaint {
         switch variant {
         case .primary: .role(.primaryButton)
-        // Inverted was drawn on the retired dark-blue surface; it renders like secondary now.
-        case .secondary, .inverted: .role(.panel)
-        case .invertedTransparent, .transparent, .link: .clear
+        case .secondary: .role(.panel)
+        case .link: .clear
         }
     }
 
     public var foreground: CAPaint {
         switch variant {
         case .primary: .role(.onPrimaryButton)
-        case .secondary, .inverted, .invertedTransparent: .role(.text)
-        case .transparent: .inherited
+        case .secondary: .role(.text)
         case .link: .role(.accentText)
         }
     }
@@ -57,17 +53,17 @@ public struct CAButtonSpec: Hashable, Sendable {
     /// Outline drawn around the button; `.clear` for variants without one.
     public var border: CAPaint {
         switch variant {
-        case .secondary, .inverted: .role(.border)
-        case .primary, .invertedTransparent, .transparent, .link: .clear
+        case .secondary: .role(.border)
+        case .primary, .link: .clear
         }
     }
 
     /// Background while hovered; `.clear` for variants that only dim or underline.
     public var hoverBackground: CAPaint {
         switch variant {
-        case .secondary, .inverted: .role(.panelSunken)
+        case .secondary: .role(.panelSunken)
         // No theme role for a darker teal keeps on-primary text at 4.5:1, so primary dims instead.
-        case .primary, .invertedTransparent, .transparent, .link: .clear
+        case .primary, .link: .clear
         }
     }
 
@@ -75,8 +71,7 @@ public struct CAButtonSpec: Hashable, Sendable {
     public var hoverOpacity: Double {
         switch variant {
         case .primary: 0.85
-        case .invertedTransparent, .transparent: 0.75
-        case .secondary, .inverted, .link: 1
+        case .secondary, .link: 1
         }
     }
 
@@ -220,6 +215,8 @@ public struct CARingSpec: Hashable, Sendable {
     public static let editor = CARingSpec(size: 58, lineWidth: 6)
     /// Context ring in the menu-bar panel.
     public static let menuPanel = CARingSpec(size: 40, lineWidth: 5)
+    /// Context row ring in the Contexts pane outline.
+    public static let outline = CARingSpec(size: 40, lineWidth: 4)
 
     public var track: CAPaint { .role(.ringTrack) }
 

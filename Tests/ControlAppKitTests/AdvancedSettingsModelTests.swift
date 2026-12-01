@@ -90,11 +90,8 @@ struct AdvancedSettingsModelTests {
         #expect(rows[1].timeText == "08:00:00")
     }
 
-    @Test("each level maps to a colour token and a title")
+    @Test("each level maps to a title")
     func levelStyling() {
-        #expect(AdvancedSettingsModel.color(for: .info) == .blue)
-        #expect(AdvancedSettingsModel.color(for: .warning) == .orange)
-        #expect(AdvancedSettingsModel.color(for: .error) == .red)
         #expect(AdvancedSettingsModel.title(for: .info) == "Info")
         #expect(AdvancedSettingsModel.title(for: .warning) == "Warning")
         #expect(AdvancedSettingsModel.title(for: .error) == "Error")
