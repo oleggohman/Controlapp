@@ -148,6 +148,7 @@ public struct ActionRow: Identifiable, Hashable, Sendable {
     public var systemImage: String
     /// The action's description, or a summary of its parameters when empty.
     public var description: String
+    public var contextID: UUID
     public var contextName: String
     public var contextColor: CAColorToken?
     public var when: ActionWhen
@@ -155,6 +156,56 @@ public struct ActionRow: Identifiable, Hashable, Sendable {
     public var delay: TimeInterval
     public var delayText: String
     public var enabled: Bool
+    /// Card title: the description the user wrote, else the type title.
+    public var title: String
+    /// One short label per object ("Slack", "intranet.example.com", "Output muted"); apps by name, never by bundle ID.
+    public var chips: [String]
+
+    /// Text of the card's trigger pill: "On arrival", "On leaving", "Arrival and leaving" or "Off" when disabled.
+    public var badgeText: String {
+        guard enabled else { return "Off" }
+        switch when {
+        case .arrival: return "On arrival"
+        case .departure: return "On leaving"
+        case .both: return "Arrival and leaving"
+        }
+    }
+
+    /// Context plus delay, e.g. "Home · after 5 s".
+    public var subtitleText: String {
+        if delayText == "None" { return contextName }
+        return delayText == "Invalid" ? "\(contextName) · invalid delay" : "\(contextName) · after \(delayText)"
+    }
+
+    /// One VoiceOver label for the whole card, e.g. "Speak text, “Hi”, Home, after 5 s, On arrival, enabled".
+    public var accessibilityLabel: String {
+        var parts = [title] + chips + [contextName]
+        if delayText != "None" { parts.append(delayText == "Invalid" ? "invalid delay" : "after \(delayText)") }
+        parts += [whenText == "On departure" ? "On leaving" : whenText, enabled ? "enabled" : "off"]
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// Which trigger the actions list shows.
+public enum ActionTriggerFilter: Hashable, Sendable, CaseIterable {
+    case any, arrival, leaving
+
+    public var title: String {
+        switch self {
+        case .any: "Any time"
+        case .arrival: "On arrival"
+        case .leaving: "On leaving"
+        }
+    }
+
+    /// Whether an action with trigger `when` passes; "both" passes arrival and leaving.
+    public func includes(_ when: ActionWhen) -> Bool {
+        switch self {
+        case .any: true
+        case .arrival: when != .departure
+        case .leaving: when != .arrival
+        }
+    }
 }
 
 /// A running application offered as a suggestion for open/quit rows.
@@ -315,20 +366,92 @@ public final class ActionEditorModel {
         coordinator.actions.map { action in
             let context = tree.context(action.contextID)
             let info = ActionTypeInfo.info(for: action.type)
+            let typeTitle = info?.title ?? action.type.rawValue
             return ActionRow(
                 id: action.id,
-                typeTitle: info?.title ?? action.type.rawValue,
+                typeTitle: typeTitle,
                 systemImage: info?.systemImage ?? "bolt",
                 description: label(action),
+                contextID: action.contextID,
                 contextName: context?.name ?? "Unknown context",
                 contextColor: context?.iconColor,
                 when: action.when,
                 whenText: Self.whenText(action.when),
                 delay: action.delay,
                 delayText: Self.delayText(action.delay),
-                enabled: action.enabled
+                enabled: action.enabled,
+                title: cardTitle(action, typeTitle: typeTitle),
+                chips: chips(for: action)
             )
         }
+    }
+
+    /// Rows passing the context filter (nil = all), the trigger filter and the search `query` (case- and
+    /// diacritic-insensitive over title, type, description, context and chips; blank = everything).
+    public func filteredRows(contextID: UUID? = nil, trigger: ActionTriggerFilter = .any, query: String = "") -> [ActionRow] {
+        let query = Self.trimmed(query)
+        return rows.filter { row in
+            guard contextID == nil || row.contextID == contextID, trigger.includes(row.when) else { return false }
+            guard !query.isEmpty else { return true }
+            return ([row.title, row.typeTitle, row.description, row.contextName] + row.chips).contains {
+                $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
+        }
+    }
+
+    /// Action count and enabled count, e.g. "8 actions · 7 enabled".
+    public var headerText: String {
+        let actions = coordinator.actions
+        return "\(actions.count) \(actions.count == 1 ? "action" : "actions") · \(actions.filter(\.enabled).count) enabled"
+    }
+
+    /// The description the user wrote, or the type title when there is none or it is only the generated summary.
+    private func cardTitle(_ action: ActionItem, typeTitle: String) -> String {
+        guard let stored = storedDescription(of: action),
+              stored != summary(type: action.type, objects: action.objects) else { return typeTitle }
+        return stored
+    }
+
+    /// Labels of the action's objects for the card; types of unknown shape get none (their values could be
+    /// anything, bundle IDs included).
+    private func chips(for action: ActionItem) -> [String] {
+        let objects = action.objects.filter { !Self.isBlank($0) }
+        func value(_ object: [String: String], _ key: String) -> String { Self.trimmed(object[key]) }
+        func firstLine(_ text: String) -> String {
+            let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            let trimmed = Self.trimmed(line)
+            return trimmed.count > 40 ? String(trimmed.prefix(40)) + "…" : trimmed
+        }
+        let texts: [String]
+        switch action.type {
+        case .openApplication, .quitApplication:
+            texts = objects.map(displayName(of:))
+        case .openURL:
+            texts = objects.map { URL(string: value($0, "url"))?.host ?? value($0, "url") }
+        case .shellScript:
+            texts = objects.map { firstLine(value($0, "command")) }
+        case .appleScript:
+            texts = objects.map { firstLine(value($0, "script")) }
+        case .speak:
+            texts = objects.map { "“\(value($0, "text"))”" }
+        case .notification:
+            texts = objects.map { "“\(value($0, "title"))”" }
+        case .desktopBackground:
+            texts = objects.map { (value($0, "path") as NSString).lastPathComponent }
+        case .mute:
+            texts = objects.map {
+                switch value($0, "state").lowercased() {
+                case "off": "Output unmuted"
+                case "toggle": "Mute toggled"
+                default: "Output muted"
+                }
+            }
+        case .wifiPower:
+            texts = objects.map { value($0, "state").lowercased() == "off" ? "Wi-Fi off" : "Wi-Fi on" }
+        default:
+            texts = []
+        }
+        return texts.filter { !$0.isEmpty && $0 != "“”" }
     }
 
     public static func whenText(_ when: ActionWhen) -> String {

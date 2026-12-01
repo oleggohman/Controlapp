@@ -282,11 +282,19 @@ Notes (Task 8):
 **Files:**
 - Modify: `Sources/ControlAppUI/Panes/ActionsPane.swift`, `Sources/ControlAppUI/Editors/ActionEditor.swift`
 
-- [ ] action CARDS (user decision 2026-12-01: same card design as rules; mockups "C dark · Actions" / "C light · Actions" on the canvas): header (title, count text "8 actions · 7 enabled", search, "New action"), segmented filters by context (tint dots) and by trigger (Any time / On arrival / On leaving); 2-column adaptive card grid: icon tile tinted with context tint (neutral when disabled), action type title, context name in tint + " · after N s" when delayed, trigger badge (arrow + "On arrival" accentSoft / "On leaving" neutral / "Off" when disabled), chips row (one per object: app display names — never bundle IDs — URL host, file name, notification text, "Output muted"…), enabled switch; disabled = panelSunken + dashed border. Click selects, double-click / Return edits, Delete removes (today's confirmation), context menu Edit/Remove. Strings (count text, chips, badge, subtitle) built in the Kit action list model, written test-first in `ActionEditorModelTests` (or the model that backs ActionsPane today), plus filter tests
-- [ ] open/quit app actions use `AppTilesGrid` with the same blank-row/remove/issue rules; other types restyled fields
-- [ ] `ActionEditorModelTests`, `BundleIDVisibilityTests` stay green; new model API test-first
-- [ ] render `actions`, `action-editor`, `action-editor-new`, `action-editor-script` light + dark; inspect
-- [ ] run tests - must pass before next task
+- [x] action CARDS (user decision 2026-12-01: same card design as rules; mockups "C dark · Actions" / "C light · Actions" on the canvas): header (title, count text "8 actions · 7 enabled", search, "New action"), segmented filters by context (tint dots) and by trigger (Any time / On arrival / On leaving); 2-column adaptive card grid: icon tile tinted with context tint (neutral when disabled), action type title, context name in tint + " · after N s" when delayed, trigger badge (arrow + "On arrival" accentSoft / "On leaving" neutral / "Off" when disabled), chips row (one per object: app display names — never bundle IDs — URL host, file name, notification text, "Output muted"…), enabled switch; disabled = panelSunken + dashed border. Click selects, double-click / Return edits, Delete removes (today's confirmation), context menu Edit/Remove. Strings (count text, chips, badge, subtitle) built in the Kit action list model, written test-first in `ActionEditorModelTests` (or the model that backs ActionsPane today), plus filter tests
+- [x] open/quit app actions use `AppTilesGrid` with the same blank-row/remove/issue rules; other types restyled fields
+- [x] `ActionEditorModelTests`, `BundleIDVisibilityTests` stay green; new model API test-first
+- [x] render `actions`, `action-editor`, `action-editor-new`, `action-editor-script` light + dark; inspect
+- [x] run tests - must pass before next task
+
+Notes (Task 9):
+- Kit (test-first, `ActionCardTests` in `ActionEditorModelTests.swift`): `ActionRow` gains `contextID`, `title` (description the user wrote, else type title), `chips`, `badgeText` ("On arrival" / "On leaving" / "Arrival and leaving" / "Off"), `subtitleText` ("Home · after 5 s") and `accessibilityLabel`; `ActionTriggerFilter` (any / arrival / leaving; "both" passes arrival and leaving); `ActionEditorModel.filteredRows(contextID:trigger:query:)` and `headerText`. Chips never use bundle IDs; types without a known shape get none.
+- ➕ `cardChrome(enabled:isSelected:isFocused:)` (RulesPane.swift) is now shared by the rule and action cards; `ChipFlow` is internal.
+- Action cards: toolbar "Edit/Remove/Test" buttons are gone. Edit = double-click / Return / context menu, Remove = Delete key / context menu (confirms), "Test action" moved to the context menu (the editor keeps its own Test button).
+- Action editor in the rule editor's style; open/quit use `AppTilesGrid` + "Add application" button + running-app chips. "Delete action" (saved actions only, confirms) added like "Delete rule".
+- ⚠️ Fix for Task 8: `.foregroundStyle(danger)` on a `CAButtonStyle` button has no effect (the style sets its own colour), so "Delete rule" rendered in the normal text colour. New `CAButtonStyle(destructive:)` / `.ca(_, size:, destructive: true)` draws the label in the `danger` role; both Delete buttons use it (verified red in light + dark).
+
 
 ### Task 10: Contexts pane + context editor
 

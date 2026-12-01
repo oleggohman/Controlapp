@@ -1,7 +1,7 @@
 import SwiftUI
 import ControlAppKit
 
-/// The actions table; add, edit, enable/disable, test and remove actions.
+/// The actions as cards; add, edit, enable/disable, test and remove actions.
 public struct ActionsPane: View {
     @Bindable private var model: ActionEditorModel
 
@@ -22,12 +22,16 @@ private struct ActionEditorRequest: Identifiable {
     let draft: ActionDraft
 }
 
-/// The pane's toolbar, banners and actions table without header or scrolling; rendered on its own by the
+/// The pane's toolbar, filters, banners and action cards without header or scrolling; rendered on its own by the
 /// snapshot tool.
 public struct ActionsPaneContent: View {
     @Bindable private var model: ActionEditorModel
     @State private var editorRequest: ActionEditorRequest?
     @State private var pendingRemoval: ActionRow?
+    @State private var query = ""
+    @State private var contextFilter: UUID?
+    @State private var triggerFilter = ActionTriggerFilter.any
+    @FocusState private var focusedCard: UUID?
 
     public init(model: ActionEditorModel) {
         self.model = model
@@ -36,6 +40,7 @@ public struct ActionsPaneContent: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: CASpacing.m.value) {
             toolbar
+            filters
             if let result = model.testResult {
                 ActionTestBanner(result: result) { model.testResult = nil }
             }
@@ -43,13 +48,13 @@ public struct ActionsPaneContent: View {
                 CAAlertBanner(title: "Could not change the action", message: error,
                               actionTitle: "Dismiss") { model.errorMessage = nil }
             }
-            tableCard
+            cards
         }
         .sheet(item: $editorRequest) { request in
             ActionEditor(model: model, draft: request.draft) { editorRequest = nil }
         }
         .confirmationDialog(
-            "Remove “\(pendingRemoval?.description ?? "")”?",
+            "Remove “\(pendingRemoval?.title ?? "")”?",
             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
             presenting: pendingRemoval
         ) { row in
@@ -60,72 +65,105 @@ public struct ActionsPaneContent: View {
         }
     }
 
-    // MARK: Toolbar
+    // MARK: Toolbar and filters
 
     private var toolbar: some View {
-        HStack(spacing: CASpacing.xs.value) {
+        HStack(spacing: CASpacing.s.value) {
+            Text(model.headerText)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.ca(.secondaryText))
+            Spacer(minLength: CASpacing.s.value)
+            HStack(spacing: CASpacing.xs.value) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.ca(.secondaryText))
+                    .accessibilityHidden(true)
+                TextField("Search actions", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ca(.text))
+                    .accessibilityLabel("Search actions")
+            }
+            .padding(.horizontal, CASpacing.s.value)
+            .frame(width: 220, height: 34)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ca(.panel)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ca(.border), lineWidth: 1))
             Button {
-                editorRequest = ActionEditorRequest(draft: model.newDraft(contextID: nil))
+                editorRequest = ActionEditorRequest(draft: model.newDraft(contextID: contextFilter))
             } label: {
-                Label("Add action", systemImage: "plus")
+                Label("New action", systemImage: "plus")
             }
             .buttonStyle(.ca(.primary, size: .small))
             .disabled(model.contextOptions.isEmpty)
-            Button("Edit") { edit(model.selectedID) }
-                .buttonStyle(.ca(.inverted, size: .small))
-                .disabled(model.selectedID == nil)
-            Button("Remove") { confirmRemoval(model.selectedID) }
-                .buttonStyle(.ca(.inverted, size: .small))
-                .disabled(model.selectedID == nil)
-            Spacer(minLength: CASpacing.s.value)
-            Button {
-                test(model.selectedID)
-            } label: {
-                Label(model.isTesting ? "Testing…" : "Test action", systemImage: "play.fill")
-            }
-            .buttonStyle(.ca(.secondary, size: .small))
-            .disabled(model.selectedID == nil || model.isTesting)
-            .help("Run the selected action now")
         }
     }
 
-    // MARK: Table
+    private var filters: some View {
+        HStack(spacing: CASpacing.s.value) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                SegmentedFilter(
+                    label: "Filter by context",
+                    selection: $contextFilter,
+                    options: [SegmentOption(nil, "All", tint: nil)]
+                        + model.contextOptions.map { option in
+                            SegmentOption(Optional(option.id), option.name,
+                                          tint: model.coordinator.tree.context(option.id).map { Color.caTint($0.iconColor) }
+                                              ?? Color.ca(.accent))
+                        }
+                )
+                .padding(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            SegmentedFilter(
+                label: "Filter by trigger",
+                selection: $triggerFilter,
+                options: ActionTriggerFilter.allCases.map { SegmentOption($0, $0.title, tint: nil) }
+            )
+            Spacer(minLength: 0)
+        }
+    }
 
-    private var tableCard: some View {
-        let rows = model.rows
-        return CACard {
-            VStack(alignment: .leading, spacing: 0) {
-                ActionTableHeader()
-                if rows.isEmpty {
-                    emptyState
+    // MARK: Cards
+
+    private var cards: some View {
+        let rows = model.filteredRows(contextID: contextFilter, trigger: triggerFilter, query: query)
+        return Group {
+            if model.rows.isEmpty {
+                emptyState(model.contextOptions.isEmpty
+                           ? "Add a context first, then add actions that run when you arrive or leave."
+                           : "No actions yet. Add one to open apps, run scripts or change settings when a context changes.")
+            } else if rows.isEmpty {
+                emptyState("No actions match the filters.")
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: CASpacing.s.value, alignment: .top)],
+                          alignment: .leading, spacing: CASpacing.s.value) {
+                    ForEach(rows) { row in
+                        ActionCard(
+                            row: row,
+                            isSelected: model.selectedID == row.id,
+                            focus: $focusedCard,
+                            onSelect: { model.selectedID = row.id },
+                            onEdit: { edit(row.id) },
+                            onTest: { test(row.id) },
+                            onRemove: { pendingRemoval = row },
+                            enabled: Binding(get: { row.enabled }, set: { model.setEnabled($0, for: row.id) })
+                        )
+                    }
                 }
-                ForEach(rows) { row in
-                    Rectangle()
-                        .fill(Color.caBorder)
-                        .frame(height: 1)
-                    ActionRowView(
-                        row: row,
-                        isSelected: model.selectedID == row.id,
-                        onSelect: { model.selectedID = row.id },
-                        onEdit: { edit(row.id) },
-                        onTest: { test(row.id) },
-                        onRemove: { pendingRemoval = row },
-                        enabled: Binding(get: { row.enabled }, set: { model.setEnabled($0, for: row.id) })
-                    )
+                .onChange(of: focusedCard) { _, id in
+                    if let id { model.selectedID = id }
                 }
             }
         }
     }
 
-    private var emptyState: some View {
+    private func emptyState(_ text: String) -> some View {
         VStack(spacing: CASpacing.s.value) {
             Image(systemName: MainPane.actions.systemImage)
                 .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color(CAColorToken.mediumBlue))
-            Text(model.contextOptions.isEmpty
-                 ? "Add a context first, then add actions that run when you arrive or leave."
-                 : "No actions yet. Add one to open apps, run scripts or change settings when a context changes.")
-                .foregroundStyle(Color.caSecondaryText)
+                .foregroundStyle(Color.ca(.accent))
+            Text(text)
+                .foregroundStyle(Color.ca(.secondaryText))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -138,13 +176,8 @@ public struct ActionsPaneContent: View {
     }
 
     private func test(_ actionID: UUID?) {
-        guard let actionID else { return }
+        guard let actionID, !model.isTesting else { return }
         Task { await model.test(actionID: actionID) }
-    }
-
-    private func confirmRemoval(_ actionID: UUID?) {
-        guard let actionID else { return }
-        pendingRemoval = model.rows.first { $0.id == actionID }
     }
 }
 
@@ -167,94 +200,46 @@ struct ActionTestBanner: View {
     }
 }
 
-/// Column widths shared by the header and the rows.
-private enum ActionColumn {
-    static let icon: Double = 28
-    static let context: Double = 120
-    static let when: Double = 104
-    static let delay: Double = 76
-    static let enabled: Double = 48
-}
-
-private struct ActionTableHeader: View {
-    var body: some View {
-        HStack(spacing: CASpacing.s.value) {
-            Color.clear.frame(width: ActionColumn.icon, height: 1)
-            Text("ACTION").frame(maxWidth: .infinity, alignment: .leading)
-            Text("CONTEXT").frame(width: ActionColumn.context, alignment: .leading)
-            Text("WHEN").frame(width: ActionColumn.when, alignment: .leading)
-            Text("DELAY").frame(width: ActionColumn.delay, alignment: .trailing)
-            Text("ON").frame(width: ActionColumn.enabled, alignment: .center)
-        }
-        .font(.system(size: 10, weight: .semibold))
-        .tracking(0.6)
-        .foregroundStyle(Color.caSecondaryText)
-        .padding(.horizontal, CASpacing.xs.value)
-        .padding(.vertical, CASpacing.xs.value)
-    }
-}
-
-/// One action: type icon, description with type, context, when badge, delay and enable switch.
-private struct ActionRowView: View {
+/// One action as a card: context-tinted type tile, title, context and delay, trigger badge, object chips and
+/// enable switch. Click selects, double-click or Return edits, Delete removes.
+private struct ActionCard: View {
     let row: ActionRow
     let isSelected: Bool
+    var focus: FocusState<UUID?>.Binding
     let onSelect: () -> Void
     let onEdit: () -> Void
     let onTest: () -> Void
     let onRemove: () -> Void
     @Binding var enabled: Bool
 
+    private var isFocused: Bool { focus.wrappedValue == row.id }
+
+    private var tint: Color {
+        row.contextColor.map { Color.caTint($0) } ?? Color.ca(.accent)
+    }
+
     var body: some View {
-        HStack(spacing: CASpacing.s.value) {
-            Image(systemName: row.systemImage)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color(row.enabled ? CAColorToken.blue : .lightGray))
-                .frame(width: ActionColumn.icon, height: ActionColumn.icon)
-                .background(
-                    RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
-                        .fill(Color(CAColorToken.blue).opacity(0.12))
-                )
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.description)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(row.enabled ? Color.caText : Color.caSecondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(row.typeTitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.caSecondaryText)
+        VStack(alignment: .leading, spacing: CASpacing.s.value) {
+            header
+            HStack(alignment: .center, spacing: CASpacing.s.value) {
+                ChipFlow(spacing: 6) {
+                    ForEach(Array(row.chips.enumerated()), id: \.offset) { Chip($0.element) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Toggle("Enabled", isOn: $enabled)
+                    .toggleStyle(.caSwitch)
+                    .labelsHidden()
+                    .accessibilityLabel("\(row.title) enabled")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: CASpacing.xs.value) {
-                Circle()
-                    .fill(row.contextColor.map { Color($0) } ?? Color.caCaption)
-                    .frame(width: 10, height: 10)
-                Text(row.contextName)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.caText)
-                    .lineLimit(1)
-            }
-            .frame(width: ActionColumn.context, alignment: .leading)
-            WhenBadge(when: row.when, text: row.whenText)
-                .frame(width: ActionColumn.when, alignment: .leading)
-            Text(row.delayText)
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(row.delay > 0 ? Color.caText : Color.caCaption)
-                .frame(width: ActionColumn.delay, alignment: .trailing)
-            Toggle("Enabled", isOn: $enabled)
-                .toggleStyle(.caSwitch)
-                .labelsHidden()
-                .frame(width: ActionColumn.enabled)
         }
-        .padding(.horizontal, CASpacing.xs.value)
-        .frame(minHeight: 52)
-        .background(
-            RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
-                .fill(isSelected ? Color.caSelection.opacity(0.7) : .clear)
-        )
-        .contentShape(Rectangle())
+        .cardChrome(enabled: row.enabled, isSelected: isSelected, isFocused: isFocused)
         .onTapGesture(count: 2) { onEdit() }
         .simultaneousGesture(TapGesture().onEnded { onSelect() })
+        .focusable()
+        .focused(focus, equals: row.id)
+        .focusEffectDisabled()  // the 2 pt accent outline of the card is the visible focus indication
+        .onKeyPress(.return) { onEdit(); return .handled }
+        .onKeyPress(.delete) { onRemove(); return .handled }
         .contextMenu {
             Button("Edit…", action: onEdit)
             Button("Test action", action: onTest)
@@ -263,41 +248,120 @@ private struct ActionRowView: View {
             Button("Remove…", role: .destructive, action: onRemove)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(row.description), \(row.contextName), \(row.whenText), delay \(row.delayText)")
+        .accessibilityLabel(row.accessibilityLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: row.systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(row.enabled ? tint : Color.ca(.secondaryText))
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(row.enabled ? tint.opacity(0.18) : Color.ca(.separator)))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.ca(row.enabled ? .text : .secondaryText))
+                    .lineLimit(1)
+                (Text(row.contextName)
+                    .fontWeight(.semibold)
+                    .foregroundColor(row.enabled ? tint : Color.ca(.secondaryText))
+                 + Text(String(row.subtitleText.dropFirst(row.contextName.count)))
+                    .foregroundColor(Color.ca(.secondaryText)))
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            TriggerBadge(when: row.when, enabled: row.enabled, text: row.badgeText)
+        }
     }
 }
 
-/// Phase pill: arrival blue, departure purple, both pink.
-private struct WhenBadge: View {
+/// Trigger pill: arrow glyph plus text (never colour alone); arrival uses accent colours, the rest is neutral.
+private struct TriggerBadge: View {
     let when: ActionWhen
+    let enabled: Bool
     let text: String
 
-    private var tint: CAColorToken {
-        switch when {
-        case .arrival: .blue
-        case .departure: .purple
-        case .both: .pink
-        }
-    }
-
     private var symbol: String {
+        guard enabled else { return "minus" }
         switch when {
-        case .arrival: "arrow.down.right"
-        case .departure: "arrow.up.right"
-        case .both: "arrow.up.arrow.down"
+        case .arrival: return "arrow.right"
+        case .departure: return "arrow.left"
+        case .both: return "arrow.left.arrow.right"
         }
     }
 
     var body: some View {
-        Label(text, systemImage: symbol)
-            .labelStyle(.titleAndIcon)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Color(tint))
-            .padding(.horizontal, CASpacing.xs.value)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(Color(tint).opacity(0.14)))
-            .lineLimit(1)
-            .fixedSize()
+        let highlighted = enabled && when == .arrival
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .heavy))
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+        }
+        .foregroundStyle(Color.ca(highlighted ? .accentText : .secondaryText))
+        .padding(.horizontal, CASpacing.xs.value)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(Color.ca(highlighted ? .accentSoft : .panelSunken)))
+        .overlay(Capsule().strokeBorder(Color.ca(highlighted ? .accentSoftBorder : .border), lineWidth: 1))
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+/// One option of a `SegmentedFilter`; `tint` draws a colour dot before the title.
+private struct SegmentOption<Value: Hashable>: Identifiable {
+    let value: Value
+    let title: String
+    let tint: Color?
+    var id: Value { value }
+
+    init(_ value: Value, _ title: String, tint: Color?) {
+        self.value = value
+        self.title = title
+        self.tint = tint
+    }
+}
+
+/// Pill-shaped segmented control on the panel colour; the selected segment is raised (border colour) and bold.
+/// Each segment is a button with the selected trait, so keyboard and VoiceOver work like any button.
+private struct SegmentedFilter<Value: Hashable>: View {
+    let label: String
+    @Binding var selection: Value
+    let options: [SegmentOption<Value>]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options) { option in
+                let selected = option.value == selection
+                Button { selection = option.value } label: {
+                    HStack(spacing: 6) {
+                        if let tint = option.tint {
+                            Circle().fill(tint).frame(width: 8, height: 8)
+                        }
+                        Text(option.title)
+                            .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(Color.ca(selected ? .text : .secondaryText))
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(selected ? Color.ca(.border) : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ca(.panel)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ca(.border), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
     }
 }

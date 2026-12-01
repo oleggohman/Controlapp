@@ -727,3 +727,149 @@ struct ActionEditorModelTests {
         BundleIDVisibility.assertNone(in: texts)
     }
 }
+
+@Suite("ActionEditorModel cards")
+@MainActor
+struct ActionCardTests {
+    let home = ContextItem(name: "Home", iconColor: .blue)
+    let work = ContextItem(name: "Work", iconColor: .purple)
+
+    private func makeModel(_ actions: [ActionItem], applications: ApplicationCatalog = .empty()) throws -> ActionEditorModel {
+        let harness = try ActionHarness(contexts: [home, work], actions: actions, applications: applications)
+        return ActionEditorModel(coordinator: harness.coordinator)
+    }
+
+    private func row(_ action: ActionItem, applications: ApplicationCatalog = .empty()) throws -> ActionRow {
+        try #require(makeModel([action], applications: applications).rows.first)
+    }
+
+    @Test("chips name the objects of each action type and never show a bundle ID",
+          arguments: [
+            (ActionType.openURL, ["url": "https://intranet.example.com/start?x=1"], "intranet.example.com"),
+            (.desktopBackground, ["path": "~/Pictures/Beach.heic"], "Beach.heic"),
+            (.speak, ["text": "Welcome home"], "“Welcome home”"),
+            (.notification, ["title": "Arrived"], "“Arrived”"),
+            (.mute, ["state": "on"], "Output muted"),
+            (.mute, ["state": "off"], "Output unmuted"),
+            (.mute, ["state": "toggle"], "Mute toggled"),
+            (.wifiPower, ["state": "off"], "Wi-Fi off"),
+            (.shellScript, ["command": "/usr/local/bin/backup.sh --full\nexit"], "/usr/local/bin/backup.sh --full"),
+          ])
+    func chipsPerType(type: ActionType, object: [String: String], expected: String) throws {
+        let action = ActionItem(type: type, objects: [object], contextID: home.id)
+        #expect(try row(action).chips == [expected])
+    }
+
+    @Test("open and quit actions list one chip per app by display name")
+    func applicationChips() throws {
+        let action = ActionItem(
+            type: .openApplication,
+            objects: [["bundleID": "us.zoom.xos", "name": "zoom.us"], [:], ["bundleID": "com.apple.mail", "name": "Mail"]],
+            contextID: work.id)
+        let chips = try row(action).chips
+        #expect(chips == ["zoom.us", "Mail"])
+        BundleIDVisibility.assertNone(in: chips)
+    }
+
+    @Test("an action without parameters has no chips")
+    func noChips() throws {
+        #expect(try row(ActionItem(type: .pauseMusic, objects: [[:]], contextID: home.id)).chips.isEmpty)
+    }
+
+    @Test("the badge says when the action runs and Off when it is disabled")
+    func badgeText() throws {
+        func badge(_ when: ActionWhen, enabled: Bool = true) throws -> String {
+            try row(ActionItem(type: .pauseMusic, objects: [[:]], contextID: home.id, when: when, enabled: enabled)).badgeText
+        }
+        #expect(try badge(.arrival) == "On arrival")
+        #expect(try badge(.departure) == "On leaving")
+        #expect(try badge(.both) == "Arrival and leaving")
+        #expect(try badge(.arrival, enabled: false) == "Off")
+    }
+
+    @Test("the subtitle names the context and the delay",
+          arguments: [(0.0, "Home"), (5.0, "Home · after 5 s"), (90.0, "Home · after 1 min 30 s")])
+    func subtitle(delay: TimeInterval, expected: String) throws {
+        let action = ActionItem(type: .pauseMusic, objects: [[:]], contextID: home.id, delay: delay)
+        #expect(try row(action).subtitleText == expected)
+    }
+
+    @Test("the card title is the type title, or the description the user wrote")
+    func titles() throws {
+        let plain = ActionItem(type: .openURL, objects: [["url": "https://example.com"]], contextID: home.id)
+        let named = ActionItem(type: .openURL, objects: [["url": "https://example.com"]], contextID: home.id,
+                               description: "Start page")
+        let summarised = ActionItem(type: .openURL, objects: [["url": "https://example.com"]], contextID: home.id,
+                                    description: "Open https://example.com")
+        #expect(try row(plain).title == "Open URL")
+        #expect(try row(named).title == "Start page")
+        #expect(try row(summarised).title == "Open URL")
+    }
+
+    @Test("the header counts actions and enabled actions")
+    func headerText() throws {
+        let on = ActionItem(type: .pauseMusic, objects: [[:]], contextID: home.id)
+        let off = ActionItem(type: .pauseMusic, objects: [[:]], contextID: home.id, enabled: false)
+        #expect(try makeModel([on, off, on]).headerText == "3 actions · 2 enabled")
+        #expect(try makeModel([on]).headerText == "1 action · 1 enabled")
+        #expect(try makeModel([]).headerText == "0 actions · 0 enabled")
+    }
+
+    @Test("VoiceOver gets one label with title, chips, context, trigger, delay and state")
+    func accessibilityLabel() throws {
+        let action = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, delay: 5)
+        #expect(try row(action).accessibilityLabel == "Speak text, “Hi”, Home, after 5 s, On arrival, enabled")
+        let off = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, enabled: false)
+        #expect(try row(off).accessibilityLabel == "Speak text, “Hi”, Home, On arrival, off")
+    }
+
+    // MARK: Filters
+
+    private func filterModel() throws -> (ActionEditorModel, [ActionItem]) {
+        let actions = [
+            ActionItem(type: .pauseMusic, objects: [[:]], contextID: home.id, when: .arrival),
+            ActionItem(type: .speak, objects: [["text": "Bye"]], contextID: home.id, when: .departure),
+            ActionItem(type: .openURL, objects: [["url": "https://café.example.com"]], contextID: work.id, when: .both),
+            ActionItem(type: .mute, objects: [["state": "on"]], contextID: work.id, when: .arrival),
+        ]
+        return (try makeModel(actions), actions)
+    }
+
+    @Test("no filter keeps every action in order")
+    func noFilter() throws {
+        let (model, actions) = try filterModel()
+        #expect(model.filteredRows().map(\.id) == actions.map(\.id))
+    }
+
+    @Test("the context filter keeps one context's actions")
+    func contextFilter() throws {
+        let (model, actions) = try filterModel()
+        #expect(model.filteredRows(contextID: work.id).map(\.id) == [actions[2].id, actions[3].id])
+    }
+
+    @Test("the trigger filter includes actions that run on both",
+          arguments: [(ActionTriggerFilter.arrival, [0, 2, 3]), (.leaving, [1, 2]), (.any, [0, 1, 2, 3])])
+    func triggerFilter(filter: ActionTriggerFilter, expected: [Int]) throws {
+        let (model, actions) = try filterModel()
+        #expect(model.filteredRows(trigger: filter).map(\.id) == expected.map { actions[$0].id })
+    }
+
+    @Test("search ignores case and diacritics and looks at title, type, context and chips",
+          arguments: [("CAFE", [2]), ("pause", [0]), ("work", [2, 3]), ("bye", [1]), ("  ", [0, 1, 2, 3]), ("zzz", [])])
+    func search(query: String, expected: [Int]) throws {
+        let (model, actions) = try filterModel()
+        #expect(model.filteredRows(query: query).map(\.id) == expected.map { actions[$0].id })
+    }
+
+    @Test("filters combine")
+    func combinedFilters() throws {
+        let (model, actions) = try filterModel()
+        #expect(model.filteredRows(contextID: work.id, trigger: .arrival, query: "mute").map(\.id) == [actions[3].id])
+    }
+
+    @Test("rows carry their context ID for filtering")
+    func rowContextID() throws {
+        let (model, _) = try filterModel()
+        #expect(Set(model.rows.map(\.contextID)) == [home.id, work.id])
+    }
+}

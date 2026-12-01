@@ -382,8 +382,7 @@ public struct RuleEditor: View {
         HStack(spacing: CASpacing.xs.value + 2) {
             if !draft.isNew {
                 Button("Delete rule") { confirmingRemoval = true }
-                    .buttonStyle(.ca(.secondary, size: .small))
-                    .foregroundStyle(Color.ca(.danger))
+                    .buttonStyle(.ca(.secondary, size: .small, destructive: true))
             }
             Spacer()
             Button("Cancel") {

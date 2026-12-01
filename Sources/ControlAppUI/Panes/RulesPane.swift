@@ -229,7 +229,6 @@ private struct RuleCard: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         VStack(alignment: .leading, spacing: CASpacing.s.value) {
             header
             if !row.chips.isEmpty {
@@ -245,17 +244,7 @@ private struct RuleCard: View {
                     .accessibilityLabel("\(row.secondaryText) enabled")
             }
         }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 13)
-        .background(shape.fill(Color.ca(row.enabled ? .panel : .panelSunken)))
-        .overlay(
-            shape.strokeBorder(
-                isFocused || isSelected ? Color.ca(.accent) : Color.ca(.border),
-                style: StrokeStyle(lineWidth: isFocused ? 2 : 1,
-                                   dash: row.enabled || isSelected || isFocused ? [] : [4, 3])
-            )
-        )
-        .contentShape(shape)
+        .cardChrome(enabled: row.enabled, isSelected: isSelected, isFocused: isFocused)
         .onTapGesture(count: 2) { onEdit() }
         .simultaneousGesture(TapGesture().onEnded { onSelect() })
         .focusable()
@@ -306,6 +295,25 @@ private struct RuleCard: View {
     }
 }
 
+extension View {
+    /// Card look shared by the rule and action cards: panel fill (panelSunken and a dashed border when
+    /// disabled), 1 pt accent outline when selected, 2 pt when focused.
+    func cardChrome(enabled: Bool, isSelected: Bool, isFocused: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return padding(.horizontal, 15)
+            .padding(.vertical, 13)
+            .background(shape.fill(Color.ca(enabled ? .panel : .panelSunken)))
+            .overlay(
+                shape.strokeBorder(
+                    isFocused || isSelected ? Color.ca(.accent) : Color.ca(.border),
+                    style: StrokeStyle(lineWidth: isFocused ? 2 : 1,
+                                       dash: enabled || isSelected || isFocused ? [] : [4, 3])
+                )
+            )
+            .contentShape(shape)
+    }
+}
+
 /// Pill with the match state: shape glyph plus text (never colour alone); matching uses accent colours.
 struct StatusBadge: View {
     let state: RuleMatchState
@@ -344,7 +352,7 @@ private struct ConfidenceBar: View {
 }
 
 /// Left-to-right layout that wraps its children onto new lines.
-private struct ChipFlow: Layout {
+struct ChipFlow: Layout {
     var spacing: Double
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

@@ -4,25 +4,30 @@ import ControlAppKit
 /// ControlApp button: variant colours, size metrics, hover and disabled states from `CAButtonSpec`.
 public struct CAButtonStyle: ButtonStyle {
     public let spec: CAButtonSpec
+    /// Draws the label in the `danger` role colour (Delete buttons); the variant still decides everything else.
+    public let isDestructive: Bool
 
-    public init(_ variant: CAButtonVariant = .primary, size: CAButtonSize = .normal) {
+    public init(_ variant: CAButtonVariant = .primary, size: CAButtonSize = .normal, destructive: Bool = false) {
         spec = CAButtonSpec(variant: variant, size: size)
+        isDestructive = destructive
     }
 
     public func makeBody(configuration: ButtonStyleConfiguration) -> some View {
-        CAButtonBody(configuration: configuration, spec: spec)
+        CAButtonBody(configuration: configuration, spec: spec, isDestructive: isDestructive)
     }
 }
 
 public extension ButtonStyle where Self == CAButtonStyle {
-    static func ca(_ variant: CAButtonVariant = .primary, size: CAButtonSize = .normal) -> CAButtonStyle {
-        CAButtonStyle(variant, size: size)
+    static func ca(_ variant: CAButtonVariant = .primary, size: CAButtonSize = .normal,
+                   destructive: Bool = false) -> CAButtonStyle {
+        CAButtonStyle(variant, size: size, destructive: destructive)
     }
 }
 
 private struct CAButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let spec: CAButtonSpec
+    let isDestructive: Bool
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.caPreviewInteraction) private var previewInteraction
@@ -36,7 +41,7 @@ private struct CAButtonBody: View {
         configuration.label
             .font(.system(size: spec.fontSize, weight: .semibold))
             .underline(hovered && spec.hoverUnderline)
-            .caForeground(spec.resolvedForeground(isEnabled: isEnabled))
+            .caForeground(isDestructive && isEnabled ? .role(.danger) : spec.resolvedForeground(isEnabled: isEnabled))
             .padding(.horizontal, isLink ? 0 : spec.horizontalPadding)
             .frame(minHeight: isLink ? nil : spec.minHeight)
             .background(shape.fill(spec.resolvedBackground(isEnabled: isEnabled, isHovered: hovered).shapeStyle))
