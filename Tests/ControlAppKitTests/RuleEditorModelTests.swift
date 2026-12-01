@@ -319,12 +319,23 @@ struct RuleEditorModelTests {
                                     showingAll: true).isEmpty)
     }
 
-    @Test("removing a row keeps the focus on the same row")
-    func focusAfterRemoval() {
-        #expect(RuleDraft.focusedRow(nil, afterRemoving: 0) == nil)
-        #expect(RuleDraft.focusedRow(2, afterRemoving: 2) == nil)
-        #expect(RuleDraft.focusedRow(3, afterRemoving: 1) == 2)
-        #expect(RuleDraft.focusedRow(1, afterRemoving: 3) == 1)
+    @Test("edits address a row by its ID: a removed row's ID writes nothing, a later row's ID follows its row")
+    func setValueByRowID() throws {
+        var draft = RuleDraft(type: .wifiSSID, rows: [["ssid": "A"], ["ssid": "B"], ["ssid": "C"]], contextID: nil)
+        let ids = draft.rowIDs
+        #expect(draft.index(ofRow: ids[1]) == 1)
+        draft.removeRow(at: 1)
+        #expect(draft.index(ofRow: ids[1]) == nil)
+        #expect(draft.index(ofRow: ids[2]) == 1)
+        #expect(draft.setValue("late", forKey: "ssid", row: ids[1]) == nil)
+        #expect(draft.rows == [["ssid": "A"], ["ssid": "C"]])
+        #expect(draft.setValue("C2", forKey: "ssid", row: ids[2]) == 1)
+        #expect(draft.rows == [["ssid": "A"], ["ssid": "C2"]])
+        #expect(draft.rowIDs == [ids[0], ids[2]])
+        // Like any row edit, it clears a description taken from a suggestion.
+        draft.setSuggestedDescription("Home Wi-Fi")
+        draft.setValue("A2", forKey: "ssid", row: ids[0])
+        #expect(draft.description.isEmpty)
     }
 
     // MARK: Validation

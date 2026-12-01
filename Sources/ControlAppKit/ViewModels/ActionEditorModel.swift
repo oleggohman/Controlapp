@@ -263,6 +263,11 @@ public struct ActionDraft: Hashable, Sendable {
         rows.remove(at: index)
     }
 
+    /// Index of the row with ID `id`; nil once that row is gone.
+    public func index(ofRow id: UUID) -> Int? {
+        rowIDs.firstIndex(of: id)
+    }
+
     /// Switches to `type` with one default row (keys differ between types).
     public mutating func changeType(to type: ActionType) {
         guard type != self.type else { return }

@@ -289,13 +289,6 @@ public struct RuleDraft: Hashable, Sendable {
     /// Whether a row may be removed: the last row stays (an empty list is only reachable from a saved rule).
     public var canRemoveRow: Bool { rows.count > 1 }
 
-    /// The focused row index once the row at `removed` is gone: nil when it was the focused row, one less when
-    /// it was above the focused row.
-    public static func focusedRow(_ focused: Int?, afterRemoving removed: Int) -> Int? {
-        guard let focused, focused != removed else { return nil }
-        return focused > removed ? focused - 1 : focused
-    }
-
     /// Switches to `type` with one default row (keys differ between types).
     public mutating func changeType(to type: RuleType) {
         guard type != self.type else { return }
@@ -314,6 +307,20 @@ public struct RuleDraft: Hashable, Sendable {
         guard rows.indices.contains(index) else { return }
         rowIDs.remove(at: index)
         rows.remove(at: index)
+    }
+
+    /// Index of the row with ID `id`; nil once that row is gone.
+    public func index(ofRow id: UUID) -> Int? {
+        rowIDs.firstIndex(of: id)
+    }
+
+    /// Sets `key` of the row with ID `id` and returns that row's index. A row that is gone is left alone (nil), so
+    /// a late edit from a removed row's field never lands in the row that took its index.
+    @discardableResult
+    public mutating func setValue(_ value: String, forKey key: String, row id: UUID) -> Int? {
+        guard let index = index(ofRow: id) else { return nil }
+        rows[index][key] = value
+        return index
     }
 
     /// `ids` resized to `count`: new IDs appended for added rows; all new when rows were dropped other than through

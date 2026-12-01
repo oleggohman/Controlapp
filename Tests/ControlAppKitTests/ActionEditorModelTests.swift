@@ -138,6 +138,8 @@ struct ActionEditorModelTests {
 
         draft.removeRow(at: 1)
         #expect(draft.rowIDs == [ids[0], ids[2]])
+        #expect(draft.index(ofRow: ids[1]) == nil)
+        #expect(draft.index(ofRow: ids[2]) == 1)
         draft.addRow()
         #expect(draft.rowIDs.count == 3)
         #expect(Array(draft.rowIDs.prefix(2)) == [ids[0], ids[2]])

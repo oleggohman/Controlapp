@@ -12,12 +12,12 @@ public struct RuleEditor: View {
     /// Set by a failed save so empty required fields show their messages too.
     @State private var showAllIssues = false
     @State private var isScanning = false
-    /// Row whose field was edited or focused last; suggestions fill it when it is empty.
-    @State private var focusedRow: Int?
+    /// ID of the row whose field was edited or focused last; suggestions fill it when it is empty.
+    @State private var focusedRow: UUID?
     /// Open application picker; kept here so its message survives the file panel.
     @State private var picker: ApplicationPickerModel?
-    /// Row the open picker fills (when still empty); nil adds a row.
-    @State private var pickerRow: Int?
+    /// ID of the row the open picker fills (when still empty); nil adds a row.
+    @State private var pickerRow: UUID?
 
     public init(model: RuleEditorModel, draft: RuleDraft, onDone: @escaping () -> Void) {
         self.model = model
@@ -54,7 +54,7 @@ public struct RuleEditor: View {
         // `item:` keeps showing the picker while the sheet closes (an `isPresented:` sheet went blank then).
         .sheet(item: $picker) { picker in
             ApplicationPicker(model: picker) { object in
-                model.addApplication(object, to: &draft, focusedRow: pickerRow)
+                model.addApplication(object, to: &draft, focusedRow: pickerRow.flatMap(draft.index(ofRow:)))
                 self.picker = nil
             } onCancel: {
                 self.picker = nil
@@ -160,7 +160,8 @@ public struct RuleEditor: View {
                                 suggestion: suggestion,
                                 isSelected: model.isSelected(suggestion, in: draft)
                             ) {
-                                model.apply(suggestion, to: &draft, focusedRow: focusedRow)
+                                model.apply(suggestion, to: &draft,
+                                            focusedRow: focusedRow.flatMap(draft.index(ofRow:)))
                             }
                         }
                     }
@@ -183,7 +184,7 @@ public struct RuleEditor: View {
                 onAdd: {
                     if info.isApplication { openPicker(row: nil) } else { draft.addRow() }
                 },
-                onRemove: removeRow,
+                onRemove: { draft.removeRow(at: $0) },
                 issues: { index in model.visibleIssues(row: index, in: draft, showingAll: showAllIssues) },
                 rowTitle: { index in
                     guard draft.rows.indices.contains(index),
@@ -191,9 +192,11 @@ public struct RuleEditor: View {
                     return model.rowSummary(type: draft.type, object: draft.rows[index])
                 },
                 row: { index in
-                    HStack(spacing: CASpacing.xs.value) {
-                        ForEach(info.fields) { field in
-                            fieldEditor(field, row: index, compact: info.fields.count > 1)
+                    if draft.rowIDs.indices.contains(index) {
+                        HStack(spacing: CASpacing.xs.value) {
+                            ForEach(info.fields) { field in
+                                fieldEditor(field, row: draft.rowIDs[index], compact: info.fields.count > 1)
+                            }
                         }
                     }
                 },
@@ -215,9 +218,9 @@ public struct RuleEditor: View {
         }
     }
 
-    /// One field of the row at `row`; `compact` when the row shows several fields side by side.
+    /// One field of the row with ID `row`; `compact` when the row shows several fields side by side.
     @ViewBuilder
-    private func fieldEditor(_ field: RuleField, row: Int, compact: Bool) -> some View {
+    private func fieldEditor(_ field: RuleField, row: UUID, compact: Bool) -> some View {
         switch field.kind {
         case .text:
             CATextField(field.label, text: value(field.key, row: row)) { focused in
@@ -250,7 +253,7 @@ public struct RuleEditor: View {
             .frame(width: 220)
             .help(field.label)
         case .application:
-            let object = draft.rows.indices.contains(row) ? draft.rows[row] : [:]
+            let object = draft.index(ofRow: row).map { draft.rows[$0] } ?? [:]
             let isBlank = Self.isBlank(object[field.key])
             HStack(spacing: CASpacing.xs.value) {
                 ApplicationIcon(url: model.applicationURL(of: object))
@@ -342,31 +345,24 @@ public struct RuleEditor: View {
 
     // MARK: Helpers
 
-    /// Value of `key` in the row at `row`; "" when absent or the row no longer exists.
-    private func rowValue(_ key: String, row: Int) -> String {
-        draft.rows.indices.contains(row) ? draft.rows[row][key] ?? "" : ""
+    /// Value of `key` in the row with ID `row`; "" when absent or the row no longer exists.
+    private func rowValue(_ key: String, row: UUID) -> String {
+        draft.index(ofRow: row).map { draft.rows[$0][key] ?? "" } ?? ""
     }
 
-    /// Binding to one value of one row. Safe for a stale index (SwiftUI may read it after a removal).
-    private func value(_ key: String, row: Int) -> Binding<String> {
+    /// Binding to one value of the row with ID `row`. A late write after the row was removed (a field editor
+    /// committing on focus loss) is dropped instead of landing in the row that took its index.
+    private func value(_ key: String, row: UUID) -> Binding<String> {
         Binding(get: { rowValue(key, row: row) }, set: { value in
-            guard draft.rows.indices.contains(row) else { return }
-            draft.rows[row][key] = value
-            focusedRow = row
+            if draft.setValue(value, forKey: key, row: row) != nil { focusedRow = row }
         })
     }
 
     /// Opens the application picker over the current rows; the picked app fills `row` when it is still empty.
-    private func openPicker(row: Int?) {
+    private func openPicker(row: UUID?) {
         if let row { focusedRow = row }
         pickerRow = row
         picker = ApplicationPickerModel(catalog: model.coordinator.applications, existing: draft.rows)
-    }
-
-    /// Removes a row and keeps `focusedRow` pointing at the same row.
-    private func removeRow(_ index: Int) {
-        draft.removeRow(at: index)
-        focusedRow = RuleDraft.focusedRow(focusedRow, afterRemoving: index)
     }
 
     private static func isBlank(_ text: String?) -> Bool {

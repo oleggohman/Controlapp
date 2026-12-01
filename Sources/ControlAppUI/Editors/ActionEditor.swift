@@ -13,8 +13,8 @@ public struct ActionEditor: View {
     @State private var testResult: ActionTestResult?
     /// Open application picker; kept here so its message survives the file panel.
     @State private var picker: ApplicationPickerModel?
-    /// Row the open picker fills (when still empty); nil adds a row.
-    @State private var pickerRow: Int?
+    /// ID of the row the open picker fills (when still empty); nil adds a row.
+    @State private var pickerRow: UUID?
 
     public init(model: ActionEditorModel, draft: ActionDraft, testResult: ActionTestResult? = nil,
                 onDone: @escaping () -> Void) {
@@ -56,7 +56,7 @@ public struct ActionEditor: View {
         // `item:` keeps showing the picker while the sheet closes (an `isPresented:` sheet went blank then).
         .sheet(item: $picker) { picker in
             ApplicationPicker(model: picker) { object in
-                model.addApplication(object, to: &draft, focusedRow: pickerRow)
+                model.addApplication(object, to: &draft, focusedRow: pickerRow.flatMap(draft.index(ofRow:)))
                 self.picker = nil
             } onCancel: {
                 self.picker = nil
@@ -350,7 +350,7 @@ public struct ActionEditor: View {
 
     /// Opens the application picker over the current rows; the picked app fills `row` when it is still empty.
     private func openPicker(row: Int?) {
-        pickerRow = row
+        pickerRow = row.flatMap { draft.rowIDs.indices.contains($0) ? draft.rowIDs[$0] : nil }
         picker = ApplicationPickerModel(catalog: model.coordinator.applications, existing: draft.rows)
     }
 
