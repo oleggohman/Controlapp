@@ -97,6 +97,27 @@ public final class MenuBarModel {
         }
     }
 
+    // MARK: Rings
+
+    /// Rings shown in the panel before "More contexts…".
+    public static let ringLimit = 6
+
+    public let contextsHeaderTitle = "CONTEXTS"
+    public let moreContextsTitle = "More contexts…"
+    public let hintText = "Tap a ring to force that context."
+
+    /// The first `ringLimit` contexts in pre-order; state and labels come from the outline model.
+    public var ringEntries: [ContextRingEntry] {
+        ContextOutlineModel(coordinator: coordinator).ringEntries(limit: Self.ringLimit).visible
+    }
+
+    /// The contexts past the rings, as force entries for the "More contexts…" list.
+    public var overflowEntries: [MenuBarForceEntry] {
+        let overflowIDs = Set(ContextOutlineModel(coordinator: coordinator)
+            .ringEntries(limit: Self.ringLimit).overflow.map(\.id))
+        return forceEntries.filter { overflowIDs.contains($0.id) }
+    }
+
     public func force(_ contextID: UUID) {
         coordinator.forceContext(contextID)
     }
@@ -123,6 +144,9 @@ public final class MenuBarModel {
     public var isSwitchingEnabled: Bool {
         coordinator.settings.enableSwitching
     }
+
+    /// Label of the Auto pill in the panel header.
+    public let autoTitle = "Auto"
 
     public var switchingToggleTitle: String {
         isSwitchingEnabled ? "Disable automatic switching" : "Enable automatic switching"

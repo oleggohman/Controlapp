@@ -336,12 +336,19 @@ Notes (Task 11):
 - Modify: `Sources/ControlAppUI/MenuBar/MenuBarContent.swift` (status label only; `MenuBarPreview` removed), `Sources/ControlApp/ControlAppMain.swift`, `Sources/SnapshotTool/main.swift` (`menu-bar` scene renders `MenuBarPanel`)
 - Modify: `Sources/ControlAppKit/ViewModels/MenuBarModel.swift`, `Tests/ControlAppKitTests/MenuBarModelTests.swift`, `Tests/ControlAppKitTests/VisibilitySweepTests.swift`
 
-- [ ] spike: window-style MenuBarExtra, close via captured `NSWindow`, order close -> activate -> action for Open ControlApp and Check for Updates, Return/Escape/Tab focus; record findings here. Fallback (⚠️ if the spike fails): keep `.menu` style with the existing Force submenu and `MenuBarPreview` (restyled); skip overflow row, panel and scene repurposing; only the status glyph changes
-- [ ] write failing `MenuBarModelTests`: `ringEntries` (≤ 6), `overflowEntries` = remaining contexts, ring tap calls `force(id)` (same as today), Auto pill reflects/toggles switching; existing `title`/`showsIcon`/`stickyTitle` tests unchanged
-- [ ] implement model: `ringEntries` delegate to `ContextOutlineModel(coordinator:).ringEntries(limit: 6)` (one source of ring state/labels); `overflowEntries` derive from existing `forceEntries`; add new panel strings ("Auto", hint line, "More contexts…") to `VisibilitySweepTests`
-- [ ] build `MenuBarPanel` (rings, More contexts…, Stick forced contexts, commands with shortcut hints); status glyph = fixed-tint dot, `menuBarDisplay` honoured
-- [ ] render `menu-bar` light + dark; inspect
-- [ ] run tests - must pass before next task
+- [x] spike: window-style MenuBarExtra, close via captured `NSWindow`, order close -> activate -> action for Open ControlApp and Check for Updates, Return/Escape/Tab focus; record findings here. Fallback (⚠️ if the spike fails): keep `.menu` style with the existing Force submenu and `MenuBarPreview` (restyled); skip overflow row, panel and scene repurposing; only the status glyph changes
+- [x] write failing `MenuBarModelTests`: `ringEntries` (≤ 6), `overflowEntries` = remaining contexts, ring tap calls `force(id)` (same as today), Auto pill reflects/toggles switching; existing `title`/`showsIcon`/`stickyTitle` tests unchanged
+- [x] implement model: `ringEntries` delegate to `ContextOutlineModel(coordinator:).ringEntries(limit: 6)` (one source of ring state/labels); `overflowEntries` derive from existing `forceEntries`; add new panel strings ("Auto", hint line, "More contexts…") to `VisibilitySweepTests`
+- [x] build `MenuBarPanel` (rings, More contexts…, Stick forced contexts, commands with shortcut hints); status glyph = fixed-tint dot, `menuBarDisplay` honoured
+- [x] render `menu-bar` light + dark; inspect
+- [x] run tests - must pass before next task
+
+Notes (Task 12):
+- Spike result: window style kept (no `.menu` fallback). Code-level findings: `@Environment(\.dismiss)` does not close a window MenuBarExtra, so `WindowAccessor` (an NSView background reporting `view.window` in `viewDidMoveToWindow`) stores the panel's `NSWindow` in a `WindowHandle`; `close()` calls `window.close()`. Every command goes close -> `NSApp.activate()` -> action (`openWindow(id:)` for Open ControlApp, `model.checkForUpdates()` for Check for Updates). Escape is handled with `.onExitCommand` (close). Return/Space activate the focused button; Tab moves between rings, pill, switch, commands; ⌘E/⌘,/⌘Q are `.keyboardShortcut`s on the rows.
+- (runtime check pending - manual) the spike cannot run the real MenuBarExtra: verify in the running app that (1) `window.close()` dismisses the panel and a second click on the status item reopens it, (2) Sparkle's dialog and the main window come to front after close -> activate, (3) Escape closes, Tab/Return/Space work and the system focus ring shows on rings, pill, switch and rows, (4) "More contexts…" popup (a `Menu`) works inside the panel with more than 6 contexts, (5) the panel looks right on the system material in both appearances.
+- Model: `MenuBarModel.ringEntries` (first `ringLimit` = 6 of `ContextOutlineModel.ringEntries`), `overflowEntries` (force entries of the overflow ids), strings `autoTitle`, `contextsHeaderTitle`, `moreContextsTitle`, `hintText`. Ring tap = `force(id)`; the Auto pill = `toggleSwitching()`. 704 tests green (4 known issues pre-existing).
+- UI: `MenuBarContent` (old `.menu` view) and `MenuBarPreview` are gone; the file keeps `MainWindow.sceneID` and `MenuBarLabel`. The label glyph is now a filled dot (`circle.fill`) in the active context's fixed colour (template when none). Evaluate now and ring taps keep the panel open (live rings show the result); the old "Enable/Disable automatic switching" menu item became the Auto pill (title still in the model for accessibility/help).
+
 
 ### Task 13: Remove leftovers + audits
 

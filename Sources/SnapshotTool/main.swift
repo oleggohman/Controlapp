@@ -208,7 +208,7 @@ enum SceneRegistry {
             let model = MenuBarModel(
                 coordinator: PreviewFixtures.makeCoordinator(), updates: PreviewFixtures.makeUpdatesModel())
             model.stickForcedContexts = true
-            return AnyView(MenuBarPreview(model: model).background(Color.caSecondarySurface))
+            return AnyView(MenuBarPanel(model: model).padding(CASpacing.s.value).background(Color.ca(.windowBackground)))
         }),
     ]
 }

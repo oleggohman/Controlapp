@@ -56,11 +56,11 @@ struct ControlAppMain: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuBarContent(model: appDelegate.menuBarModel)
+            MenuBarPanel(model: appDelegate.menuBarModel)
         } label: {
             MenuBarLabel(model: appDelegate.menuBarModel)
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
 
         Window("ControlApp", id: MainWindow.sceneID) {
             MainWindow(

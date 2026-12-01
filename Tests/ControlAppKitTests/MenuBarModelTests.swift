@@ -113,6 +113,66 @@ struct MenuBarModelTests {
         #expect(model.forceEntries.first(where: { $0.id == work.id })?.isForced == true)
     }
 
+    // MARK: Rings
+
+    @Test("ring entries come from the context outline, in pre-order, with state and labels")
+    func ringEntries() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.forceContext(office.id)
+        let entries = model.ringEntries
+        #expect(entries.map(\.id) == [home.id, work.id, office.id, desk.id])
+        #expect(entries.map(\.state) == [.belowThreshold, .activeParent, .forced, .belowThreshold])
+        #expect(entries[2].accessibilityLabel.hasPrefix("Office, confidence"))
+        #expect(entries == ContextOutlineModel(coordinator: harness.coordinator).ringEntries(limit: 6).visible)
+        #expect(model.overflowEntries.isEmpty)
+    }
+
+    @Test("more than six contexts: six rings, the rest as overflow entries in the same order")
+    func ringOverflow() throws {
+        let extra = (1...4).map { ContextItem(name: "Extra \($0)", iconColor: .blue) }
+        var settings = Settings()
+        settings.enabledSources = ["keyed", .contextEvidence]
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work, office, desk] + extra, rules: [], actions: [], settings: settings))
+        let model = MenuBarModel(coordinator: harness.coordinator)
+        let all = model.forceEntries.map(\.id)
+        #expect(all.count == 8)
+        #expect(model.ringEntries.map(\.id) == Array(all.prefix(6)))
+        #expect(model.overflowEntries.map(\.id) == Array(all.dropFirst(6)))
+        #expect(model.overflowEntries.map(\.name) == ["Extra 3", "Extra 4"])
+    }
+
+    @Test("tapping a ring forces its context; tapping the forced ring again keeps it forced")
+    func ringTapForces() throws {
+        let (harness, model) = try makeModel()
+        let tapped = try #require(model.ringEntries.first { $0.id == work.id })
+        model.force(tapped.id)
+        #expect(harness.coordinator.forcedContextIDs == [work.id])
+        #expect(model.ringEntries.first { $0.id == work.id }?.state == .forced)
+
+        model.force(tapped.id)
+        #expect(harness.coordinator.forcedContextIDs == [work.id])
+        #expect(harness.coordinator.activeContextIDs == [work.id])
+    }
+
+    @Test("Auto pill reflects and toggles automatic switching")
+    func autoPill() throws {
+        let (harness, model) = try makeModel()
+        #expect(model.autoTitle == "Auto")
+        #expect(model.isSwitchingEnabled)
+        model.toggleSwitching()
+        #expect(model.isSwitchingEnabled == false)
+        #expect(harness.coordinator.settings.enableSwitching == false)
+    }
+
+    @Test("panel strings")
+    func panelStrings() throws {
+        let (_, model) = try makeModel()
+        #expect(model.contextsHeaderTitle == "CONTEXTS")
+        #expect(model.moreContextsTitle == "More contexts…")
+        #expect(model.hintText == "Tap a ring to force that context.")
+    }
+
     // MARK: Sticky
 
     @Test("sticky toggle drives the coordinator; its label notes when switching is held")
