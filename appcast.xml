@@ -6,6 +6,31 @@
         <description>Sparkle update feed for ControlApp</description>
         <language>en</language>
         <item>
+            <title>1.1.0</title>
+            <pubDate>Tue, 01 Dec 2026 07:14:59 +0200</pubDate>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[## ControlApp 1.1.0
+
+### New
+- **App icon** — ControlApp now has its own icon (Finder, Dock, update dialog, notifications).
+- **Version** shown in the lower-left corner of the main window.
+- **Several items per rule** — Wi-Fi networks, applications, monitors, volumes, USB devices, audio outputs, hosts, IP networks, contexts and time ranges: a rule matches if any of its items matches. Time of day accepts several ranges.
+- **Applications by name** — rules and actions pick applications by searching their name or with "Choose…", one row per app. Bundle identifiers are no longer shown anywhere.
+- **Open / Quit Application** take several apps, run in order; a failure on one doesn't stop the others and is reported by app name.
+- **"Check Now"** button in General ▸ Updates has an icon.
+- Downloads: **DMG** (drag ControlApp to Applications) and a zip used for automatic updates.
+
+### Notes
+- Your 1.0.0 rules and actions load unchanged.
+- Downgrading to 1.0.0 keeps only the first item of each rule or action (microphone rules keep all their apps). Back up `~/Library/Application Support/ControlApp` before downgrading.
+- A description written by 1.0.0 for an app whose identifier has an unusual form (e.g. Webex) may still appear until you edit that rule or action.
+]]></description>
+            <enclosure url="https://github.com/oleggohman/Controlapp/releases/download/v1.1.0/ControlApp-1.1.0.zip" length="3417478" type="application/octet-stream" sparkle:edSignature="/hdfj/5zw5TbN3LlvELJKRm3F6akkIH5W7visu7K+9RW+b8dhkO8K/Tym6GQqICcHoXZvbAIwusdzeHl7zJpBw=="/>
+        </item>
+        <item>
             <title>1.0.0</title>
             <pubDate>Mon, 30 Nov 2026 21:21:54 +0200</pubDate>
             <sparkle:version>1</sparkle:version>
