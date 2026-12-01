@@ -6,6 +6,32 @@
         <description>Sparkle update feed for ControlApp</description>
         <language>en</language>
         <item>
+            <title>1.2.0</title>
+            <pubDate>Tue, 01 Dec 2026 12:11:19 +0200</pubDate>
+            <sparkle:version>3</sparkle:version>
+            <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[## ControlApp 1.2.0: a new look
+
+ControlApp has a new design. It follows your system appearance in both **light and dark** mode.
+
+### What's new
+- **Icon rail.** A slim column of icons replaces the old sidebar. Use the arrow keys to move between panes. A chip at the top of each pane shows the active context.
+- **Confidence rings.** Each context shows a live ring with its current confidence on the Rules screen, in the Contexts tree and in the menu bar.
+- **Rule and action cards.** Rules and actions appear as cards. Each card lists its items as chips (Wi‑Fi networks, apps, time ranges and so on), with a status or trigger badge and an on/off switch. You can search, and you can filter actions by context and by trigger.
+- **New editors.** App-based rules and actions show apps as tiles. Each editor has a confidence ring, clear switches, and a Delete button that asks for confirmation.
+- **Menu-bar panel.** Click the menu-bar dot to open a panel. Tap a ring to force that context; "More contexts…" lists the rest. The panel also has an Auto switch, "Stick forced contexts" and the usual commands.
+
+### Changed
+- Double-click a card or press Return to edit it. Press Delete to remove it, after a confirmation. Right-click a card for Negate, Enable/Disable or Test action.
+- Wi‑Fi's "Grant access" button now appears in a warning banner on the Sources pane.
+
+Your existing configuration works unchanged.
+]]></description>
+            <enclosure url="https://github.com/oleggohman/Controlapp/releases/download/v1.2.0/ControlApp-1.2.0.zip" length="3603886" type="application/octet-stream" sparkle:edSignature="Mtxr1DtSPHz3t2dIbs97iPhocaA6exf7czOvYh+RilgSWVk1E+L1odm97gtJJPRwsWSgcNVjtFCaeA1WEhFRAg=="/>
+        </item>
+        <item>
             <title>1.1.0</title>
             <pubDate>Tue, 01 Dec 2026 07:14:59 +0200</pubDate>
             <sparkle:version>2</sparkle:version>
