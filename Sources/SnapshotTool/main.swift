@@ -75,7 +75,7 @@ enum SceneRegistry {
                 ContextsPaneContent(model: model)
                     .padding(CASpacing.xl.value)
                     .frame(width: 760)
-                    .background(Color.caSecondarySurface)
+                    .background(Color.ca(.windowBackground))
             )
         }),
         ("context-editor", {

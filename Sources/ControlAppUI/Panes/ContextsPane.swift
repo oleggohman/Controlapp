@@ -26,6 +26,7 @@ private struct EditorRequest: Identifiable {
 public struct ContextsPaneContent: View {
     @Bindable private var model: ContextOutlineModel
     @State private var editorRequest: EditorRequest?
+    @FocusState private var focusedRow: UUID?
     @State private var pendingRemoval: ContextRemovalSummary?
 
     public init(model: ContextOutlineModel) {
@@ -71,13 +72,13 @@ public struct ContextsPaneContent: View {
             } label: {
                 Label("Add child", systemImage: "arrow.turn.down.right")
             }
-            .buttonStyle(.ca(.inverted, size: .small))
+            .buttonStyle(.ca(.secondary, size: .small))
             .disabled(model.selectedID == nil)
             Button("Edit") { edit(model.selectedID) }
-                .buttonStyle(.ca(.inverted, size: .small))
+                .buttonStyle(.ca(.secondary, size: .small))
                 .disabled(model.selectedID == nil)
             Button("Remove") { confirmRemoval(model.selectedID) }
-                .buttonStyle(.ca(.inverted, size: .small))
+                .buttonStyle(.ca(.secondary, size: .small, destructive: true))
                 .disabled(model.selectedID == nil)
             Spacer(minLength: CASpacing.s.value)
         }
@@ -87,46 +88,54 @@ public struct ContextsPaneContent: View {
 
     private var outlineCard: some View {
         let rows = model.rows
-        let threshold = model.coordinator.settings.minimumConfidence
-        return CACard {
-            VStack(alignment: .leading, spacing: 0) {
-                OutlineHeader(model: model)
-                if rows.isEmpty {
-                    emptyState
-                }
-                ForEach(rows) { row in
-                    Rectangle()
-                        .fill(Color.caBorder)
-                        .frame(height: 1)
+        let entries = Dictionary(
+            model.ringEntries(limit: Int.max).visible.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let threshold = CARingSpec.percentText(model.coordinator.settings.minimumConfidence)
+        return VStack(alignment: .leading, spacing: 0) {
+            OutlineHeader(model: model)
+            if rows.isEmpty {
+                emptyState
+            }
+            ForEach(rows) { row in
+                Rectangle()
+                    .fill(Color.ca(.separator))
+                    .frame(height: 1)
+                if let entry = entries[row.id] {
                     ContextRowView(
                         row: row,
-                        threshold: threshold,
+                        entry: entry,
                         isSelected: model.selectedID == row.id,
+                        focus: $focusedRow,
                         model: model,
                         onEdit: { edit(row.id) },
                         onAddChild: { editorRequest = EditorRequest(draft: model.newDraft(parentID: row.id)) },
                         onRemove: { confirmRemoval(row.id) }
                     )
                 }
-                if !rows.isEmpty {
-                    Text("Drag a context onto another to nest it, or onto the column header to move it to the top level. "
-                        + "The mark on each bar is the confidence threshold.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.caCaption)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, CASpacing.s.value)
-                }
+            }
+            if !rows.isEmpty {
+                Text("A context switches on at \(threshold)% confidence. "
+                    + "Drag a context onto another to nest it, or onto the column header to move it to the top level.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.ca(.secondaryText))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, CASpacing.s.value)
+                    .padding(.vertical, CASpacing.s.value)
             }
         }
+        .padding(.vertical, CASpacing.xs.value)
+        .editorPanel()
     }
 
     private var emptyState: some View {
         VStack(spacing: CASpacing.s.value) {
             Image(systemName: MainPane.contexts.systemImage)
                 .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color(CAColorToken.mediumBlue))
+                .foregroundStyle(Color.ca(.accent))
             Text("No contexts yet. Add one for each place or situation, such as Home or Work.")
-                .foregroundStyle(Color.caSecondaryText)
+                .foregroundStyle(Color.ca(.secondaryText))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -153,18 +162,22 @@ private struct OutlineHeader: View {
         HStack {
             Text("CONTEXT")
             Spacer()
-            Text("CONFIDENCE")
-                .frame(width: ContextRowView.barWidth + ContextRowView.percentWidth + CASpacing.xs.value,
-                       alignment: .leading)
+            Text("STATUS")
+                .frame(width: ContextRowView.statusWidth, alignment: .leading)
         }
-        .font(.system(size: 10, weight: .semibold))
+        .font(.system(size: 10, weight: .bold))
         .tracking(0.6)
-        .foregroundStyle(Color.caSecondaryText)
-        .padding(.horizontal, CASpacing.xs.value)
+        .foregroundStyle(Color.ca(.secondaryText))
+        .padding(.horizontal, CASpacing.s.value)
         .padding(.vertical, CASpacing.xs.value)
         .background(
             RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
-                .fill(isTargeted ? Color.caSelection : .clear)
+                .fill(isTargeted ? Color.ca(.accentSoft) : .clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
+                .strokeBorder(Color.ca(.accent), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .opacity(isTargeted ? 1 : 0)
         )
         .dropDestination(for: String.self) { items, _ in
             drop(items, onto: nil, model: model)
@@ -174,14 +187,14 @@ private struct OutlineHeader: View {
     }
 }
 
-/// One context: indent, colour dot, name, state badges and confidence bar.
+/// One context: indent, confidence ring in the context tint, name and status text.
 private struct ContextRowView: View {
-    static let barWidth: Double = 160
-    static let percentWidth: Double = 40
+    static let statusWidth: Double = 190
 
     let row: ContextOutlineRow
-    let threshold: Double
+    let entry: ContextRingEntry
     let isSelected: Bool
+    var focus: FocusState<UUID?>.Binding
     let model: ContextOutlineModel
     let onEdit: () -> Void
     let onAddChild: () -> Void
@@ -189,50 +202,65 @@ private struct ContextRowView: View {
 
     @State private var isTargeted = false
 
+    private var isFocused: Bool { focus.wrappedValue == row.id }
+
     var body: some View {
-        HStack(spacing: CASpacing.xs.value) {
-            HStack(spacing: CASpacing.xs.value) {
+        let highlighted = entry.state == .active || entry.state == .forced
+        HStack(spacing: CASpacing.s.value) {
+            HStack(spacing: CASpacing.s.value) {
                 if row.depth > 0 {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.caCaption)
+                        .foregroundStyle(Color.ca(.secondaryText))
+                        .accessibilityHidden(true)
                 }
-                Circle()
-                    .fill(Color(row.iconColor))
-                    .frame(width: 12, height: 12)
-                    .overlay(Circle().strokeBorder(Color.caBorder, lineWidth: 1))
+                ConfidenceRing(value: entry.confidence, tint: Color.caTint(entry.iconColor),
+                               size: 40, lineWidth: 4, accessibilityLabel: entry.accessibilityLabel)
                 Text(row.name)
-                    .font(.system(size: 14, weight: row.isActive ? .semibold : .medium))
-                    .foregroundStyle(Color.caText)
+                    .font(.system(size: 14, weight: highlighted ? .bold : .semibold))
+                    .foregroundStyle(Color.ca(.text))
                     .lineLimit(1)
-                if row.isActive {
-                    Badge(text: row.isForced ? "Active · forced" : "Active", tint: .blue)
-                }
             }
             .padding(.leading, row.indent)
             Spacer(minLength: CASpacing.s.value)
-            ConfidenceBar(value: row.confidence, threshold: threshold, highlighted: row.isActive)
-                .frame(width: Self.barWidth, height: 8)
-            Text(row.confidenceText)
-                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(row.isActive ? Color(CAColorToken.blue) : Color.caSecondaryText)
-                .frame(width: Self.percentWidth, alignment: .trailing)
+            Text(entry.statusText)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.ca(highlighted ? .accentText : .secondaryText))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: Self.statusWidth, alignment: .leading)
         }
-        .padding(.horizontal, CASpacing.xs.value)
-        .frame(minHeight: 44)
+        .padding(.horizontal, CASpacing.s.value)
+        .frame(minHeight: 52)
         .background(
             RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
                 .fill(background)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
+                .strokeBorder(Color.ca(.accent),
+                              style: StrokeStyle(lineWidth: isFocused ? 2 : 1, dash: isTargeted && !isFocused ? [4, 3] : []))
+                .opacity(isFocused || isSelected || isTargeted ? 1 : 0)
+        )
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { onEdit() }
         .simultaneousGesture(TapGesture().onEnded { model.selectedID = row.id })
+        .focusable()
+        .focused(focus, equals: row.id)
+        .focusEffectDisabled()
+        .onKeyPress(.return) { onEdit(); return .handled }
+        .onKeyPress(.delete) { onRemove(); return .handled }
+        .onChange(of: isFocused) { _, focused in
+            if focused { model.selectedID = row.id }
+        }
         .draggable(row.id.uuidString) {
             Text(row.name)
                 .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.ca(.text))
                 .padding(.horizontal, CASpacing.s.value)
                 .padding(.vertical, CASpacing.xs.value)
-                .background(Capsule().fill(Color.caSurface))
+                .background(Capsule().fill(Color.ca(.panel)))
+                .overlay(Capsule().strokeBorder(Color.ca(.border), lineWidth: 1))
         }
         .dropDestination(for: String.self) { items, _ in
             drop(items, onto: row.id, model: model)
@@ -246,14 +274,13 @@ private struct ContextRowView: View {
             Button("Remove…", role: .destructive, action: onRemove)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityValue("Confidence \(row.confidenceText)\(row.isActive ? ", active" : "")")
+        .accessibilityLabel(entry.accessibilityLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var background: Color {
-        if isTargeted { return .caSelection }
-        if isSelected { return .caSelection.opacity(0.7) }
-        if row.isActive { return Color(CAColorToken.blue).opacity(0.08) }
+        if isTargeted || isSelected { return Color.ca(.accentSoft) }
+        if entry.state == .active || entry.state == .forced { return Color.ca(.accentSoft).opacity(0.5) }
         return .clear
     }
 }
@@ -264,49 +291,6 @@ private func drop(_ items: [String], onto parentID: UUID?, model: ContextOutline
     guard let text = items.first, let contextID = UUID(uuidString: text),
           model.canMove(contextID, to: parentID) else { return false }
     return model.move(contextID, to: parentID)
-}
-
-/// Horizontal bar: track, value fill and a tick at the switching threshold.
-private struct ConfidenceBar: View {
-    let value: Double
-    let threshold: Double
-    let highlighted: Bool
-
-    var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            let fraction = value.isFinite ? min(max(value, 0), 1) : 0
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.caBorder)
-                Capsule()
-                    .fill(Color(fraction >= threshold ? CAColorToken.blue : CAColorToken.mediumBlue))
-                    .frame(width: width * fraction)
-                    .opacity(fraction > 0 ? 1 : 0)
-                Rectangle()
-                    .fill(highlighted ? Color(CAColorToken.darkBlue) : Color(CAColorToken.mediumGray))
-                    .frame(width: 2, height: proxy.size.height + 6)
-                    .offset(x: width * min(max(threshold, 0), 1) - 1)
-            }
-            .frame(height: proxy.size.height)
-        }
-        .animation(.ca(.normal), value: value)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Small rounded label, e.g. "Active".
-private struct Badge: View {
-    let text: String
-    let tint: CAColorToken
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(Color(tint))
-            .padding(.horizontal, CASpacing.xs.value)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(Color(tint).opacity(0.15)))
-    }
 }
 
 extension Color {

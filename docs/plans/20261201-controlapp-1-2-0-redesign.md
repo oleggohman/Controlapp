@@ -301,11 +301,16 @@ Notes (Task 9):
 **Files:**
 - Modify: `Sources/ControlAppUI/Panes/ContextsPane.swift`, `Sources/ControlAppUI/Editors/ContextEditor.swift`
 
-- [ ] confidence bars -> small rings (context tint) in the tree; threshold text kept
-- [ ] restyle rows, drag-and-drop affordances, add/remove; colour picker swatches use `contextTint`
-- [ ] `ContextOutlineModelTests` stay green
-- [ ] render `contexts`, `context-editor` light + dark; inspect
-- [ ] run tests - must pass before next task
+- [x] confidence bars -> small rings (context tint) in the tree; threshold text kept
+- [x] restyle rows, drag-and-drop affordances, add/remove; colour picker swatches use `contextTint`
+- [x] `ContextOutlineModelTests` stay green
+- [x] render `contexts`, `context-editor` light + dark; inspect
+- [x] run tests - must pass before next task
+
+Notes (Task 10):
+- No new Kit API (rows reuse `ringEntries(limit: Int.max)`), so no new tests; `ContextOutlineModelTests` unchanged and green (699 tests).
+- Tree rows: 40 pt ring in the context tint, name, status text (replaces the bar); the threshold text moved to the footer ("A context switches on at N% confidence"). Rows are focusable (2 pt accent outline), Return edits, Delete removes; selected/drop target = accentSoft + accent outline (dashed for drop). Remove button is destructive.
+- Context editor in the rule editor's style (header tile with tint dot, `CAMenuField` for Parent, swatches in `contextTint`, "Add context"/"Save context"). `Color.caSelection` stays for the application picker until Task 11. Snapshot scene `contexts` now sits on `windowBackground`.
 
 ### Task 11: General, Evidence Sources, Advanced panes + application picker
 
