@@ -407,7 +407,8 @@ Notes (Task 14):
 - Manual checks still pending (runtime only): light/dark switch with the app open, menu panel behaviour (see Notes Task 12), keyboard and VoiceOver passes.
 
 ### Task 15: [Final] Update documentation
-- [ ] README: describe the new look (light + dark) if README shows UI
+- [ ] README screenshots (user request 2026-12-01): add `scripts/readme-screenshots.sh` that runs SnapshotTool for the README scenes in light + dark and writes them to `docs/images/<scene>-<light|dark>.png` (optimised: ≤ ~250 KB each, e.g. `sips`/`pngquant` if available, no new dependency required). README scenes: `main-window-rules`, a new `main-window-actions` scene (window opened on Actions — add to `Sources/SnapshotTool/main.swift`), `rule-editor-microphone`, `contexts`, `menu-bar`. Run the script, view every PNG, commit the images
+- [ ] README: add a "Screenshots" section near the top embedding each scene with `<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/<scene>-dark.png"><img alt="…" src="docs/images/<scene>-light.png" width="…"></picture>` (descriptive alt text), describe the new look (light + dark, rings, rule/action cards, menu-bar panel) and how to regenerate (`scripts/readme-screenshots.sh`); keep README text accurate (no bundle IDs, no old brand)
 - [ ] add `docs/DESIGN.md` (no CLAUDE.md in repo): `CATheme` roles, contrast tests, context tints, snapshot gate as the UI-work pattern
 - [ ] move this plan and `docs/plans/20261201-controlapp-1-1-0.md` to `docs/plans/completed/`
 
