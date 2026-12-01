@@ -971,6 +971,19 @@ struct RuleEditorModelTests {
         #expect(model.errorMessage == nil)
     }
 
+    @Test("access points are compared and saved in normalized form, whatever their case or padding")
+    func bssidNormalized() throws {
+        let (harness, model) = try makeModel()
+        var draft = draft(.wifiBSSID, rows: [[:], ["bssid": " AA:B:0C:dd:EE:ff "]])
+        #expect(model.isSelected(suggestion(.wifiBSSID, ["bssid": "aa:0b:0c:dd:ee:ff"]), in: draft))
+        let before = draft.rows
+        model.apply(suggestion(.wifiBSSID, ["bssid": "aa:0b:0c:dd:ee:ff"]), to: &draft)
+        #expect(draft.rows == before)
+        draft.rows[0] = ["bssid": "aa:0b:0c:dd:ee:ff"]
+        #expect(model.save(draft))
+        #expect(harness.coordinator.rules.first?.objects == [["bssid": "aa:0b:0c:dd:ee:ff"]])
+    }
+
     @Test("an empty description stays empty so the table keeps showing the current summary")
     func saveKeepsEmptyDescription() throws {
         let (harness, model) = try makeModel()

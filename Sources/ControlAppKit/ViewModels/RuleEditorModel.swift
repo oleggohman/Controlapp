@@ -513,13 +513,24 @@ public final class RuleEditorModel {
         return info.isApplication ? [MicrophoneRule.bundleIDKey] : info.fields.map(\.key)
     }
 
-    /// Whether two rows of `type` are the same object by key fields (missing values count as empty).
+    /// Whether two rows of `type` are the same object by key fields (missing values count as empty; access points
+    /// compared in normalized form, see `normalized(_:type:)`).
     static func sameObject(_ a: [String: String], _ b: [String: String], type: RuleType) -> Bool {
         let isApplication = RuleTypeInfo.info(for: type)?.isApplication == true
+        let a = normalized(a, type: type), b = normalized(b, type: type)
         return keyFields(for: type, a, b).allSatisfy { key in
             let lhs = trimmed(a[key]), rhs = trimmed(b[key])
             return isApplication ? lhs.lowercased() == rhs.lowercased() : lhs == rhs
         }
+    }
+
+    /// The row with a valid access point (`wifiBSSID`) in the form the Wi-Fi source compares and suggests
+    /// ("AA:B:…" → "aa:0b:…"); other rows unchanged.
+    static func normalized(_ row: [String: String], type: RuleType) -> [String: String] {
+        guard type == .wifiBSSID, let bssid = WiFiSource.normalizedBSSID(row["bssid"]) else { return row }
+        var row = row
+        row["bssid"] = bssid
+        return row
     }
 
     /// Whether every value of the row is blank.
@@ -669,16 +680,17 @@ public final class RuleEditorModel {
         return issues
     }
 
-    /// The rows as rule objects: for known types blank rows are dropped, values trimmed, empty values removed
-    /// and rows with the same key fields as an earlier row dropped. Unknown types keep their rows unchanged.
+    /// The rows as rule objects: for known types blank rows are dropped, values trimmed, empty values removed,
+    /// access points normalized and rows with the same key fields as an earlier row dropped. Unknown types keep
+    /// their rows unchanged.
     func objects(from draft: RuleDraft) -> [[String: String]] {
         guard RuleTypeInfo.info(for: draft.type) != nil else { return draft.rows }
         var result: [[String: String]] = []
         for row in draft.rows where !Self.isBlank(row) {
-            let object = row.compactMapValues { text -> String? in
+            let object = Self.normalized(row.compactMapValues { text -> String? in
                 let value = Self.trimmed(text)
                 return value.isEmpty ? nil : value
-            }
+            }, type: draft.type)
             if !result.contains(where: { Self.sameObject($0, object, type: draft.type) }) {
                 result.append(object)
             }
