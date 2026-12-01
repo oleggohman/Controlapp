@@ -237,7 +237,7 @@
 **Files:**
 - Modify: `Sources/ControlAppUI/Panes/ActionsPane.swift`, `Sources/ControlAppUI/Editors/ActionEditor.swift`
 
-- [ ] actions list in the compact row style (icon, summary, context + arrive/leave, delay, enabled switch); existing edit/remove paths kept
+- [ ] action CARDS (user decision 2026-12-01: same card design as rules; mockups "C dark · Actions" / "C light · Actions" on the canvas): header (title, count text "8 actions · 7 enabled", search, "New action"), segmented filters by context (tint dots) and by trigger (Any time / On arrival / On leaving); 2-column adaptive card grid: icon tile tinted with context tint (neutral when disabled), action type title, context name in tint + " · after N s" when delayed, trigger badge (arrow + "On arrival" accentSoft / "On leaving" neutral / "Off" when disabled), chips row (one per object: app display names — never bundle IDs — URL host, file name, notification text, "Output muted"…), enabled switch; disabled = panelSunken + dashed border. Click selects, double-click / Return edits, Delete removes (today's confirmation), context menu Edit/Remove. Strings (count text, chips, badge, subtitle) built in the Kit action list model, written test-first in `ActionEditorModelTests` (or the model that backs ActionsPane today), plus filter tests
 - [ ] open/quit app actions use `AppTilesGrid` with the same blank-row/remove/issue rules; other types restyled fields
 - [ ] `ActionEditorModelTests`, `BundleIDVisibilityTests` stay green; new model API test-first
 - [ ] render `actions`, `action-editor`, `action-editor-new`, `action-editor-script` light + dark; inspect
