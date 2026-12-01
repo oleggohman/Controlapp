@@ -91,7 +91,10 @@ The Sparkle feed is `appcast.xml` on the `gh-pages` branch, served at
   every bundle ID as one comma-separated value); once 1.0.0 saves the configuration, the other items are
   gone. An application changed in 1.0.0 keeps the display name 1.1.0 stored for the previous app, so
   after upgrading again a rule or action whose new app is not installed shows the old app's name until
-  the app is picked again in 1.1.0. Mention this in the release notes of 1.1.0.
+  the app is picked again in 1.1.0. A 1.0.0 rule or action whose type was changed from an application
+  type to another type keeps the description 1.0.0 generated for the app (it may name a bundle ID) until
+  the user edits it, since 1.1.0 only replaces such text on application types. Mention this in the release
+  notes of 1.1.0.
 
 - **Download URL prefix is per run.** `generate_appcast --download-url-prefix
   https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/` only applies to items it creates
