@@ -97,12 +97,16 @@ public struct ActionEditor: View {
     /// Everything between the header and the buttons.
     private var content: some View {
         VStack(alignment: .leading, spacing: CAEditorSpec.sectionSpacing) {
-            parameterFields
-
+            // Same order as the rule editor: action type, context and description come first.
             HStack(alignment: .top, spacing: CAEditorSpec.columnSpacing) {
-                contextPicker
                 typePicker
+                contextPicker
             }
+
+            EditorDescriptionField(text: $draft.description,
+                                   placeholder: model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
+
+            parameterFields
 
             VStack(alignment: .leading, spacing: CASpacing.s.value) {
                 whenPicker
@@ -119,9 +123,6 @@ public struct ActionEditor: View {
             .padding(.horizontal, CASpacing.s.value)
             .padding(.vertical, CAEditorSpec.switchRowVerticalPadding)
             .editorPanel()
-
-            EditorDescriptionField(text: $draft.description,
-                                   placeholder: model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
         }
     }
 

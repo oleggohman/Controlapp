@@ -88,10 +88,10 @@ public struct RuleEditor: View {
     /// Everything between the header and the buttons.
     private var content: some View {
         VStack(alignment: .leading, spacing: CAEditorSpec.sectionSpacing) {
-            // Target context, evidence type and description come first: they say what the fields below are for.
+            // Evidence type, target context and description come first: they say what the fields below are for.
             HStack(alignment: .top, spacing: CAEditorSpec.columnSpacing) {
-                contextPicker
                 typePicker
+                contextPicker
             }
 
             EditorDescriptionField(text: $draft.description,
