@@ -60,48 +60,16 @@ public struct RulesPaneContent: View {
         .sheet(item: $editorRequest) { request in
             RuleEditor(model: model, draft: request.draft) { editorRequest = nil }
         }
-        .confirmationDialog(
-            "Remove “\(pendingRemoval?.description ?? "")”?",
-            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
-            presenting: pendingRemoval
-        ) { row in
-            Button("Remove", role: .destructive) { model.remove(row.id) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("This cannot be undone.")
-        }
+        .removalConfirmation("Remove “\(pendingRemoval?.description ?? "")”?", item: $pendingRemoval,
+                             message: { _ in "This cannot be undone." }) { model.remove($0.id) }
     }
 
     // MARK: Toolbar
 
     private var toolbar: some View {
-        HStack(spacing: CASpacing.s.value) {
-            Text(model.headerText)
-                .font(.system(size: 12))
-                .foregroundStyle(Color.ca(.secondaryText))
-            Spacer(minLength: CASpacing.s.value)
-            HStack(spacing: CASpacing.xs.value) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.ca(.secondaryText))
-                    .accessibilityHidden(true)
-                TextField("Search rules", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.ca(.text))
-                    .accessibilityLabel("Search rules")
-            }
-            .padding(.horizontal, CASpacing.s.value)
-            .frame(width: 220, height: 34)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ca(.panel)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ca(.border), lineWidth: 1))
-            Button {
-                editorRequest = RuleEditorRequest(draft: model.newDraft(contextID: nil))
-            } label: {
-                Label("New rule", systemImage: "plus")
-            }
-            .buttonStyle(.ca(.primary, size: .small))
-            .disabled(model.contextOptions.isEmpty)
+        PaneSearchToolbar(headerText: model.headerText, searchPrompt: "Search rules", query: $query,
+                          newTitle: "New rule", canAdd: !model.contextOptions.isEmpty) {
+            editorRequest = RuleEditorRequest(draft: model.newDraft(contextID: nil))
         }
     }
 
@@ -129,14 +97,13 @@ public struct RulesPaneContent: View {
         let rows = model.filteredRows(query: query)
         return Group {
             if model.rows.isEmpty {
-                emptyState(model.contextOptions.isEmpty
-                           ? "Add a context first, then add rules that point to it."
-                           : "No rules yet. Add one for each piece of evidence, such as a Wi-Fi network or a monitor.")
+                PaneEmptyState(pane: .rules, text: model.contextOptions.isEmpty
+                               ? "Add a context first, then add rules that point to it."
+                               : "No rules yet. Add one for each piece of evidence, such as a Wi-Fi network or a monitor.")
             } else if rows.isEmpty {
-                emptyState("No rules match “\(query)”.")
+                PaneEmptyState(pane: .rules, text: "No rules match “\(query)”.")
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: CASpacing.s.value, alignment: .top)],
-                          alignment: .leading, spacing: CASpacing.s.value) {
+                CardGrid(focused: focusedCard, onFocus: { model.selectedID = $0 }) {
                     ForEach(rows) { row in
                         RuleCard(
                             row: row,
@@ -150,24 +117,8 @@ public struct RulesPaneContent: View {
                         )
                     }
                 }
-                .onChange(of: focusedCard) { _, id in
-                    if let id { model.selectedID = id }
-                }
             }
         }
-    }
-
-    private func emptyState(_ text: String) -> some View {
-        VStack(spacing: CASpacing.s.value) {
-            Image(systemName: MainPane.rules.systemImage)
-                .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color.ca(.accent))
-            Text(text)
-                .foregroundStyle(Color.ca(.secondaryText))
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, CASpacing.xl.value)
     }
 
     private func edit(_ ruleID: UUID?) {
@@ -242,13 +193,7 @@ private struct RuleCard: View {
             }
         }
         .cardChrome(enabled: row.enabled, isSelected: isSelected, isFocused: isFocused)
-        .onTapGesture(count: 2) { onEdit() }
-        .simultaneousGesture(TapGesture().onEnded { onSelect() })
-        .focusable()
-        .focused(focus, equals: row.id)
-        .focusEffectDisabled()  // the 2 pt accent outline above is the visible focus indication
-        .onKeyPress(.return) { onEdit(); return .handled }
-        .onKeyPress(.delete) { onRemove(); return .handled }
+        .cardInteractions(id: row.id, focus: focus, onSelect: onSelect, onEdit: onEdit, onRemove: onRemove)
         .contextMenu {
             Button("Edit…", action: onEdit)
             Button(row.negate ? "Match when present" : "Negate") { negate.toggle() }
@@ -263,13 +208,7 @@ private struct RuleCard: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: row.systemImage)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(row.matchState == .matching ? tint : Color.ca(.secondaryText))
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(row.matchState == .matching ? tint.opacity(0.18) : Color.ca(.separator)))
-                .accessibilityHidden(true)
+            CardIconTile(systemImage: row.systemImage, tint: row.matchState == .matching ? tint : nil)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: CASpacing.xxs.value) {
                     if row.alert != nil {
@@ -317,17 +256,12 @@ struct StatusBadge: View {
     let text: String
 
     var body: some View {
-        let matching = state == .matching
         HStack(spacing: 5) {
             StatusDot(state: state, size: 8)
             Text(text)
                 .font(.system(size: 11, weight: .semibold))
         }
-        .foregroundStyle(Color.ca(matching ? .accentText : .secondaryText))
-        .padding(.horizontal, CASpacing.xs.value)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(Color.ca(matching ? .accentSoft : .panelSunken)))
-        .overlay(Capsule().strokeBorder(Color.ca(matching ? .accentSoftBorder : .border), lineWidth: 1))
+        .caPill(state == .matching ? .accent : .neutral)
     }
 }
 
@@ -390,13 +324,9 @@ struct SourceAlertBanner: View {
     let alert: RuleSourceAlert
 
     var body: some View {
-        if case .unauthorized = alert {
-            CAAlertBanner(.warning, title: alert.title, message: alert.message,
-                          actionTitle: "Open System Settings") {
-                NSWorkspace.shared.open(EvidenceSourcesModel.locationServicesSettingsURL)
-            }
-        } else {
-            CAAlertBanner(.warning, title: alert.title, message: alert.message)
-        }
+        let unauthorized = if case .unauthorized = alert { true } else { false }
+        CAAlertBanner(.warning, title: alert.title, message: alert.message,
+                      actionTitle: unauthorized ? "Open System Settings" : nil,
+                      action: unauthorized ? { NSWorkspace.shared.open(EvidenceSourcesModel.locationServicesSettingsURL) } : nil)
     }
 }

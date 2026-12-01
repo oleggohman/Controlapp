@@ -48,9 +48,22 @@ public struct RuleEditor: View {
             .fixedSize(horizontal: false, vertical: true)
 
             Rectangle().fill(Color.ca(.separator)).frame(height: 1)
-            buttons
-                .padding(.horizontal, CASpacing.m.value)
-                .padding(.vertical, CASpacing.s.value - 2)
+            EditorFooter(
+                deleteTitle: draft.isNew ? nil : "Delete rule",
+                saveTitle: draft.isNew ? "Add rule" : "Save rule",
+                onDelete: { confirmingRemoval = true },
+                onCancel: {
+                    model.errorMessage = nil
+                    onDone()
+                },
+                onSave: {
+                    if model.save(draft) {
+                        onDone()
+                    } else {
+                        showAllIssues = true
+                    }
+                }
+            )
         }
         .frame(width: 560)
         .background(Color.ca(.panelSunken))
@@ -77,32 +90,15 @@ public struct RuleEditor: View {
 
     /// Type icon tile, type title, "Edit rule" / "New rule" and the live match badge of a saved rule.
     private var header: some View {
-        HStack(spacing: CASpacing.s.value - 4) {
+        EditorHeader(title: info?.title ?? draft.type.rawValue, subtitle: draft.isNew ? "New rule" : "Edit rule") {
             Image(systemName: info?.systemImage ?? RuleTypeInfo.fallbackSystemImage)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Color.ca(.accentText))
-                .frame(width: 40, height: 40)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.ca(.accentSoft)))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(info?.title ?? draft.type.rawValue)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color.ca(.text))
-                    .lineLimit(1)
-                Text(draft.isNew ? "New rule" : "Edit rule")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.ca(.secondaryText))
-            }
-            Spacer(minLength: CASpacing.xs.value)
+        } trailing: {
             if let savedRow {
                 StatusBadge(state: savedRow.matchState, text: savedRow.statusBadge)
             }
         }
-        .padding(.horizontal, CASpacing.m.value)
-        .padding(.top, CASpacing.m.value - 2)
-        .padding(.bottom, CASpacing.s.value)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     /// Everything between the header and the buttons.
@@ -362,30 +358,6 @@ public struct RuleEditor: View {
         .editorPanel()
     }
 
-    private var buttons: some View {
-        HStack(spacing: CASpacing.xs.value + 2) {
-            if !draft.isNew {
-                Button("Delete rule") { confirmingRemoval = true }
-                    .buttonStyle(.ca(.secondary, size: .small, destructive: true))
-            }
-            Spacer()
-            Button("Cancel") {
-                model.errorMessage = nil
-                onDone()
-            }
-            .buttonStyle(.ca(.secondary, size: .small))
-            .keyboardShortcut(.cancelAction)
-            Button(draft.isNew ? "Add rule" : "Save rule") {
-                if model.save(draft) {
-                    onDone()
-                } else {
-                    showAllIssues = true
-                }
-            }
-            .buttonStyle(.ca(.primary, size: .small))
-            .keyboardShortcut(.defaultAction)
-        }
-    }
 
     // MARK: Helpers
 

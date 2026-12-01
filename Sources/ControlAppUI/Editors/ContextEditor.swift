@@ -57,23 +57,18 @@ public struct ContextEditor: View {
             .padding(.vertical, CASpacing.s.value + CASpacing.xxs.value)
 
             Rectangle().fill(Color.ca(.separator)).frame(height: 1)
-            HStack(spacing: CASpacing.xs.value + 2) {
-                Spacer()
-                Button("Cancel") {
+            EditorFooter(
+                deleteTitle: nil,
+                saveTitle: draft.isNew ? "Add context" : "Save context",
+                saveDisabled: !draft.isValid,
+                onCancel: {
                     model.errorMessage = nil
                     onDone()
-                }
-                .buttonStyle(.ca(.secondary, size: .small))
-                .keyboardShortcut(.cancelAction)
-                Button(draft.isNew ? "Add context" : "Save context") {
+                },
+                onSave: {
                     if model.save(draft) { onDone() }
                 }
-                .buttonStyle(.ca(.primary, size: .small))
-                .keyboardShortcut(.defaultAction)
-                .disabled(!draft.isValid)
-            }
-            .padding(.horizontal, CASpacing.m.value)
-            .padding(.vertical, CASpacing.s.value - 2)
+            )
         }
         .frame(width: 480)
         .background(Color.ca(.panelSunken))
@@ -81,29 +76,12 @@ public struct ContextEditor: View {
 
     /// Tinted dot tile, name and "New context" / "Edit context".
     private var header: some View {
-        HStack(spacing: CASpacing.s.value - 4) {
+        EditorHeader(title: draft.name.isEmpty ? "Untitled context" : draft.name,
+                     subtitle: draft.isNew ? "New context" : "Edit context") {
             Circle()
                 .fill(Color.caTint(draft.iconColor))
                 .frame(width: 18, height: 18)
-                .frame(width: 40, height: 40)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.ca(.accentSoft)))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(draft.name.isEmpty ? "Untitled context" : draft.name)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color.ca(.text))
-                    .lineLimit(1)
-                Text(draft.isNew ? "New context" : "Edit context")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.ca(.secondaryText))
-            }
-            Spacer(minLength: CASpacing.xs.value)
         }
-        .padding(.horizontal, CASpacing.m.value)
-        .padding(.top, CASpacing.m.value - 2)
-        .padding(.bottom, CASpacing.s.value)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 

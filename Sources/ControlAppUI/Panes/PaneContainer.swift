@@ -62,11 +62,7 @@ struct PaneHeader: View {
             if !outline.coordinator.settings.enableSwitching {
                 Text("Switching is off")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.ca(.warningText))
-                    .padding(.horizontal, CASpacing.xs.value)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.ca(.warningBackground)))
-                    .overlay(Capsule().strokeBorder(Color.ca(.warningBorder), lineWidth: 1))
+                    .caPill(.warning)
             }
             Chip(outline.activeSummary, tint: firstActive.map { Color.caTint($0.iconColor) })
                 .accessibilityLabel("Active context: \(outline.activeSummary)")

@@ -45,16 +45,8 @@ public struct ContextsPaneContent: View {
         .sheet(item: $editorRequest) { request in
             ContextEditor(model: model, draft: request.draft) { editorRequest = nil }
         }
-        .confirmationDialog(
-            pendingRemoval?.title ?? "",
-            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
-            presenting: pendingRemoval
-        ) { summary in
-            Button("Remove", role: .destructive) { model.remove(summary.contextID) }
-            Button("Cancel", role: .cancel) {}
-        } message: { summary in
-            Text(summary.message)
-        }
+        .removalConfirmation(pendingRemoval?.title ?? "", item: $pendingRemoval,
+                             message: \.message) { model.remove($0.contextID) }
     }
 
     // MARK: Toolbar
@@ -93,7 +85,8 @@ public struct ContextsPaneContent: View {
         return VStack(alignment: .leading, spacing: 0) {
             OutlineHeader(model: model)
             if rows.isEmpty {
-                emptyState
+                PaneEmptyState(pane: .contexts,
+                               text: "No contexts yet. Add one for each place or situation, such as Home or Work.")
             }
             ForEach(rows, id: \.0.id) { row, entry in
                 Rectangle()
@@ -122,19 +115,6 @@ public struct ContextsPaneContent: View {
         }
         .padding(.vertical, CASpacing.xs.value)
         .editorPanel()
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: CASpacing.s.value) {
-            Image(systemName: MainPane.contexts.systemImage)
-                .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color.ca(.accent))
-            Text("No contexts yet. Add one for each place or situation, such as Home or Work.")
-                .foregroundStyle(Color.ca(.secondaryText))
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, CASpacing.xl.value)
     }
 
     private func edit(_ contextID: UUID?) {
@@ -238,13 +218,8 @@ private struct ContextRowView: View {
                 .opacity(isFocused || isSelected || isTargeted ? 1 : 0)
         )
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { onEdit() }
-        .simultaneousGesture(TapGesture().onEnded { model.selectedID = row.id })
-        .focusable()
-        .focused(focus, equals: row.id)
-        .focusEffectDisabled()
-        .onKeyPress(.return) { onEdit(); return .handled }
-        .onKeyPress(.delete) { onRemove(); return .handled }
+        .cardInteractions(id: row.id, focus: focus, onSelect: { model.selectedID = row.id },
+                          onEdit: onEdit, onRemove: onRemove)
         .onChange(of: isFocused) { _, focused in
             if focused { model.selectedID = row.id }
         }

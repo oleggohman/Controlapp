@@ -48,9 +48,31 @@ public struct ActionEditor: View {
                 .padding(.bottom, CASpacing.xs.value)
 
             Rectangle().fill(Color.ca(.separator)).frame(height: 1)
-            buttons
-                .padding(.horizontal, CASpacing.m.value)
-                .padding(.vertical, CASpacing.s.value - 2)
+            EditorFooter(
+                deleteTitle: draft.isNew ? nil : "Delete action",
+                saveTitle: draft.isNew ? "Add action" : "Save action",
+                onDelete: { confirmingRemoval = true },
+                onCancel: {
+                    model.errorMessage = nil
+                    onDone()
+                },
+                onSave: {
+                    if model.save(draft) {
+                        onDone()
+                    } else {
+                        showAllIssues = true
+                    }
+                }
+            ) {
+                Button {
+                    Task { testResult = await model.test(draft) }
+                } label: {
+                    Label(model.isTesting ? "Testing…" : "Test action", systemImage: "play.fill")
+                }
+                .buttonStyle(.ca(.secondary, size: .small))
+                .disabled(model.isTesting)
+                .help("Run this action now with the values above")
+            }
         }
         .frame(width: 560)
         .background(Color.ca(.panelSunken))
@@ -80,29 +102,11 @@ public struct ActionEditor: View {
 
     /// Type icon tile, type title and "Edit action" / "New action".
     private var header: some View {
-        HStack(spacing: CASpacing.s.value - 4) {
+        EditorHeader(title: info?.title ?? draft.type.rawValue, subtitle: draft.isNew ? "New action" : "Edit action") {
             Image(systemName: info?.systemImage ?? "bolt")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Color.ca(.accentText))
-                .frame(width: 40, height: 40)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.ca(.accentSoft)))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(info?.title ?? draft.type.rawValue)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color.ca(.text))
-                    .lineLimit(1)
-                Text(draft.isNew ? "New action" : "Edit action")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.ca(.secondaryText))
-            }
-            Spacer(minLength: CASpacing.xs.value)
         }
-        .padding(.horizontal, CASpacing.m.value)
-        .padding(.top, CASpacing.m.value - 2)
-        .padding(.bottom, CASpacing.s.value)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     /// Everything between the header and the buttons.
@@ -350,39 +354,6 @@ public struct ActionEditor: View {
         case .arrival: "Counted from the arrival, after departure actions have finished their delays."
         case .departure: "Counted from leaving the context."
         case .both: "Counted from the start of each phase."
-        }
-    }
-
-    private var buttons: some View {
-        HStack(spacing: CASpacing.xs.value + 2) {
-            if !draft.isNew {
-                Button("Delete action") { confirmingRemoval = true }
-                    .buttonStyle(.ca(.secondary, size: .small, destructive: true))
-            }
-            Button {
-                Task { testResult = await model.test(draft) }
-            } label: {
-                Label(model.isTesting ? "Testing…" : "Test action", systemImage: "play.fill")
-            }
-            .buttonStyle(.ca(.secondary, size: .small))
-            .disabled(model.isTesting)
-            .help("Run this action now with the values above")
-            Spacer()
-            Button("Cancel") {
-                model.errorMessage = nil
-                onDone()
-            }
-            .buttonStyle(.ca(.secondary, size: .small))
-            .keyboardShortcut(.cancelAction)
-            Button(draft.isNew ? "Add action" : "Save action") {
-                if model.save(draft) {
-                    onDone()
-                } else {
-                    showAllIssues = true
-                }
-            }
-            .buttonStyle(.ca(.primary, size: .small))
-            .keyboardShortcut(.defaultAction)
         }
     }
 

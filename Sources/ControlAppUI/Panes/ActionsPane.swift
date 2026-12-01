@@ -57,48 +57,16 @@ public struct ActionsPaneContent: View {
         .sheet(item: $editorRequest) { request in
             ActionEditor(model: model, draft: request.draft) { editorRequest = nil }
         }
-        .confirmationDialog(
-            "Remove “\(pendingRemoval?.title ?? "")”?",
-            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
-            presenting: pendingRemoval
-        ) { row in
-            Button("Remove", role: .destructive) { model.remove(row.id) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("This cannot be undone.")
-        }
+        .removalConfirmation("Remove “\(pendingRemoval?.title ?? "")”?", item: $pendingRemoval,
+                             message: { _ in "This cannot be undone." }) { model.remove($0.id) }
     }
 
     // MARK: Toolbar and filters
 
     private var toolbar: some View {
-        HStack(spacing: CASpacing.s.value) {
-            Text(model.headerText)
-                .font(.system(size: 12))
-                .foregroundStyle(Color.ca(.secondaryText))
-            Spacer(minLength: CASpacing.s.value)
-            HStack(spacing: CASpacing.xs.value) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.ca(.secondaryText))
-                    .accessibilityHidden(true)
-                TextField("Search actions", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.ca(.text))
-                    .accessibilityLabel("Search actions")
-            }
-            .padding(.horizontal, CASpacing.s.value)
-            .frame(width: 220, height: 34)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ca(.panel)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ca(.border), lineWidth: 1))
-            Button {
-                editorRequest = ActionEditorRequest(draft: model.newDraft(contextID: contextFilter))
-            } label: {
-                Label("New action", systemImage: "plus")
-            }
-            .buttonStyle(.ca(.primary, size: .small))
-            .disabled(model.contextOptions.isEmpty)
+        PaneSearchToolbar(headerText: model.headerText, searchPrompt: "Search actions", query: $query,
+                          newTitle: "New action", canAdd: !model.contextOptions.isEmpty) {
+            editorRequest = ActionEditorRequest(draft: model.newDraft(contextID: contextFilter))
         }
     }
 
@@ -134,14 +102,13 @@ public struct ActionsPaneContent: View {
         let rows = model.filteredRows(contextID: contextFilter, trigger: triggerFilter, query: query)
         return Group {
             if model.rows.isEmpty {
-                emptyState(model.contextOptions.isEmpty
-                           ? "Add a context first, then add actions that run when you arrive or leave."
-                           : "No actions yet. Add one to open apps, run scripts or change settings when a context changes.")
+                PaneEmptyState(pane: .actions, text: model.contextOptions.isEmpty
+                               ? "Add a context first, then add actions that run when you arrive or leave."
+                               : "No actions yet. Add one to open apps, run scripts or change settings when a context changes.")
             } else if rows.isEmpty {
-                emptyState("No actions match the filters.")
+                PaneEmptyState(pane: .actions, text: "No actions match the filters.")
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: CASpacing.s.value, alignment: .top)],
-                          alignment: .leading, spacing: CASpacing.s.value) {
+                CardGrid(focused: focusedCard, onFocus: { model.selectedID = $0 }) {
                     ForEach(rows) { row in
                         ActionCard(
                             row: row,
@@ -155,24 +122,8 @@ public struct ActionsPaneContent: View {
                         )
                     }
                 }
-                .onChange(of: focusedCard) { _, id in
-                    if let id { model.selectedID = id }
-                }
             }
         }
-    }
-
-    private func emptyState(_ text: String) -> some View {
-        VStack(spacing: CASpacing.s.value) {
-            Image(systemName: MainPane.actions.systemImage)
-                .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color.ca(.accent))
-            Text(text)
-                .foregroundStyle(Color.ca(.secondaryText))
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, CASpacing.xl.value)
     }
 
     private func edit(_ actionID: UUID?) {
@@ -192,12 +143,8 @@ struct ActionTestBanner: View {
     var onDismiss: (() -> Void)?
 
     var body: some View {
-        if let onDismiss {
-            CAAlertBanner(result.isSuccess ? .success : .error, title: title, message: result.message,
-                          actionTitle: "Dismiss", action: onDismiss)
-        } else {
-            CAAlertBanner(result.isSuccess ? .success : .error, title: title, message: result.message)
-        }
+        CAAlertBanner(result.isSuccess ? .success : .error, title: title, message: result.message,
+                      actionTitle: onDismiss == nil ? nil : "Dismiss", action: onDismiss)
     }
 
     private var title: String {
@@ -240,13 +187,7 @@ private struct ActionCard: View {
             }
         }
         .cardChrome(enabled: row.enabled, isSelected: isSelected, isFocused: isFocused)
-        .onTapGesture(count: 2) { onEdit() }
-        .simultaneousGesture(TapGesture().onEnded { onSelect() })
-        .focusable()
-        .focused(focus, equals: row.id)
-        .focusEffectDisabled()  // the 2 pt accent outline of the card is the visible focus indication
-        .onKeyPress(.return) { onEdit(); return .handled }
-        .onKeyPress(.delete) { onRemove(); return .handled }
+        .cardInteractions(id: row.id, focus: focus, onSelect: onSelect, onEdit: onEdit, onRemove: onRemove)
         .contextMenu {
             Button("Edit…", action: onEdit)
             Button("Test action", action: onTest)
@@ -268,13 +209,7 @@ private struct ActionCard: View {
 
     private func header(@ViewBuilder trailing: () -> some View) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: row.systemImage)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(row.enabled ? tint : Color.ca(.secondaryText))
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(row.enabled ? tint.opacity(0.18) : Color.ca(.separator)))
-                .accessibilityHidden(true)
+            CardIconTile(systemImage: row.systemImage, tint: row.enabled ? tint : nil)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
                     .font(.system(size: 14, weight: .semibold))
@@ -311,18 +246,13 @@ private struct TriggerBadge: View {
     }
 
     var body: some View {
-        let highlighted = enabled && when == .arrival
         HStack(spacing: 4) {
             Image(systemName: symbol)
                 .font(.system(size: 9, weight: .heavy))
             Text(text)
                 .font(.system(size: 11, weight: .semibold))
         }
-        .foregroundStyle(Color.ca(highlighted ? .accentText : .secondaryText))
-        .padding(.horizontal, CASpacing.xs.value)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(Color.ca(highlighted ? .accentSoft : .panelSunken)))
-        .overlay(Capsule().strokeBorder(Color.ca(highlighted ? .accentSoftBorder : .border), lineWidth: 1))
+        .caPill(enabled && when == .arrival ? .accent : .neutral)
         .lineLimit(1)
         .fixedSize()
     }
