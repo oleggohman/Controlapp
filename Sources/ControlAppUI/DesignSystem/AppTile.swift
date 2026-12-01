@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import ControlAppKit
 
@@ -146,4 +147,25 @@ private enum AppTileMetrics {
     static let width: Double = 88
     static let height: Double = 84
     static let cornerRadius: Double = 12
+}
+
+/// Icon of an installed app, or the generic application icon when the app is not found.
+struct ApplicationIcon: View {
+    let url: URL?
+    var size: Double = 24
+
+    var body: some View {
+        Image(nsImage: icon)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+
+    private var icon: NSImage {
+        if let url, FileManager.default.fileExists(atPath: url.path) {
+            return NSWorkspace.shared.icon(forFile: url.path)
+        }
+        return NSWorkspace.shared.icon(for: .applicationBundle)
+    }
 }

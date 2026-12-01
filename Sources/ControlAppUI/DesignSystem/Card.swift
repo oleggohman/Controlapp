@@ -62,3 +62,22 @@ extension View {
             .onKeyPress(.delete) { onRemove(); return .handled }
     }
 }
+
+extension View {
+    /// Card look shared by the rule and action cards: panel fill (panelSunken and a dashed border when
+    /// disabled), 1 pt accent outline when selected, 2 pt when focused.
+    func cardChrome(enabled: Bool, isSelected: Bool, isFocused: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return padding(.horizontal, 15)
+            .padding(.vertical, 13)
+            .background(shape.fill(Color.ca(enabled ? .panel : .panelSunken)))
+            .overlay(
+                shape.strokeBorder(
+                    isFocused || isSelected ? Color.ca(.accent) : Color.ca(.border),
+                    style: StrokeStyle(lineWidth: isFocused ? 2 : 1,
+                                       dash: enabled || isSelected || isFocused ? [] : [4, 3])
+                )
+            )
+            .contentShape(shape)
+    }
+}

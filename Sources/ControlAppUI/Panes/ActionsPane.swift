@@ -137,21 +137,6 @@ public struct ActionsPaneContent: View {
     }
 }
 
-/// Success or failure of "Test action".
-struct ActionTestBanner: View {
-    let result: ActionTestResult
-    var onDismiss: (() -> Void)?
-
-    var body: some View {
-        CAAlertBanner(result.isSuccess ? .success : .error, title: title, message: result.message,
-                      actionTitle: onDismiss == nil ? nil : "Dismiss", action: onDismiss)
-    }
-
-    private var title: String {
-        result.isSuccess ? "Test succeeded" : "Test failed"
-    }
-}
-
 /// One action as a card: context-tinted type tile, title, context and delay, trigger badge, object chips and
 /// enable switch. Click selects, double-click or Return edits, Delete removes.
 private struct ActionCard: View {

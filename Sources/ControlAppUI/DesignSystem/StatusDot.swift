@@ -38,3 +38,18 @@ public struct StatusDot: View {
         }
     }
 }
+
+/// Pill with the match state: shape glyph plus text (never colour alone); matching uses accent colours.
+struct StatusBadge: View {
+    let state: RuleMatchState
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            StatusDot(state: state, size: 8)
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+        }
+        .caPill(state == .matching ? .accent : .neutral)
+    }
+}
