@@ -219,8 +219,17 @@ DMG_STAGING="$RELEASE_WORK_DIR/dmg"
 mkdir -p "$DMG_STAGING"
 ditto "$APP" "$DMG_STAGING/ControlApp.app"
 ln -s /Applications "$DMG_STAGING/Applications"
-hdiutil create -volname "ControlApp $VERSION" -srcfolder "$DMG_STAGING" -format UDZO "$DMG" >&2 \
-    || die "hdiutil create failed for $DMG"
+# hdiutil sometimes fails with a transient "Resource busy"; retry a few times (it refuses an existing output file,
+# so a partial image is removed before each attempt).
+for attempt in 1 2 3; do
+    rm -f "$DMG"
+    if hdiutil create -volname "ControlApp $VERSION" -srcfolder "$DMG_STAGING" -format UDZO "$DMG" >&2; then
+        break
+    fi
+    [[ "$attempt" -lt 3 ]] || die "hdiutil create failed for $DMG (3 attempts)"
+    log "hdiutil create failed (attempt $attempt of 3); retrying in 2 s"
+    sleep 2
+done
 codesign --force --timestamp --sign "$IDENTITY" "$DMG" >&2 || die "codesign failed for $DMG"
 codesign --verify --strict --verbose=2 "$DMG" || die "codesign --verify failed for $DMG"
 DMG_INFO="$(codesign -dv --verbose=4 "$DMG" 2>&1)" || die "codesign -dv failed for $DMG"
