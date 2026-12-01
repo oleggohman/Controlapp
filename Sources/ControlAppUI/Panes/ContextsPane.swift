@@ -87,33 +87,28 @@ public struct ContextsPaneContent: View {
     // MARK: Outline
 
     private var outlineCard: some View {
-        let rows = model.rows
-        let entries = Dictionary(
-            model.ringEntries(limit: Int.max).visible.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        // One ring entry per row, in the same pre-order.
+        let rows = Array(zip(model.rows, model.allRingEntries))
         let threshold = CARingSpec.percentText(model.coordinator.settings.minimumConfidence)
         return VStack(alignment: .leading, spacing: 0) {
             OutlineHeader(model: model)
             if rows.isEmpty {
                 emptyState
             }
-            ForEach(rows) { row in
+            ForEach(rows, id: \.0.id) { row, entry in
                 Rectangle()
                     .fill(Color.ca(.separator))
                     .frame(height: 1)
-                if let entry = entries[row.id] {
-                    ContextRowView(
-                        row: row,
-                        entry: entry,
-                        isSelected: model.selectedID == row.id,
-                        focus: $focusedRow,
-                        model: model,
-                        onEdit: { edit(row.id) },
-                        onAddChild: { editorRequest = EditorRequest(draft: model.newDraft(parentID: row.id)) },
-                        onRemove: { confirmRemoval(row.id) }
-                    )
-                }
+                ContextRowView(
+                    row: row,
+                    entry: entry,
+                    isSelected: model.selectedID == row.id,
+                    focus: $focusedRow,
+                    model: model,
+                    onEdit: { edit(row.id) },
+                    onAddChild: { editorRequest = EditorRequest(draft: model.newDraft(parentID: row.id)) },
+                    onRemove: { confirmRemoval(row.id) }
+                )
             }
             if !rows.isEmpty {
                 Text("A context switches on at \(threshold)% confidence. "
@@ -205,7 +200,7 @@ private struct ContextRowView: View {
     private var isFocused: Bool { focus.wrappedValue == row.id }
 
     var body: some View {
-        let highlighted = entry.state == .active || entry.state == .forced
+        let highlighted = entry.isActive
         HStack(spacing: CASpacing.s.value) {
             HStack(spacing: CASpacing.s.value) {
                 if row.depth > 0 {
@@ -280,7 +275,7 @@ private struct ContextRowView: View {
 
     private var background: Color {
         if isTargeted || isSelected { return Color.ca(.accentSoft) }
-        if entry.state == .active || entry.state == .forced { return Color.ca(.accentSoft).opacity(0.5) }
+        if entry.isActive { return Color.ca(.accentSoft).opacity(0.5) }
         return .clear
     }
 }

@@ -92,14 +92,14 @@ struct MenuBarModelTests {
 
     // MARK: Force context
 
-    @Test("force-context entries follow the tree with indent by depth and mark the forced one")
-    func forceEntries() throws {
+    @Test("ring entries carry the tree depth, an indented name for the overflow menu and the forced one")
+    func ringDepthAndIndentedNames() throws {
         let (harness, model) = try makeModel()
         harness.coordinator.forceContext(office.id)
-        let entries = model.forceEntries
+        let entries = model.rings.visible
         #expect(entries.map(\.id) == [home.id, work.id, office.id, desk.id])
         #expect(entries.map(\.depth) == [0, 0, 1, 2])
-        #expect(entries.map(\.title) == ["Home", "Work", "    Office", "        Desk"])
+        #expect(entries.map(\.indentedName) == ["Home", "Work", "    Office", "        Desk"])
         #expect(entries.map(\.isForced) == [false, false, true, false])
         #expect(entries.map(\.isActive) == [false, false, true, false])
     }
@@ -110,7 +110,7 @@ struct MenuBarModelTests {
         model.force(work.id)
         #expect(harness.coordinator.activeContextIDs == [work.id])
         #expect(harness.coordinator.forcedContextIDs == [work.id])
-        #expect(model.forceEntries.first(where: { $0.id == work.id })?.isForced == true)
+        #expect(model.rings.visible.first(where: { $0.id == work.id })?.isForced == true)
     }
 
     // MARK: Rings
@@ -119,13 +119,14 @@ struct MenuBarModelTests {
     func ringEntries() throws {
         let (harness, model) = try makeModel()
         harness.coordinator.forceContext(office.id)
-        let entries = model.ringEntries
+        let rings = model.rings
+        let entries = rings.visible
         try #require(entries.count == 4)
         #expect(entries.map(\.id) == [home.id, work.id, office.id, desk.id])
         #expect(entries.map(\.state) == [.belowThreshold, .activeParent, .forced, .belowThreshold])
         #expect(entries[2].accessibilityLabel.hasPrefix("Office, confidence"))
         #expect(entries == ContextOutlineModel(coordinator: harness.coordinator).ringEntries(limit: 6).visible)
-        #expect(model.overflowEntries.isEmpty)
+        #expect(rings.overflow.isEmpty)
     }
 
     @Test("more than six contexts: six rings, the rest as overflow entries in the same order")
@@ -136,20 +137,21 @@ struct MenuBarModelTests {
         let harness = try CoordinatorHarness(configuration: Configuration(
             contexts: [home, work, office, desk] + extra, rules: [], actions: [], settings: settings))
         let model = MenuBarModel(coordinator: harness.coordinator)
-        let all = model.forceEntries.map(\.id)
+        let all = ContextOption.options(for: harness.coordinator.tree).map(\.id)
         #expect(all.count == 8)
-        #expect(model.ringEntries.map(\.id) == Array(all.prefix(6)))
-        #expect(model.overflowEntries.map(\.id) == Array(all.dropFirst(6)))
-        #expect(model.overflowEntries.map(\.name) == ["Extra 3", "Extra 4"])
+        let rings = model.rings
+        #expect(rings.visible.map(\.id) == Array(all.prefix(6)))
+        #expect(rings.overflow.map(\.id) == Array(all.dropFirst(6)))
+        #expect(rings.overflow.map(\.indentedName) == ["Extra 3", "Extra 4"])
     }
 
     @Test("tapping a ring forces its context; tapping the forced ring again keeps it forced")
     func ringTapForces() throws {
         let (harness, model) = try makeModel()
-        let tapped = try #require(model.ringEntries.first { $0.id == work.id })
+        let tapped = try #require(model.rings.visible.first { $0.id == work.id })
         model.force(tapped.id)
         #expect(harness.coordinator.forcedContextIDs == [work.id])
-        #expect(model.ringEntries.first { $0.id == work.id }?.state == .forced)
+        #expect(model.rings.visible.first { $0.id == work.id }?.state == .forced)
 
         model.force(tapped.id)
         #expect(harness.coordinator.forcedContextIDs == [work.id])

@@ -40,6 +40,8 @@ public struct ContextRingEntry: Identifiable, Hashable, Sendable {
     public var name: String
     /// Ancestor path, e.g. "Work › Office".
     public var title: String
+    /// 0 for roots.
+    public var depth: Int
     public var iconColor: CAColorToken
     /// Latest confidence clamped to 0...1; missing reads as 0.
     public var confidence: Double
@@ -59,6 +61,14 @@ public struct ContextRingEntry: Identifiable, Hashable, Sendable {
     /// contexts with the same name under different parents).
     public var helpText: String {
         "\(title) · \(statusText)"
+    }
+
+    /// Indent per tree level in `indentedName`.
+    public static let indentUnit = "    "
+
+    /// Name indented by depth, for menus (SwiftUI menus offer no indentation level).
+    public var indentedName: String {
+        String(repeating: Self.indentUnit, count: depth) + name
     }
 }
 
@@ -134,6 +144,8 @@ public struct ContextDraft: Hashable, Sendable {
 public final class ContextOutlineModel {
     /// Indent per tree level in points.
     public static let indentStep: Double = 20
+    /// Rings shown in the Rules pane strip and the menu-bar panel before the overflow.
+    public static let ringLimit = 6
     /// Icon colours offered by the editor: palette tokens that stay visible on the light and dark panels
     /// (so no white, light grays, dark-blue or muted-blue).
     public static let iconColorOptions: [CAColorToken] = [
@@ -197,6 +209,11 @@ public final class ContextOutlineModel {
 
     // MARK: Rings
 
+    /// Every context as a ring entry in pre-order, one per `rows` element.
+    public var allRingEntries: [ContextRingEntry] {
+        ringEntries(limit: .max).visible
+    }
+
     /// Every context as a ring entry in pre-order; the first `limit` are `visible`, the rest `overflow`.
     public func ringEntries(limit: Int) -> ContextRingEntries {
         let titles = Dictionary(uniqueKeysWithValues: ContextOption.options(for: tree).map { ($0.id, $0.title) })
@@ -217,6 +234,7 @@ public final class ContextOutlineModel {
                 id: row.id,
                 name: row.name,
                 title: titles[row.id] ?? row.name,
+                depth: row.depth,
                 iconColor: row.iconColor,
                 confidence: confidence,
                 percentText: percent,

@@ -1,22 +1,8 @@
 import Foundation
 import Observation
 
-/// One item of the "Force context" submenu.
-public struct MenuBarForceEntry: Identifiable, Hashable, Sendable {
-    public var id: UUID
-    public var name: String
-    public var iconColor: CAColorToken
-    /// 0 for roots.
-    public var depth: Int
-    /// Name indented by depth (menus offer no indentation level in SwiftUI).
-    public var title: String
-    public var isActive: Bool
-    /// Forced manually; shown with a checkmark.
-    public var isForced: Bool
-}
-
-/// Backs the menu-bar extra: label (icon colour + title), header with the active contexts,
-/// "Force context" entries, sticky and switching toggles, "Evaluate now" and "Check for Updates…"
+/// Backs the menu-bar panel: label (icon colour + title), status lines with the active contexts, context rings
+/// and the "More contexts…" overflow, sticky and switching toggles, "Evaluate now" and "Check for Updates…"
 /// ("Update Available (x.y.z)…" while an update found in the background waits).
 @MainActor
 @Observable
@@ -24,8 +10,6 @@ public final class MenuBarModel {
     /// SF Symbol of the app icon's glyph. The menu bar itself shows a dot in the active context's colour
     /// (see `MenuBarLabel`).
     public static let iconSystemName = "switch.2"
-    /// Indent per tree level in the force submenu.
-    public static let indentUnit = "    "
 
     @ObservationIgnored public let coordinator: ControlAppCoordinator
     /// Shared with the General pane; nil disables "Check for Updates…".
@@ -79,44 +63,17 @@ public final class MenuBarModel {
         return lines
     }
 
-    // MARK: Force context
-
-    public var forceEntries: [MenuBarForceEntry] {
-        let active = coordinator.activeContextIDs
-        let forced = coordinator.forcedContextIDs
-        return ContextOption.options(for: tree).compactMap { option in
-            guard let item = tree.context(option.id) else { return nil }
-            return MenuBarForceEntry(
-                id: item.id,
-                name: item.name,
-                iconColor: item.iconColor,
-                depth: option.depth,
-                title: String(repeating: Self.indentUnit, count: option.depth) + item.name,
-                isActive: active.contains(item.id),
-                isForced: forced.contains(item.id)
-            )
-        }
-    }
-
     // MARK: Rings
-
-    /// Rings shown in the panel before "More contexts…".
-    public static let ringLimit = 6
 
     public let contextsHeaderTitle = "CONTEXTS"
     public let moreContextsTitle = "More contexts…"
     public let hintText = "Tap a ring to force that context."
 
-    /// The first `ringLimit` contexts in pre-order; state and labels come from the outline model.
-    public var ringEntries: [ContextRingEntry] {
-        ContextOutlineModel(coordinator: coordinator).ringEntries(limit: Self.ringLimit).visible
-    }
-
-    /// The contexts past the rings, as force entries for the "More contexts…" list.
-    public var overflowEntries: [MenuBarForceEntry] {
-        let overflowIDs = Set(ContextOutlineModel(coordinator: coordinator)
-            .ringEntries(limit: Self.ringLimit).overflow.map(\.id))
-        return forceEntries.filter { overflowIDs.contains($0.id) }
+    /// The first `ContextOutlineModel.ringLimit` contexts in pre-order as rings (`visible`), the rest for the
+    /// "More contexts…" list (`overflow`); state and labels come from the outline model. Builds the entries on
+    /// every read, so a view reads it once per render.
+    public var rings: ContextRingEntries {
+        ContextOutlineModel(coordinator: coordinator).ringEntries(limit: ContextOutlineModel.ringLimit)
     }
 
     public func force(_ contextID: UUID) {

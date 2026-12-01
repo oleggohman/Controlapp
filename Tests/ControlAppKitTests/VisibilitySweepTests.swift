@@ -163,10 +163,12 @@ struct VisibilitySweepTests {
 
         let menu = MenuBarModel(coordinator: coordinator)
         strings += [menu.title ?? "", menu.stickyCaption ?? "", menu.switchingToggleTitle, menu.checkForUpdatesTitle]
-        strings += menu.headerLines + menu.forceEntries.map(\.title)
+        strings += menu.headerLines
         strings += [menu.autoTitle, menu.contextsHeaderTitle, menu.moreContextsTitle, menu.hintText]
-        strings += menu.ringEntries.flatMap { [$0.title, $0.statusText, $0.accessibilityLabel] }
-        strings += menu.overflowEntries.map(\.title)
+        let rings = menu.rings
+        strings += (rings.visible + rings.overflow).flatMap {
+            [$0.title, $0.indentedName, $0.statusText, $0.accessibilityLabel, $0.helpText]
+        }
 
         let sources = EvidenceSourcesModel(coordinator: coordinator)
         strings += [sources.summaryText]

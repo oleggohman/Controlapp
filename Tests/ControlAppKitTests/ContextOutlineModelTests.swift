@@ -112,7 +112,7 @@ struct ContextOutlineModelTests {
     }
 
     private func entries(_ model: ContextOutlineModel) -> [UUID: ContextRingEntry] {
-        Dictionary(uniqueKeysWithValues: model.ringEntries(limit: .max).visible.map { ($0.id, $0) })
+        Dictionary(uniqueKeysWithValues: model.allRingEntries.map { ($0.id, $0) })
     }
 
     @Test("ring entries follow the outline pre-order with ancestor titles and colours")
@@ -124,6 +124,15 @@ struct ContextOutlineModelTests {
         #expect(ring.visible.map(\.title) == ["Work", "Work › Office", "Work › Office › Desk", "Home"])
         #expect(ring.visible.map(\.iconColor) == [.purple, .pink, .orange, .blue])
         #expect(ring.overflow.isEmpty)
+    }
+
+    @Test("allRingEntries pairs one entry with each outline row, in the same order and depth")
+    func allRingEntriesMatchRows() throws {
+        let (_, model) = try makeModel(contexts: [desk, office, work, home])
+        let rows = model.rows
+        let entries = model.allRingEntries
+        #expect(entries.map(\.id) == rows.map(\.id))
+        #expect(entries.map(\.depth) == rows.map(\.depth))
     }
 
     @Test("limit splits the entries into visible and overflow, both in pre-order")

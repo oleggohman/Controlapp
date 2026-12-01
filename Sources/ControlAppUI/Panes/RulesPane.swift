@@ -27,9 +27,6 @@ private struct RuleEditorRequest: Identifiable {
     let draft: RuleDraft
 }
 
-/// Number of context rings in the strip before the "+N" button.
-private let ringStripLimit = 6
-
 /// The pane's toolbar, context ring strip, source alerts and rule cards without header or scrolling;
 /// rendered on its own by the snapshot tool.
 public struct RulesPaneContent: View {
@@ -112,7 +109,7 @@ public struct RulesPaneContent: View {
 
     @ViewBuilder
     private var ringStrip: some View {
-        let entries = outline.ringEntries(limit: ringStripLimit)
+        let entries = outline.ringEntries(limit: ContextOutlineModel.ringLimit)
         if !entries.visible.isEmpty {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: CASpacing.s.value), count: 3),
                       spacing: CASpacing.s.value) {
@@ -184,7 +181,7 @@ private struct RingCard: View {
     let entry: ContextRingEntry
 
     var body: some View {
-        let highlighted = entry.state == .active || entry.state == .forced
+        let highlighted = entry.isActive
         HStack(spacing: CASpacing.s.value) {
             ConfidenceRing(value: entry.confidence, tint: Color.caTint(entry.iconColor),
                            spec: .mainStrip, accessibilityLabel: entry.accessibilityLabel)

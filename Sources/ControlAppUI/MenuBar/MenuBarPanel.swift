@@ -18,12 +18,13 @@ public struct MenuBarPanel: View {
     }
 
     public var body: some View {
+        let rings = model.rings
         VStack(alignment: .leading, spacing: CASpacing.s.value) {
             header
             statusLines
-            ringGrid
-            if model.overflowEntries.isEmpty == false {
-                moreContexts
+            ringGrid(rings.visible)
+            if !rings.overflow.isEmpty {
+                moreContexts(rings.overflow)
             }
             Text(model.hintText)
                 .font(.system(size: 12))
@@ -93,8 +94,7 @@ public struct MenuBarPanel: View {
     // MARK: Rings
 
     @ViewBuilder
-    private var ringGrid: some View {
-        let entries = model.ringEntries
+    private func ringGrid(_ entries: [ContextRingEntry]) -> some View {
         if entries.isEmpty {
             Text("No contexts")
                 .font(.system(size: 12))
@@ -111,10 +111,10 @@ public struct MenuBarPanel: View {
     }
 
     /// The contexts past the rings; choosing one forces it, like a ring. Active ones are checked.
-    private var moreContexts: some View {
+    private func moreContexts(_ entries: [ContextRingEntry]) -> some View {
         Menu {
-            ForEach(model.overflowEntries) { entry in
-                Toggle(entry.title, isOn: Binding(
+            ForEach(entries) { entry in
+                Toggle(entry.indentedName, isOn: Binding(
                     get: { entry.isActive },
                     set: { _ in model.force(entry.id) }
                 ))
@@ -192,7 +192,7 @@ private struct RingTile: View {
     let entry: ContextRingEntry
     let onTap: () -> Void
 
-    private var highlighted: Bool { entry.state == .active || entry.state == .forced }
+    private var highlighted: Bool { entry.isActive }
 
     var body: some View {
         Button(action: onTap) {
