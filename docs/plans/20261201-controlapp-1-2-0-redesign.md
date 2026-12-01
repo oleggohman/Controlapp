@@ -262,12 +262,20 @@ Notes (Task 7):
 **Files:**
 - Modify: `Sources/ControlAppUI/Editors/RuleEditor.swift`, `Sources/ControlAppUI/Editors/ObjectRowsEditor.swift`
 
-- [ ] header: type icon tile, title, "Edit rule"/"New rule", live match badge from `matchState`
-- [ ] app-taking types: `AppTilesGrid` over draft rows (blank row = placeholder tile; remove disabled when `!canRemoveRow`; issues under the grid); preset button "All video-call apps" for microphone; other types: restyled `ObjectRowsEditor`
-- [ ] POINTS TO / EVIDENCE pickers, ring + slider, Negate/Enabled switch rows with captions, description, footer (Delete rule for existing, Cancel, Save)
-- [ ] `RuleEditorModelTests`, `BundleIDVisibilityTests` stay green; any new model API test-first
-- [ ] render `rule-editor`, `rule-editor-wifi`, `rule-editor-wifi-many`, `rule-editor-time`, `rule-editor-microphone`, `rule-editor-microphone-two` light + dark; inspect
-- [ ] run tests - must pass before next task
+- [x] header: type icon tile, title, "Edit rule"/"New rule", live match badge from `matchState`
+- [x] app-taking types: `AppTilesGrid` over draft rows (blank row = placeholder tile; remove disabled when `!canRemoveRow`; issues under the grid); preset button "All video-call apps" for microphone; other types: restyled `ObjectRowsEditor`
+- [x] POINTS TO / EVIDENCE pickers, ring + slider, Negate/Enabled switch rows with captions, description, footer (Delete rule for existing, Cancel, Save)
+- [x] `RuleEditorModelTests`, `BundleIDVisibilityTests` stay green; any new model API test-first
+- [x] render `rule-editor`, `rule-editor-wifi`, `rule-editor-wifi-many`, `rule-editor-time`, `rule-editor-microphone`, `rule-editor-microphone-two` light + dark; inspect
+- [x] run tests - must pass before next task
+
+Notes (Task 8):
+- No new Kit API, so no new tests; `RuleEditorModelTests` and `BundleIDVisibilityTests` are unchanged and green (685 tests).
+- ➕ `CAMenuField` (DesignSystem): themed drop-down on `Menu` + inline `Picker`, used for Evidence, Points to, choice and context fields. ➕ `editorPanel()` card modifier, `StatusBadge` (RulesPane) is now internal and reused for the header badge.
+- Header badge comes from the saved rule's `RuleRow` (live state of the stored rule, not of unsaved edits); a new rule shows none. "Delete rule" (saved rules only) asks for confirmation like the pane, then `model.remove`. Buttons read "Save rule" / "Add rule".
+- Application types (running/active app, microphone) use `AppTilesGrid` + an "Add application" button; the row issue ("Choose an application.") shows once under the grid. The "All video-call apps" preset only appears for microphone rules. Other types keep `ObjectRowsEditor` (remove button restyled, `FieldLabel` is now an uppercase caption shared with the other editors).
+- The scrolling middle part is capped at 640 pt, so tall sheets (Wi-Fi with a permission banner, 8 networks) scroll.
+
 
 ### Task 9: Actions pane + action editor
 

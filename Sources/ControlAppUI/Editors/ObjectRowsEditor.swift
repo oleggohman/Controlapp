@@ -59,10 +59,11 @@ struct ObjectRowsEditor<RowContent: View, Accessory: View>: View {
                         Button {
                             onRemove(index)
                         } label: {
-                            Image(systemName: "minus.circle")
+                            Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 15))
                         }
-                        .buttonStyle(.ca(.link, size: .small))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(canRemove ? Color.ca(.secondaryText) : Color.ca(.tertiaryText).opacity(0.5))
                         .disabled(!canRemove)
                         .help("Remove this entry")
                         .accessibilityLabel(rowTitle(index).map { "Remove \($0)" } ?? "Remove entry \(index + 1)")

@@ -307,7 +307,7 @@ private struct RuleCard: View {
 }
 
 /// Pill with the match state: shape glyph plus text (never colour alone); matching uses accent colours.
-private struct StatusBadge: View {
+struct StatusBadge: View {
     let state: RuleMatchState
     let text: String
 
