@@ -153,9 +153,10 @@
 - Modify: `Sources/ControlAppKit/Design/CATokens.swift`
 - Modify: `Tests/ControlAppKitTests/CATokensTests.swift`
 
-- [ ] write failing tests: `contextTint` defined for every `CAColorToken.allCases`; each tint ≥ 3:1 on `panel` and `accentSoft` in its appearance; existing raw-value test untouched
-- [ ] implement `contextTint` (light/dark pair; low-contrast tokens mapped to readable tints)
-- [ ] run tests - must pass before next task
+- [x] write failing tests: `contextTint` defined for every `CAColorToken.allCases`; each tint ≥ 3:1 on `panel` and `accentSoft` in its appearance; existing raw-value test untouched
+- [x] implement `contextTint` (light/dark pair; low-contrast tokens mapped to readable tints)
+  - API: `CAColorToken.contextTint(for: CATheme.Appearance) -> CARGB` (mirrors `Role.rgb(for:)`). Values: palette colour kept when it already reaches 3:1 on `panel` and `accentSoft`; otherwise HSL lightness shifted (same hue/saturation) to just above 3.3:1. Neutral tokens (white, lightest-gray, dark-muted-gray) all land near #858585 on light, and black becomes #858585 on dark; that overlap is unavoidable for greys.
+- [x] run tests - must pass before next task
 
 ### Task 3: SwiftUI bridge + new shared components
 

@@ -77,6 +77,38 @@ public enum CAColorToken: String, CaseIterable, Codable, Hashable, Sendable {
 
     /// RGB components parsed from `hex`.
     public var rgb: CARGB { CARGB(hex: hex) }
+
+    /// Colour a context with this token is drawn in (rings, dots, labels) for the given appearance.
+    /// Readable palette colours are kept; tokens below 3:1 on `panel` or `accentSoft` are shifted
+    /// in lightness (same hue) until they reach it, e.g. white becomes grey on a light panel.
+    public func contextTint(for appearance: CATheme.Appearance) -> CARGB {
+        let pair = contextTintHexPair
+        return CARGB(hex: appearance == .light ? pair.light : pair.dark)
+    }
+
+    private var contextTintHexPair: (light: String, dark: String) {
+        switch self {
+        case .blue: ("#098ade", "#2fa8f7")
+        case .purple: ("#5d77f9", "#627bf9")
+        case .pink: ("#9c69f3", "#af85f5")
+        case .darkBlue: ("#0e1e4d", "#5f80e2")
+        case .mutedBlue: ("#323f68", "#7183bb")
+        case .white: ("#858585", "#ffffff")
+        case .black: ("#000000", "#858585")
+        case .ghostGray: ("#7f84a0", "#e4e5eb")
+        case .lightestGray: ("#848484", "#ededed")
+        case .mutedGray: ("#7f849c", "#ced0d9")
+        case .lightGray: ("#7f859c", "#aaaebd")
+        case .mediumGray: ("#666a80", "#808499")
+        case .darkMutedGray: ("#858585", "#909090")
+        case .paleBlue: ("#5d83d9", "#eef2fb")
+        case .lightestBlue: ("#617afa", "#dfe4fe")
+        case .lightBlue: ("#5a82e0", "#c5d3f4")
+        case .mediumBlue: ("#6382da", "#9fb2e8")
+        case .red: ("#f73f2c", "#f96c5d")
+        case .orange: ("#c77007", "#f8a23a")
+        }
+    }
 }
 
 /// Spacing scale in points.

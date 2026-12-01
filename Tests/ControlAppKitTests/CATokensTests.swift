@@ -63,6 +63,31 @@ struct CATokensTests {
         #expect(CAColorToken(rawValue: "ghost-gray") == .ghostGray)
     }
 
+    @Test(
+        "Context tint is readable (>= 3:1) on panel and accentSoft in both appearances",
+        arguments: CAColorToken.allCases, CATheme.Appearance.allCases
+    )
+    func contextTintContrast(token: CAColorToken, appearance: CATheme.Appearance) {
+        let tint = token.contextTint(for: appearance)
+        let panel = CATheme.Role.panel.rgb(for: appearance)
+        let accentSoft = CATheme.Role.accentSoft.rgb(for: appearance)
+        #expect(CATheme.contrastRatio(tint, panel) >= 3)
+        #expect(CATheme.contrastRatio(tint, accentSoft) >= 3)
+    }
+
+    @Test("Low-contrast tokens map to a readable tint; readable ones keep their palette colour")
+    func contextTintMapping() {
+        // Too pale for a light panel / too dark for a dark panel: remapped.
+        #expect(CAColorToken.white.contextTint(for: .light) != CAColorToken.white.rgb)
+        #expect(CAColorToken.ghostGray.contextTint(for: .light) != CAColorToken.ghostGray.rgb)
+        #expect(CAColorToken.darkBlue.contextTint(for: .dark) != CAColorToken.darkBlue.rgb)
+        #expect(CAColorToken.black.contextTint(for: .dark) != CAColorToken.black.rgb)
+        // Already readable: unchanged.
+        #expect(CAColorToken.darkBlue.contextTint(for: .light) == CAColorToken.darkBlue.rgb)
+        #expect(CAColorToken.white.contextTint(for: .dark) == CAColorToken.white.rgb)
+        #expect(CAColorToken.blue.contextTint(for: .dark) == CAColorToken.blue.rgb)
+    }
+
     @Test("Spacing scale")
     func spacing() {
         #expect(CASpacing.allCases.map(\.value) == [4, 8, 16, 24, 32, 40, 48, 64, 80, 96])
