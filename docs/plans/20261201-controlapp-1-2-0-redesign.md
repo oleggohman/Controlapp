@@ -369,11 +369,42 @@ Notes (Task 13):
 - Release build: no warnings. 704 tests green (4 known issues pre-existing).
 
 ### Task 14: Verify acceptance criteria
-- [ ] every screen in the Overview restyled; both appearances follow the system setting with no restart
-- [ ] all existing controls reachable (rule/action/context CRUD, negate, force any context, sticky, switching, evaluate, updates, quit)
-- [ ] full suite `swift test --no-parallel` green (≥ 640 + new)
-- [ ] `swift build -c release` with no new warnings
-- [ ] full snapshot set both appearances reviewed
+- [x] every screen in the Overview restyled; both appearances follow the system setting with no restart (code audit done: every view colour resolves through `Color.ca(role)` / `caTint` / `ca(light:dark:)`, which wrap `NSColor(name:dynamicProvider:)`; no `.preferredColorScheme`, `Color(red:`, `Color(.sRGB`, hex literals or `NSApp.appearance` in Sources; only `NSColor(srgbRed:)` hits are the bridge in `Color+CA.swift:17,35` and the deliberately fixed-tint status-bar glyph `MenuBarContent.swift:41`; runtime light/dark switching with the app open = manual check pending)
+- [x] all existing controls reachable (every 4797ae0 action mapped to file:line, none missing; see Notes (Task 14))
+- [x] full suite `swift test --no-parallel` green (≥ 640 + new): 704 tests in 77 suites passed, 4 known issues (pre-existing)
+- [x] `swift build -c release` with no new warnings: 0 warnings here (clean rebuild, 70/70 steps) vs 0 warnings at 4797ae0 (temporary worktree, removed)
+- [x] full snapshot set both appearances reviewed: 24 scenes x light + dark = 48 PNGs rendered and viewed; no clipping, overflow or wrong-theme colour found (observations below)
+
+Notes (Task 14):
+- Control reachability (old 4797ae0 -> now; paths under `Sources/ControlAppUI/`):
+
+| action | now |
+|---|---|
+| Rule add / edit / remove | `Panes/RulesPane.swift:104` "New rule"; edit = double-click `:248`, Return `:253`, context menu `:256`; remove = Delete key `:254`, context menu `:260`, confirm `:71`; editor "Delete rule" `Editors/RuleEditor.swift:384` |
+| Rule negate | context menu `RulesPane.swift:257`; editor switch row `RuleEditor.swift:127` (`switchRow`) |
+| Rule enable/disable | card switch `RulesPane.swift:241`; context menu `:258`; editor switch row `RuleEditor.swift:129` |
+| Rule app picker / app tiles | `RuleEditor.swift:258` (`AppTilesGrid`), "Add application" `:270`, picker sheet `:59` |
+| Rule evidence / context / confidence / description | `RuleEditor.swift:162,343` (`CAMenuField`), slider `:367` |
+| Action add / edit / remove | `Panes/ActionsPane.swift:94` "New action"; edit double-click `:236`, Return `:241`, context menu `:244`; remove Delete `:242`, context menu `:248`, confirm `:61`; editor "Delete action" `Editors/ActionEditor.swift:363` |
+| Action enable/disable | card switch `ActionsPane.swift:229`; context menu `:246`; editor `ActionEditor.swift:126` |
+| Test action | context menu `ActionsPane.swift:245`; editor "Test action" `ActionEditor.swift:366-369`; result banner `ActionsPane.swift:45` |
+| Action app tiles / picker / when / delay | `ActionEditor.swift:210,223,60`; When `:310`; Delay stepper `:340` |
+| Context add / add child / edit / remove | `Panes/ContextsPane.swift:67,73,77,80` (toolbar), context menu `:271-274`, double-click `:246`, Return `:251`, Delete `:252`, confirm `:53`; editor `Editors/ContextEditor.swift:29` (parent), swatches, save `:68` |
+| Force any context incl. > 6 | rings (first 6) `MenuBar/MenuBarPanel.swift:81` -> `model.force`; overflow "More contexts" menu `:96-99` lists every remaining context |
+| Sticky forced contexts | `MenuBarPanel.swift:126` |
+| Switching on/off (menu) | Auto pill `MenuBarPanel.swift:51` -> `toggleSwitching()`; also General "Switch contexts automatically" `Panes/GeneralPane.swift:55` |
+| Evaluate now | `MenuBarPanel.swift:141-143` (⌘E) |
+| Check for updates | menu `MenuBarPanel.swift:150-151`; General "Check Now" `GeneralPane.swift:145` |
+| Open window / Quit | `MenuBarPanel.swift:146` (⌘,) / `:153` (⌘Q); pane navigation `Sidebar.swift:58` (rail, up/down arrows `:84-85`) |
+| General settings | threshold slider `:172`, interval stepper `:230`, smoothing `:59`, default context toggle `:73` + picker `:80`, restore `:85`, start at login `:103`, notifications `:110`, menu bar display `:116`, auto-check `:132`, auto-download `:136` |
+| Sources | per-source Enabled switch `Panes/EvidenceSourcesPane.swift:118`; "Grant access" now a banner button `:36` (was a row button) |
+| Advanced | multiple active contexts `Panes/AdvancedPane.swift:32`, Reveal in Finder `:39`, Pause/Resume `:103`, Clear `:111` |
+| Application picker | search, arrows `Editors/ApplicationPicker.swift:79-87`, Choose… (open panel), Cancel `:53` |
+
+- Nothing is missing. Interaction changes (not defects): the Edit/Remove/Test toolbar buttons of the Rules and Actions panes are gone (Edit = double-click / Return / context menu, Remove = Delete / context menu, Test = context menu + editor); "Negate" is no longer a one-click toggle on the card (context menu + editor). The Evidence Sources "Grant access" button moved into a banner.
+- Warnings: release build 0 here, 0 at 4797ae0.
+- Snapshot observations (not defects): the menu panel draws the active ring in the accent teal while the Rules strip draws it in the context tint (purple for Office); `Missing App` tile in the gallery is faint in light mode; `main-window*` are cropped at the window height by design.
+- Manual checks still pending (runtime only): light/dark switch with the app open, menu panel behaviour (see Notes Task 12), keyboard and VoiceOver passes.
 
 ### Task 15: [Final] Update documentation
 - [ ] README: describe the new look (light + dark) if README shows UI
