@@ -19,10 +19,9 @@ struct FieldLabel: View {
 }
 
 extension View {
-    /// Panel card of the editors: panel fill, 1 pt border, radius 12.
+    /// Panel card of the editors: panel fill, 1 pt border, `CAShapeSpec.panelRadius`.
     func editorPanel() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return background(shape.fill(Color.ca(.panel))).overlay(shape.strokeBorder(Color.ca(.border), lineWidth: 1))
+        caPanelChrome(radius: CAShapeSpec.panelRadius)
     }
 }
 

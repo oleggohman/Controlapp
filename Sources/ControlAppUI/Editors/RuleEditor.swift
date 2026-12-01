@@ -17,7 +17,8 @@ public struct RuleEditor: View {
     @State private var picker: ApplicationPickerModel?
     /// ID of the row the open picker fills (when still empty); nil adds a row.
     @State private var pickerRow: UUID?
-    @State private var confirmingRemoval = false
+    /// The saved rule's ID while its removal waits for confirmation.
+    @State private var pendingRemoval: UUID?
 
     public init(model: RuleEditorModel, draft: RuleDraft, onDone: @escaping () -> Void) {
         self.model = model
@@ -30,27 +31,16 @@ public struct RuleEditor: View {
     /// The saved rule's row (live match state); nil for a new rule.
     private var savedRow: RuleRow? { draft.id.flatMap { id in model.rows.first { $0.id == id } } }
 
-    /// Height of the scrolling middle part; keeps the title and buttons on a laptop screen.
-    private static let maxContentHeight: Double = 640
-
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        EditorSheet {
             header
-            Rectangle().fill(Color.ca(.separator)).frame(height: 1)
-
-            ScrollView {
-                content
-                    .padding(.horizontal, CASpacing.m.value)
-                    .padding(.vertical, CASpacing.s.value + CASpacing.xxs.value)
-            }
-            .frame(maxHeight: Self.maxContentHeight)
-            .fixedSize(horizontal: false, vertical: true)
-
-            Rectangle().fill(Color.ca(.separator)).frame(height: 1)
+        } content: {
+            content
+        } footer: {
             EditorFooter(
                 deleteTitle: draft.isNew ? nil : "Delete rule",
                 saveTitle: draft.isNew ? "Add rule" : "Save rule",
-                onDelete: { confirmingRemoval = true },
+                onDelete: { pendingRemoval = draft.id },
                 onCancel: {
                     model.errorMessage = nil
                     onDone()
@@ -64,8 +54,6 @@ public struct RuleEditor: View {
                 }
             )
         }
-        .frame(width: 560)
-        .background(Color.ca(.panelSunken))
         // `item:` keeps showing the picker while the sheet closes (an `isPresented:` sheet went blank then).
         .sheet(item: $picker) { picker in
             ApplicationPicker(model: picker) { object in
@@ -75,13 +63,10 @@ public struct RuleEditor: View {
                 self.picker = nil
             }
         }
-        .confirmationDialog("Remove “\(removalTitle)”?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                if let id = draft.id { model.remove(id) }
-                onDone()
-            }
-        } message: {
-            Text("The rule is deleted from your configuration.")
+        .removalConfirmation("Remove “\(removalTitle)”?", item: $pendingRemoval, titleVisibility: .visible,
+                             message: { _ in "The rule is deleted from your configuration." }) { id in
+            model.remove(id)
+            onDone()
         }
     }
 
@@ -102,7 +87,7 @@ public struct RuleEditor: View {
 
     /// Everything between the header and the buttons.
     private var content: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: CAEditorSpec.sectionSpacing) {
             if let alert = model.sourceAlert(for: draft.type) {
                 SourceAlertBanner(alert: alert)
             }
@@ -111,7 +96,7 @@ public struct RuleEditor: View {
 
             suggestionsSection
 
-            HStack(alignment: .top, spacing: CASpacing.s.value - 4) {
+            HStack(alignment: .top, spacing: CAEditorSpec.columnSpacing) {
                 contextPicker
                 typePicker
             }
@@ -125,14 +110,8 @@ public struct RuleEditor: View {
             }
             .editorPanel()
 
-            VStack(alignment: .leading, spacing: CASpacing.xs.value) {
-                CATextField("Description (optional)", text: $draft.description)
-                if draft.description.isEmpty {
-                    Text(model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.ca(.secondaryText))
-                }
-            }
+            EditorDescriptionField(text: $draft.description,
+                                   placeholder: model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
 
             if let error = model.errorMessage {
                 CAAlertBanner(title: "Could not save the rule", message: error)
@@ -148,12 +127,11 @@ public struct RuleEditor: View {
         }
         .toggleStyle(.caSwitch)
         .padding(.horizontal, CASpacing.s.value)
-        .padding(.vertical, CASpacing.xs.value + 4)
+        .padding(.vertical, CAEditorSpec.switchRowVerticalPadding)
     }
 
     private var typePicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            FieldLabel("Evidence")
+        LabeledField("Evidence") {
             CAMenuField(
                 "Evidence",
                 selection: Binding(get: { draft.type }, set: {
@@ -317,8 +295,7 @@ public struct RuleEditor: View {
     }
 
     private var contextPicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            FieldLabel("Points to")
+        LabeledField("Points to") {
             CAMenuField(
                 "Points to context",
                 selection: $draft.contextID,
@@ -337,7 +314,7 @@ public struct RuleEditor: View {
         return HStack(spacing: CASpacing.s.value) {
             ConfidenceRing(value: draft.confidence, tint: tint, spec: .editor,
                            accessibilityLabel: draft.confidenceAccessibilityLabel)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: CAEditorSpec.fieldLabelSpacing) {
                 Text("Confidence")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.ca(.text))
@@ -352,7 +329,7 @@ public struct RuleEditor: View {
             }
         }
         .padding(.horizontal, CASpacing.s.value)
-        .padding(.vertical, CASpacing.s.value - 2)
+        .padding(.vertical, CAEditorSpec.panelVerticalPadding)
         .editorPanel()
     }
 

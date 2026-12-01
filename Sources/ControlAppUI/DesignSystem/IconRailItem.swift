@@ -31,7 +31,7 @@ public struct IconRailItem: View {
     private var hovered: Bool { isHovered || previewInteraction }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: CAShapeSpec.fieldRadius, style: .continuous)
         Button(action: action) {
             VStack(spacing: CASpacing.xxs.value) {
                 Image(systemName: systemImage)

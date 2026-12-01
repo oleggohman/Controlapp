@@ -71,7 +71,7 @@ private struct CAOptionCardBody: View {
             .background(shape.fill(fill))
             .overlay(shape.strokeBorder(border, lineWidth: CAOptionCardSpec.borderWidth))
             .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.5)
+            .opacity(isEnabled ? 1 : CAShapeSpec.disabledOpacity)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -115,7 +115,7 @@ private struct CASwitchBody: View {
             .buttonStyle(CASwitchTrackButtonStyle())
             .animation(reduceMotion ? nil : .ca(.fast), value: configuration.isOn)
         }
-        .opacity(isEnabled ? 1 : 0.6)
+        .opacity(isEnabled ? 1 : CAShapeSpec.disabledControlOpacity)
         .accessibilityElement(children: .combine)
         // With hidden labels the label view is not in the hierarchy; it still names the switch.
         .accessibilityLabel { combined in

@@ -30,8 +30,7 @@ struct PaneSearchToolbar: View {
             }
             .padding(.horizontal, CASpacing.s.value)
             .frame(width: 220, height: 34)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ca(.panel)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ca(.border), lineWidth: 1))
+            .caPanelChrome(radius: CAShapeSpec.fieldRadius)
             Button(action: onNew) {
                 Label(newTitle, systemImage: "plus")
             }
@@ -65,12 +64,14 @@ extension View {
     func removalConfirmation<Item>(
         _ title: String,
         item: Binding<Item?>,
+        titleVisibility: Visibility = .automatic,
         message: @escaping (Item) -> String,
         onRemove: @escaping (Item) -> Void
     ) -> some View {
         confirmationDialog(
             title,
             isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
+            titleVisibility: titleVisibility,
             presenting: item.wrappedValue
         ) { value in
             Button("Remove", role: .destructive) { onRemove(value) }

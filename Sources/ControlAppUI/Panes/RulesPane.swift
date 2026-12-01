@@ -150,10 +150,7 @@ private struct RingCard: View {
         }
         .padding(.horizontal, CASpacing.s.value)
         .padding(.vertical, CASpacing.xs.value)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(Color.ca(highlighted ? .accentSoft : .panel)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(Color.ca(highlighted ? .accentSoftBorder : .border), lineWidth: 1))
+        .caPanelChrome(radius: CAShapeSpec.cardRadius, highlighted: highlighted)
     }
 }
 
@@ -206,25 +203,20 @@ private struct RuleCard: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            CardIconTile(systemImage: row.systemImage, tint: row.matchState == .matching ? tint : nil)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: CASpacing.xxs.value) {
-                    if row.alert != nil {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color.ca(.warningLink))
-                    }
-                    Text(row.title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.ca(row.enabled ? .text : .secondaryText))
-                        .lineLimit(1)
+        CardHeader(systemImage: row.systemImage, tint: row.matchState == .matching ? tint : nil) {
+            HStack(spacing: CASpacing.xxs.value) {
+                if row.alert != nil {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color.ca(.warningLink))
                 }
-                Text(row.subtitleText)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.ca(.secondaryText))
-                    .lineLimit(1)
+                CardTitle(text: row.title, enabled: row.enabled)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } subtitle: {
+            Text(row.subtitleText)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.ca(.secondaryText))
+                .lineLimit(1)
+        } trailing: {
             StatusBadge(state: row.matchState, text: row.statusBadge)
         }
     }

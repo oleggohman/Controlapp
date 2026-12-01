@@ -38,7 +38,7 @@ struct SegmentedFilter<Value: Hashable>: View {
                     .foregroundStyle(Color.ca(selected ? .text : .secondaryText))
                     .padding(.horizontal, 12)
                     .frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: CAShapeSpec.controlRadius, style: .continuous)
                         .fill(selected ? Color.ca(.border) : .clear))
                     .contentShape(Rectangle())
                 }
@@ -47,8 +47,7 @@ struct SegmentedFilter<Value: Hashable>: View {
             }
         }
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ca(.panel)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ca(.border), lineWidth: 1))
+        .caPanelChrome(radius: CAShapeSpec.fieldRadius)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }

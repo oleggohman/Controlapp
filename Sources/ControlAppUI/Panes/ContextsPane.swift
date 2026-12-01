@@ -149,7 +149,7 @@ private struct OutlineHeader: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
-                .strokeBorder(Color.ca(.accent), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .strokeBorder(Color.ca(.accent), style: StrokeStyle(lineWidth: 1, dash: CAShapeSpec.dash))
                 .opacity(isTargeted ? 1 : 0)
         )
         .dropDestination(for: String.self) { items, _ in
@@ -212,7 +212,7 @@ private struct ContextRowView: View {
         .overlay(
             RoundedRectangle(cornerRadius: CARadius.xs.value, style: .continuous)
                 .strokeBorder(Color.ca(.accent),
-                              style: StrokeStyle(lineWidth: isFocused ? 2 : 1, dash: isTargeted && !isFocused ? [4, 3] : []))
+                              style: StrokeStyle(lineWidth: isFocused ? 2 : 1, dash: isTargeted && !isFocused ? CAShapeSpec.dash : []))
                 .opacity(isFocused || isSelected || isTargeted ? 1 : 0)
         )
         .contentShape(Rectangle())

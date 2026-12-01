@@ -94,6 +94,47 @@ struct CAButtonSpecTests {
         #expect(CARingSpec.track == .role(.ringTrack))
     }
 
+    @Test("Component shapes off the radius scale keep their 1.2.0 values")
+    func componentShapes() {
+        #expect(CAShapeSpec.controlRadius == 8)
+        #expect(CAShapeSpec.iconTileRadius == 9)
+        #expect(CAShapeSpec.fieldRadius == 10)
+        #expect(CAShapeSpec.panelRadius == 12)
+        #expect(CAShapeSpec.cardRadius == 14)
+        #expect(CAShapeSpec.dash == [4, 3])
+        #expect(CAShapeSpec.disabledOpacity == 0.5)
+        #expect(CAShapeSpec.disabledControlOpacity == 0.6)
+    }
+
+    @Test("Editor sheet spacing keeps its 1.2.0 values")
+    func editorSpacing() {
+        #expect(CAEditorSpec.sectionSpacing == 18)
+        #expect(CAEditorSpec.fieldLabelSpacing == 6)
+        #expect(CAEditorSpec.columnSpacing == 12)
+        #expect(CAEditorSpec.contentVerticalPadding == 20)
+        #expect(CAEditorSpec.panelVerticalPadding == 14)
+        #expect(CAEditorSpec.switchRowVerticalPadding == 12)
+        #expect(CAEditorSpec.headerTopPadding == 22)
+        #expect(CAEditorSpec.footerSpacing == 10)
+        #expect(CAEditorSpec.footerVerticalPadding == 14)
+        #expect(CAEditorSpec.width == 560)
+        #expect(CAEditorSpec.maxContentHeight == 640)
+    }
+
+    @Test("Alert kinds take every paint from the spec", arguments: [
+        (CAAlertKind.error, CAPaint.roleTinted(.danger, opacity: 0.12), CAPaint.role(.danger),
+         CATheme.Role.text, CATheme.Role.secondaryText),
+        (.warning, .role(.warningBackground), .role(.warningLink), .warningText, .warningText),
+        (.success, .role(.accentSoft), .role(.accent), .text, .secondaryText),
+    ])
+    func alertKinds(kind: CAAlertKind, background: CAPaint, icon: CAPaint, text: CATheme.Role,
+                    secondaryText: CATheme.Role) {
+        #expect(kind.background == background)
+        #expect(kind.icon == icon)
+        #expect(kind.text == text)
+        #expect(kind.secondaryText == secondaryText)
+    }
+
     @Test("Input, card, alert, option card and scrollbar metrics")
     func componentMetrics() {
         #expect(CAInputSpec.border == .role(.border))

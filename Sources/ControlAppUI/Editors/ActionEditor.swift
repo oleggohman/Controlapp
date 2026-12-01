@@ -15,7 +15,8 @@ public struct ActionEditor: View {
     @State private var picker: ApplicationPickerModel?
     /// ID of the row the open picker fills (when still empty); nil adds a row.
     @State private var pickerRow: UUID?
-    @State private var confirmingRemoval = false
+    /// The saved action's ID while its removal waits for confirmation.
+    @State private var pendingRemoval: UUID?
 
     public init(model: ActionEditorModel, draft: ActionDraft, testResult: ActionTestResult? = nil,
                 onDone: @escaping () -> Void) {
@@ -27,31 +28,20 @@ public struct ActionEditor: View {
 
     private var info: ActionTypeInfo? { ActionTypeInfo.info(for: draft.type) }
 
-    /// Height of the scrolling middle part; keeps the title and buttons on a laptop screen.
-    private static let maxContentHeight: Double = 640
-
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        EditorSheet {
             header
-            Rectangle().fill(Color.ca(.separator)).frame(height: 1)
-
-            ScrollView {
-                content
-                    .padding(.horizontal, CASpacing.m.value)
-                    .padding(.vertical, CASpacing.s.value + CASpacing.xxs.value)
-            }
-            .frame(maxHeight: Self.maxContentHeight)
-            .fixedSize(horizontal: false, vertical: true)
-
+        } content: {
+            content
+        } below: {
             banners
                 .padding(.horizontal, CASpacing.m.value)
                 .padding(.bottom, CASpacing.xs.value)
-
-            Rectangle().fill(Color.ca(.separator)).frame(height: 1)
+        } footer: {
             EditorFooter(
                 deleteTitle: draft.isNew ? nil : "Delete action",
                 saveTitle: draft.isNew ? "Add action" : "Save action",
-                onDelete: { confirmingRemoval = true },
+                onDelete: { pendingRemoval = draft.id },
                 onCancel: {
                     model.errorMessage = nil
                     onDone()
@@ -74,8 +64,6 @@ public struct ActionEditor: View {
                 .help("Run this action now with the values above")
             }
         }
-        .frame(width: 560)
-        .background(Color.ca(.panelSunken))
         .onChange(of: draft) { testResult = nil }
         // `item:` keeps showing the picker while the sheet closes (an `isPresented:` sheet went blank then).
         .sheet(item: $picker) { picker in
@@ -86,13 +74,10 @@ public struct ActionEditor: View {
                 self.picker = nil
             }
         }
-        .confirmationDialog("Remove “\(removalTitle)”?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                if let id = draft.id { model.remove(id) }
-                onDone()
-            }
-        } message: {
-            Text("The action is deleted from your configuration.")
+        .removalConfirmation("Remove “\(removalTitle)”?", item: $pendingRemoval, titleVisibility: .visible,
+                             message: { _ in "The action is deleted from your configuration." }) { id in
+            model.remove(id)
+            onDone()
         }
     }
 
@@ -111,10 +96,10 @@ public struct ActionEditor: View {
 
     /// Everything between the header and the buttons.
     private var content: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: CAEditorSpec.sectionSpacing) {
             parameterFields
 
-            HStack(alignment: .top, spacing: CASpacing.s.value - 4) {
+            HStack(alignment: .top, spacing: CAEditorSpec.columnSpacing) {
                 contextPicker
                 typePicker
             }
@@ -124,7 +109,7 @@ public struct ActionEditor: View {
                 delayRow
             }
             .padding(.horizontal, CASpacing.s.value)
-            .padding(.vertical, CASpacing.s.value - 2)
+            .padding(.vertical, CAEditorSpec.panelVerticalPadding)
             .editorPanel()
 
             Toggle(isOn: $draft.enabled) {
@@ -132,17 +117,11 @@ public struct ActionEditor: View {
             }
             .toggleStyle(.caSwitch)
             .padding(.horizontal, CASpacing.s.value)
-            .padding(.vertical, CASpacing.xs.value + 4)
+            .padding(.vertical, CAEditorSpec.switchRowVerticalPadding)
             .editorPanel()
 
-            VStack(alignment: .leading, spacing: CASpacing.xs.value) {
-                CATextField("Description (optional)", text: $draft.description)
-                if draft.description.isEmpty {
-                    Text(model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.ca(.secondaryText))
-                }
-            }
+            EditorDescriptionField(text: $draft.description,
+                                   placeholder: model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
         }
     }
 
@@ -160,8 +139,7 @@ public struct ActionEditor: View {
     // MARK: Sections
 
     private var typePicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            FieldLabel("Action")
+        LabeledField("Action") {
             CAMenuField(
                 "Action",
                 selection: Binding(get: { draft.type }, set: { draft.changeType(to: $0) }),
@@ -289,8 +267,7 @@ public struct ActionEditor: View {
     }
 
     private var contextPicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            FieldLabel("Context")
+        LabeledField("Context") {
             CAMenuField(
                 "Context",
                 selection: $draft.contextID,
@@ -331,8 +308,9 @@ public struct ActionEditor: View {
                     .foregroundStyle(Color.ca(.text))
                     .padding(.horizontal, CASpacing.xs.value)
                     .frame(width: 72, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.ca(.panelSunken)))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: CAShapeSpec.controlRadius, style: .continuous)
+                        .fill(Color.ca(.panelSunken)))
+                    .overlay(RoundedRectangle(cornerRadius: CAShapeSpec.controlRadius, style: .continuous)
                         .strokeBorder(Color.ca(.border), lineWidth: 1))
                 Text("seconds")
                     .font(.system(size: 12))

@@ -180,6 +180,92 @@ public enum CAAlertSpec {
     public static let fontSize: Double = 12
 }
 
+/// Severity of an alert banner, with its paints.
+public enum CAAlertKind: Sendable {
+    case error, warning, success
+
+    public var background: CAPaint {
+        switch self {
+        case .error: CAAlertSpec.background
+        case .warning: .role(.warningBackground)
+        case .success: .role(.accentSoft)
+        }
+    }
+
+    public var icon: CAPaint {
+        switch self {
+        case .error: CAAlertSpec.icon
+        case .warning: .role(.warningLink)
+        case .success: .role(.accent)
+        }
+    }
+
+    /// Title colour.
+    public var text: CATheme.Role {
+        self == .warning ? .warningText : .text
+    }
+
+    /// Message colour.
+    public var secondaryText: CATheme.Role {
+        self == .warning ? .warningText : .secondaryText
+    }
+
+    /// SF Symbol drawn before the title.
+    public var symbol: String {
+        switch self {
+        case .error: "xmark.octagon.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .success: "checkmark.circle.fill"
+        }
+    }
+}
+
+/// Corner radii, dash and disabled opacities of the 1.2.0 components that sit off the `CARadius` scale.
+public enum CAShapeSpec {
+    /// Small controls: the selected segment, the delay field.
+    public static let controlRadius: Double = 8
+    /// The 32 pt type tile of a card header.
+    public static let iconTileRadius: Double = 9
+    /// Fields and bars: search field, menu field, segmented filter, rail items and app mark.
+    public static let fieldRadius: Double = 10
+    /// Panels: editor panels, app tiles, the editor header icon, menu-bar ring tiles.
+    public static let panelRadius: Double = 12
+    /// Rule and action cards, the context strip's ring cards.
+    public static let cardRadius: Double = 14
+    /// Dashed outlines: disabled cards, drop targets, the "Add application" tile.
+    public static let dash: [CGFloat] = [4, 3]
+    /// Disabled menu-bar rows, option cards and remove glyphs.
+    public static let disabledOpacity = 0.5
+    /// Disabled form controls (menu field, switch track).
+    public static let disabledControlOpacity = 0.6
+}
+
+/// Layout of the add/edit sheets.
+public enum CAEditorSpec {
+    /// Sheet width of the rule and action editors.
+    public static let width: Double = 560
+    /// Height of the scrolling middle part; keeps the title and buttons on a laptop screen.
+    public static let maxContentHeight: Double = 640
+    /// Between the sections of a sheet.
+    public static let sectionSpacing: Double = 18
+    /// Between a field caption and its control.
+    public static let fieldLabelSpacing: Double = 6
+    /// Between side-by-side fields, and between the header icon and title.
+    public static let columnSpacing: Double = CASpacing.s.value - 4
+    /// Above and below the sheet content.
+    public static let contentVerticalPadding: Double = CASpacing.s.value + CASpacing.xxs.value
+    /// Inside an editor panel holding controls.
+    public static let panelVerticalPadding: Double = CASpacing.s.value - 2
+    /// Inside a switch row.
+    public static let switchRowVerticalPadding: Double = CASpacing.xs.value + 4
+    /// Above the header.
+    public static let headerTopPadding: Double = CASpacing.m.value - 2
+    /// Between the footer buttons.
+    public static let footerSpacing: Double = CASpacing.xs.value + 2
+    /// Above and below the footer buttons.
+    public static let footerVerticalPadding: Double = CASpacing.s.value - 2
+}
+
 /// Checkbox rendered as a selectable option card.
 public enum CAOptionCardSpec {
     public static let border: CAPaint = .role(.border)

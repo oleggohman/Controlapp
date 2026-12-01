@@ -17,7 +17,6 @@ public struct AppTile: View {
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AppTileMetrics.cornerRadius, style: .continuous)
         VStack(spacing: CASpacing.xxs.value) {
             if let url = tile.url, FileManager.default.fileExists(atPath: url.path) {
                 ApplicationIcon(url: url, size: 32)
@@ -37,13 +36,12 @@ public struct AppTile: View {
         }
         .padding(CASpacing.xs.value)
         .frame(width: AppTileMetrics.width, height: AppTileMetrics.height)
-        .background(shape.fill(Color.ca(.panel)))
-        .overlay(shape.strokeBorder(Color.ca(.border), lineWidth: 1))
+        .caPanelChrome(radius: AppTileMetrics.cornerRadius)
         .overlay(alignment: .topTrailing) {
             Button(action: onRemove) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 14))
-                    .foregroundStyle(canRemove ? Color.ca(.secondaryText) : Color.ca(.tertiaryText).opacity(0.5))
+                    .foregroundStyle(canRemove ? Color.ca(.secondaryText) : Color.ca(.tertiaryText).opacity(CAShapeSpec.disabledOpacity))
             }
             .buttonStyle(.plain)
             .disabled(!canRemove)
@@ -83,7 +81,7 @@ public struct AppAddTile: View {
             .padding(CASpacing.xs.value)
             .frame(width: AppTileMetrics.width, height: AppTileMetrics.height)
             .background(shape.fill(isHovered || previewInteraction ? Color.ca(.accentSoft) : Color.ca(.panelSunken)))
-            .overlay(shape.strokeBorder(Color.ca(.accentSoftBorder), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .overlay(shape.strokeBorder(Color.ca(.accentSoftBorder), style: StrokeStyle(lineWidth: 1, dash: CAShapeSpec.dash)))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -132,7 +130,7 @@ public struct AppTilesGrid: View {
 private enum AppTileMetrics {
     static let width: Double = 88
     static let height: Double = 84
-    static let cornerRadius: Double = 12
+    static let cornerRadius = CAShapeSpec.panelRadius
 }
 
 /// Icon of an installed app, or the generic application icon when the app is not found.

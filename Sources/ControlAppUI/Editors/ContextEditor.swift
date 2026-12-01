@@ -14,18 +14,15 @@ public struct ContextEditor: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        EditorSheet(width: 480, scrolls: false) {
             header
-            Rectangle().fill(Color.ca(.separator)).frame(height: 1)
-
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 6) {
-                    FieldLabel("Name")
+        } content: {
+            VStack(alignment: .leading, spacing: CAEditorSpec.sectionSpacing) {
+                LabeledField("Name") {
                     CATextField("Name", text: $draft.name)
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    FieldLabel("Parent")
+                LabeledField("Parent") {
                     CAMenuField(
                         "Parent",
                         selection: $draft.parentID,
@@ -34,8 +31,7 @@ public struct ContextEditor: View {
                     )
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    FieldLabel("Icon colour")
+                LabeledField("Icon colour") {
                     HStack(spacing: CASpacing.xs.value) {
                         ForEach(model.colorOptions(for: draft), id: \.self) { token in
                             ColorSwatch(token: token, isSelected: draft.iconColor == token) {
@@ -53,10 +49,7 @@ public struct ContextEditor: View {
                     CAAlertBanner(title: "Could not save the context", message: error)
                 }
             }
-            .padding(.horizontal, CASpacing.m.value)
-            .padding(.vertical, CASpacing.s.value + CASpacing.xxs.value)
-
-            Rectangle().fill(Color.ca(.separator)).frame(height: 1)
+        } footer: {
             EditorFooter(
                 deleteTitle: nil,
                 saveTitle: draft.isNew ? "Add context" : "Save context",
@@ -70,8 +63,6 @@ public struct ContextEditor: View {
                 }
             )
         }
-        .frame(width: 480)
-        .background(Color.ca(.panelSunken))
     }
 
     /// Tinted dot tile, name and "New context" / "Edit context".

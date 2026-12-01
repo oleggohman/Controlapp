@@ -63,7 +63,7 @@ struct ObjectRowsEditor<RowContent: View, Accessory: View>: View {
                                 .font(.system(size: 15))
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(canRemove ? Color.ca(.secondaryText) : Color.ca(.tertiaryText).opacity(0.5))
+                        .foregroundStyle(canRemove ? Color.ca(.secondaryText) : Color.ca(.tertiaryText).opacity(CAShapeSpec.disabledOpacity))
                         .disabled(!canRemove)
                         .help("Remove this entry")
                         .accessibilityLabel(rowTitle(index).map { "Remove \($0)" } ?? "Remove entry \(index + 1)")

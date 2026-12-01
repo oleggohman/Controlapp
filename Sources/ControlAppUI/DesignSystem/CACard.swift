@@ -29,39 +29,6 @@ public struct CACard<Content: View>: View {
     }
 }
 
-/// Severity of a `CAAlertBanner`.
-public enum CAAlertKind: Sendable {
-    case error, warning, success
-
-    var background: CAPaint {
-        switch self {
-        case .error: CAAlertSpec.background
-        case .warning: .role(.warningBackground)
-        case .success: .role(.accentSoft)
-        }
-    }
-
-    var icon: CAPaint {
-        switch self {
-        case .error: CAAlertSpec.icon
-        case .warning: .role(.warningLink)
-        case .success: .role(.accent)
-        }
-    }
-
-    var text: CATheme.Role {
-        self == .warning ? .warningText : .text
-    }
-
-    var symbol: String {
-        switch self {
-        case .error: "xmark.octagon.fill"
-        case .warning: "exclamationmark.triangle.fill"
-        case .success: "checkmark.circle.fill"
-        }
-    }
-}
-
 /// ControlApp error / alert banner: danger tint at 12 % (warning and success roles for the others), radius 16, padding 24, 12 pt text,
 /// with an optional action (e.g. "Grant access").
 public struct CAAlertBanner: View {
@@ -93,7 +60,7 @@ public struct CAAlertBanner: View {
             VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
                 Text(title).fontWeight(.semibold)
                 if let message {
-                    Text(message).foregroundStyle(kind == .warning ? Color.ca(.warningText) : Color.ca(.secondaryText))
+                    Text(message).foregroundStyle(Color.ca(kind.secondaryText))
                 }
             }
             .font(.system(size: CAAlertSpec.fontSize))

@@ -35,7 +35,7 @@ public struct CAMenuField<Value: Hashable>: View {
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: CAShapeSpec.fieldRadius, style: .continuous)
         Menu {
             Picker(label, selection: $selection) {
                 ForEach(options) { option in
@@ -63,9 +63,8 @@ public struct CAMenuField<Value: Hashable>: View {
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
-        .background(shape.fill(Color.ca(.panel)))
-        .overlay(shape.strokeBorder(Color.ca(.border), lineWidth: 1))
-        .opacity(isEnabled ? 1 : 0.6)
+        .caPanelChrome(radius: CAShapeSpec.fieldRadius)
+        .opacity(isEnabled ? 1 : CAShapeSpec.disabledControlOpacity)
         .accessibilityLabel(label)
         .accessibilityValue(selectedTitle ?? placeholder)
     }

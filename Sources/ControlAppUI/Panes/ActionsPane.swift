@@ -191,22 +191,17 @@ private struct ActionCard: View {
     }
 
     private func header(@ViewBuilder trailing: () -> some View) -> some View {
-        HStack(spacing: 10) {
-            CardIconTile(systemImage: row.systemImage, tint: row.enabled ? tint : nil)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.ca(row.enabled ? .text : .secondaryText))
-                    .lineLimit(1)
-                (Text(row.contextName)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(row.enabled ? tint : Color.ca(.secondaryText))
-                 + Text(row.delaySuffixText)
-                    .foregroundStyle(Color.ca(.secondaryText)))
-                    .font(.system(size: 12))
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        CardHeader(systemImage: row.systemImage, tint: row.enabled ? tint : nil) {
+            CardTitle(text: row.title, enabled: row.enabled)
+        } subtitle: {
+            (Text(row.contextName)
+                .fontWeight(.semibold)
+                .foregroundStyle(row.enabled ? tint : Color.ca(.secondaryText))
+             + Text(row.delaySuffixText)
+                .foregroundStyle(Color.ca(.secondaryText)))
+                .font(.system(size: 12))
+                .lineLimit(1)
+        } trailing: {
             TriggerBadge(when: row.when, enabled: row.enabled, text: row.badgeText)
             trailing()
         }

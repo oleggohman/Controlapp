@@ -23,10 +23,8 @@ public struct Chip: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        .padding(.horizontal, CASpacing.xs.value)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(Color.ca(.panelSunken)))
-        .overlay(Capsule().strokeBorder(Color.ca(.border), lineWidth: 1))
+        // The title keeps its own text colour over the pill's secondary one.
+        .caPill(.neutral)
         .accessibilityElement(children: .combine)
     }
 }
