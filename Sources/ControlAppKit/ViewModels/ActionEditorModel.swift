@@ -178,15 +178,25 @@ public struct ActionRow: Identifiable, Hashable, Sendable {
 
     /// The part of `subtitleText` after the context name: "", " · after 5 s" or " · invalid delay".
     public var delaySuffixText: String {
-        if delayText == "None" { return "" }
-        return delayText == "Invalid" ? " · invalid delay" : " · after \(delayText)"
+        delayPhrase.map { " · \($0)" } ?? ""
+    }
+
+    /// "after 5 s", "invalid delay", or nil without a delay.
+    private var delayPhrase: String? {
+        guard ActionEditorModel.isValidDelay(delay) else { return "invalid delay" }
+        return delay > 0 ? "after \(delayText)" : nil
     }
 
     /// One VoiceOver label for the whole card, e.g. "Speak text, “Hi”, Home, after 5 s, On arrival, enabled".
     public var accessibilityLabel: String {
         var parts = [title] + chips + [contextName]
-        if delayText != "None" { parts.append(delayText == "Invalid" ? "invalid delay" : "after \(delayText)") }
-        parts += [whenText == "On departure" ? "On leaving" : whenText, enabled ? "enabled" : "off"]
+        if let delayPhrase { parts.append(delayPhrase) }
+        let trigger = switch when {
+        case .arrival: "On arrival"
+        case .departure: "On leaving"
+        case .both: "Both"
+        }
+        parts += [trigger, enabled ? "enabled" : "off"]
         return parts.joined(separator: ", ")
     }
 }
@@ -466,12 +476,17 @@ public final class ActionEditorModel {
     /// "None", "2.5 s", "1 min", "1 min 30 s"; "Invalid" for a delay no action can have (negative, not finite
     /// or longer than `ActionItem.maximumDelay`, possible only in a hand-edited file).
     public static func delayText(_ delay: TimeInterval) -> String {
-        guard delay.isFinite, delay >= 0, delay <= ActionItem.maximumDelay else { return "Invalid" }
+        guard isValidDelay(delay) else { return "Invalid" }
         guard delay > 0 else { return "None" }
         if delay < 60 { return "\(number(delay)) s" }
         let minutes = Int(delay / 60)
         let seconds = delay - Double(minutes * 60)
         return seconds > 0 ? "\(minutes) min \(number(seconds)) s" : "\(minutes) min"
+    }
+
+    /// False for a delay no action can have: negative, not finite or longer than `ActionItem.maximumDelay`.
+    nonisolated public static func isValidDelay(_ delay: TimeInterval) -> Bool {
+        delay.isFinite && delay >= 0 && delay <= ActionItem.maximumDelay
     }
 
     private static func number(_ value: Double) -> String {

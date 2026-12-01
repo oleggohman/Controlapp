@@ -853,6 +853,8 @@ struct ActionCardTests {
     func accessibilityLabelDepartureAndInvalidDelay() throws {
         let leaving = ActionItem(type: .speak, objects: [["text": "Bye"]], contextID: home.id, when: .departure)
         #expect(try row(leaving).accessibilityLabel == "Speak text, “Bye”, Home, On leaving, enabled")
+        let both = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, when: .both)
+        #expect(try row(both).accessibilityLabel == "Speak text, “Hi”, Home, Both, enabled")
         let invalid = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, delay: -1)
         #expect(try row(invalid).accessibilityLabel == "Speak text, “Hi”, Home, invalid delay, On arrival, enabled")
     }
