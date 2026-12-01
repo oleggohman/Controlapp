@@ -175,7 +175,7 @@ public struct RuleEditor: View {
         if let info {
             ObjectRowsEditor(
                 label: draft.canAddRow ? "Matches any of" : info.title,
-                rowCount: draft.rows.count,
+                rowIDs: draft.rowIDs,
                 canAdd: draft.canAddRow,
                 canRemove: draft.canRemoveRow,
                 addTitle: info.addRowTitle,

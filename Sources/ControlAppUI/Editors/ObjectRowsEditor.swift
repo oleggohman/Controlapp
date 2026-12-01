@@ -4,12 +4,14 @@ import ControlAppKit
 /// Edits the object list of a rule (or action): one row per object with its fields, a remove button and the
 /// row's validation messages, then an "Add …" button and optional extra buttons.
 ///
-/// The editor owns no data: rows are addressed by index, the caller builds each row's fields and performs
-/// add/remove through its draft (e.g. `RuleDraft.addRow()` / `removeRow(at:)`). It does not scroll; the
-/// containing sheet scrolls when the list grows.
+/// The editor owns no data: rows are identified by the draft's stable `rowIDs` (so a row's views and keyboard
+/// focus stay with that row when another one is removed) and addressed by index; the caller builds each row's
+/// fields and performs add/remove through its draft (e.g. `RuleDraft.addRow()` / `removeRow(at:)`). It does not
+/// scroll; the containing sheet scrolls when the list grows.
 struct ObjectRowsEditor<RowContent: View, Accessory: View>: View {
     let label: String
-    let rowCount: Int
+    /// One stable ID per row, in row order (`RuleDraft.rowIDs`, `ActionDraft.rowIDs`).
+    let rowIDs: [UUID]
     /// Whether the "Add …" button is shown.
     let canAdd: Bool
     /// Whether rows may be removed (false keeps the last row).
@@ -46,7 +48,7 @@ struct ObjectRowsEditor<RowContent: View, Accessory: View>: View {
 
     private var rowList: some View {
         VStack(alignment: .leading, spacing: CASpacing.xs.value) {
-            ForEach(0..<rowCount, id: \.self) { index in
+            ForEach(Array(rowIDs.enumerated()), id: \.element) { index, _ in
                 VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
                     HStack(alignment: .center, spacing: CASpacing.xs.value) {
                         row(index)
@@ -73,11 +75,11 @@ struct ObjectRowsEditor<RowContent: View, Accessory: View>: View {
 
 extension ObjectRowsEditor where Accessory == EmptyView {
     init(
-        label: String, rowCount: Int, canAdd: Bool, canRemove: Bool, addTitle: String, listIssue: String?,
+        label: String, rowIDs: [UUID], canAdd: Bool, canRemove: Bool, addTitle: String, listIssue: String?,
         onAdd: @escaping () -> Void, onRemove: @escaping (Int) -> Void, issues: @escaping (Int) -> [String],
         @ViewBuilder row: @escaping (Int) -> RowContent
     ) {
-        self.init(label: label, rowCount: rowCount, canAdd: canAdd, canRemove: canRemove, addTitle: addTitle,
+        self.init(label: label, rowIDs: rowIDs, canAdd: canAdd, canRemove: canRemove, addTitle: addTitle,
                   listIssue: listIssue, onAdd: onAdd, onRemove: onRemove, issues: issues, row: row,
                   accessory: { EmptyView() })
     }

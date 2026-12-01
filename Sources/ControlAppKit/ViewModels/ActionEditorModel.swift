@@ -193,9 +193,19 @@ public enum ActionTestResult: Hashable, Sendable {
 /// set (`parameter`, the first row).
 public struct ActionDraft: Hashable, Sendable {
     public var id: UUID?
-    public var type: ActionType
+    /// Changing the type gives every row a new ID (the rows are replaced, see `changeType(to:)`).
+    public var type: ActionType {
+        didSet {
+            guard type != oldValue else { return }
+            rowIDs = rows.map { _ in UUID() }
+        }
+    }
     /// One dictionary per action object, in row order.
-    public var rows: [[String: String]]
+    public var rows: [[String: String]] {
+        didSet { rowIDs = RuleDraft.rowIDs(rowIDs, matching: rows.count) }
+    }
+    /// A stable identity per row (draft-only), kept like `RuleDraft.rowIDs`.
+    public private(set) var rowIDs: [UUID]
     public var contextID: UUID?
     public var when: ActionWhen
     public var delay: TimeInterval
@@ -216,6 +226,7 @@ public struct ActionDraft: Hashable, Sendable {
         self.id = id
         self.type = type
         self.rows = rows ?? [parameter ?? Self.defaultObject(for: type)]
+        rowIDs = self.rows.map { _ in UUID() }
         self.contextID = contextID
         self.when = when
         self.delay = delay
@@ -248,6 +259,7 @@ public struct ActionDraft: Hashable, Sendable {
     /// Removes the row at `index`; out-of-range indices are ignored.
     public mutating func removeRow(at index: Int) {
         guard rows.indices.contains(index) else { return }
+        rowIDs.remove(at: index)
         rows.remove(at: index)
     }
 

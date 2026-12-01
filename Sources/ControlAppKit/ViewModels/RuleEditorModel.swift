@@ -224,14 +224,25 @@ public struct RuleRow: Identifiable, Hashable, Sendable {
 /// Editable copy of a rule for the add/edit sheet: one row per rule object. `id == nil` means a new rule.
 public struct RuleDraft: Hashable, Sendable {
     public var id: UUID?
-    public var type: RuleType
+    /// Changing the type gives every row a new ID (the rows are replaced, see `changeType(to:)`).
+    public var type: RuleType {
+        didSet {
+            guard type != oldValue else { return }
+            rowIDs = rows.map { _ in UUID() }
+        }
+    }
     /// One dictionary per rule object, in row order. Any change clears a description taken from a suggestion.
     public var rows: [[String: String]] {
         didSet {
+            rowIDs = Self.rowIDs(rowIDs, matching: rows.count)
             guard rows != oldValue, descriptionFromSuggestion else { return }
             description = ""
         }
     }
+    /// A stable identity per row (draft-only), so the editor keeps each row's views (and keyboard focus) with
+    /// that row when another one is removed. Always one ID per row: edits keep the IDs, removing a row removes
+    /// its ID, new rows get new IDs.
+    public private(set) var rowIDs: [UUID]
     public var contextID: UUID?
     public var confidence: Double
     /// Typing a description makes it the user's own (`descriptionFromSuggestion` becomes false).
@@ -260,6 +271,7 @@ public struct RuleDraft: Hashable, Sendable {
         self.id = id
         self.type = type
         self.rows = rows ?? [Self.defaultObject(for: type)]
+        rowIDs = self.rows.map { _ in UUID() }
         self.contextID = contextID
         self.confidence = confidence
         self.description = description
@@ -300,7 +312,16 @@ public struct RuleDraft: Hashable, Sendable {
     /// Removes the row at `index`; out-of-range indices are ignored.
     public mutating func removeRow(at index: Int) {
         guard rows.indices.contains(index) else { return }
+        rowIDs.remove(at: index)
         rows.remove(at: index)
+    }
+
+    /// `ids` resized to `count`: new IDs appended for added rows; all new when rows were dropped other than through
+    /// `removeRow(at:)` (which removes the matching ID itself), since it is unknown which rows remain.
+    static func rowIDs(_ ids: [UUID], matching count: Int) -> [UUID] {
+        if ids.count == count { return ids }
+        if ids.count < count { return ids + (ids.count..<count).map { _ in UUID() } }
+        return (0..<count).map { _ in UUID() }
     }
 
     /// Sets a description taken from a suggestion (cleared again when the rows change).

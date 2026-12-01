@@ -128,6 +128,35 @@ struct ActionEditorModelTests {
         #expect(draft.parameter == ["state": "toggle"])
     }
 
+    @Test("row IDs stay one per row and follow their rows through every change")
+    func rowIDsFollowRows() throws {
+        let (_, model) = try makeModel()
+        var draft = draft(.openApplication, rows: [zoom, slack, mail])
+        #expect(draft.rowIDs.count == 3)
+        #expect(Set(draft.rowIDs).count == 3)
+        let ids = draft.rowIDs
+
+        draft.removeRow(at: 1)
+        #expect(draft.rowIDs == [ids[0], ids[2]])
+        draft.addRow()
+        #expect(draft.rowIDs.count == 3)
+        #expect(Array(draft.rowIDs.prefix(2)) == [ids[0], ids[2]])
+        let added = draft.rowIDs
+        model.addApplication(slack, to: &draft, focusedRow: 2)
+        #expect(draft.rowIDs == added)
+        model.addApplication(["bundleID": "com.example.app", "name": "App"], to: &draft, focusedRow: nil)
+        #expect(draft.rowIDs.count == 4)
+        #expect(Array(draft.rowIDs.prefix(3)) == added)
+
+        let before = draft.rowIDs
+        draft.changeType(to: .openURL)
+        #expect(draft.rowIDs.count == 1)
+        #expect(!before.contains(draft.rowIDs[0]))
+        draft.rows = []
+        draft.parameter = ["url": "https://example.com"]
+        #expect(draft.rowIDs.count == 1)
+    }
+
     @Test("editing an action copies all of its fields into the draft")
     func draftForExisting() throws {
         let action = ActionItem(type: .openURL, objects: [["url": "https://example.com"]], contextID: work.id,

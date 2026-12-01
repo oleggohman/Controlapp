@@ -132,7 +132,7 @@ public struct ActionEditor: View {
             VStack(alignment: .leading, spacing: CASpacing.s.value) {
                 ObjectRowsEditor(
                     label: info.fields.first?.label ?? info.title,
-                    rowCount: draft.rows.count,
+                    rowIDs: draft.rowIDs,
                     canAdd: draft.canAddRow,
                     canRemove: draft.canRemoveRow,
                     addTitle: info.addRowTitle,

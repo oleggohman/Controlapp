@@ -139,6 +139,55 @@ struct RuleEditorModelTests {
         #expect(draft.rows == [[:]])
     }
 
+    @Test("row IDs stay one per row and follow their rows through every change")
+    func rowIDsFollowRows() throws {
+        let (_, model) = try makeModel()
+        var draft = draft(.wifiSSID, rows: [["ssid": "A"], ["ssid": "B"], ["ssid": "C"]])
+        #expect(draft.rowIDs.count == 3)
+        #expect(Set(draft.rowIDs).count == 3)
+        let ids = draft.rowIDs
+
+        draft.rows[1]["ssid"] = "B2"
+        #expect(draft.rowIDs == ids)
+        draft.removeRow(at: 0)
+        #expect(draft.rowIDs == [ids[1], ids[2]])
+        draft.removeRow(at: 9)
+        #expect(draft.rowIDs == [ids[1], ids[2]])
+        draft.addRow()
+        #expect(draft.rowIDs.count == 3)
+        #expect(Array(draft.rowIDs.prefix(2)) == [ids[1], ids[2]])
+        #expect(!ids.contains(draft.rowIDs[2]))
+
+        // A suggestion fills the empty row in place, then appends.
+        let filled = draft.rowIDs
+        model.apply(suggestion(.wifiSSID, ["ssid": "D"]), to: &draft)
+        #expect(draft.rowIDs == filled)
+        model.apply(suggestion(.wifiSSID, ["ssid": "E"]), to: &draft)
+        #expect(draft.rowIDs.count == draft.rows.count)
+        #expect(Array(draft.rowIDs.prefix(3)) == filled)
+
+        // New rows of another type get new IDs.
+        let before = draft.rowIDs
+        draft.changeType(to: .timeOfDay)
+        #expect(draft.rowIDs.count == 1)
+        #expect(!before.contains(draft.rowIDs[0]))
+        let time = draft.rowIDs
+        model.apply(suggestion(.wifiSSID, ["ssid": "F"]), to: &draft)
+        #expect(draft.rowIDs.count == 1)
+        #expect(draft.rowIDs != time)
+
+        model.addAllVideoCallApps(to: &draft)
+        #expect(draft.rowIDs.count == draft.rows.count)
+        #expect(Set(draft.rowIDs).count == draft.rows.count)
+        let apps = draft.rowIDs
+        model.addApplication(["bundleID": "com.example.app", "name": "App"], to: &draft, focusedRow: nil)
+        #expect(draft.rowIDs.count == draft.rows.count)
+        #expect(Array(draft.rowIDs.prefix(apps.count)) == apps)
+
+        draft.rows = []
+        #expect(draft.rowIDs.isEmpty)
+    }
+
     @Test("every built-in rule type has catalog info with its per-row fields")
     func catalog() {
         let expected: [RuleType: [String]] = [
