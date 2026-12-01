@@ -71,6 +71,10 @@ public final class MenuBarModel {
     public let contextsHeaderTitle = "CONTEXTS"
     public let moreContextsTitle = "More contexts…"
     public let hintText = "Tap a ring to force that context."
+    /// Shown instead of the rings when there are no contexts.
+    public let noContextsText = "No contexts"
+    /// VoiceOver hint of a ring.
+    public let ringAccessibilityHint = "Forces this context"
 
     /// The first `ContextOutlineModel.ringLimit` contexts in pre-order as rings (`visible`), the rest for the
     /// "More contexts…" list (`overflow`); state and labels come from the outline model. Builds the entries on
@@ -108,6 +112,11 @@ public final class MenuBarModel {
 
     /// Label of the Auto pill in the panel header.
     public let autoTitle = "Auto"
+
+    /// VoiceOver value of the Auto pill.
+    public var autoAccessibilityValue: String {
+        isSwitchingEnabled ? "On" : "Off"
+    }
 
     public var switchingToggleTitle: String {
         isSwitchingEnabled ? "Disable automatic switching" : "Enable automatic switching"

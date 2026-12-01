@@ -70,7 +70,7 @@ public struct MenuBarPanel: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(model.switchingToggleTitle)
-            .accessibilityValue(model.isSwitchingEnabled ? "On" : "Off")
+            .accessibilityValue(model.autoAccessibilityValue)
             .accessibilityAddTraits(.isToggle)
             .help(model.switchingToggleTitle)
         }
@@ -96,7 +96,7 @@ public struct MenuBarPanel: View {
     @ViewBuilder
     private func ringGrid(_ entries: [ContextRingEntry]) -> some View {
         if entries.isEmpty {
-            Text("No contexts")
+            Text(model.noContextsText)
                 .font(.system(size: 12))
                 .foregroundStyle(Color.ca(.secondaryText))
                 .frame(maxWidth: .infinity)
@@ -104,7 +104,7 @@ public struct MenuBarPanel: View {
         } else {
             LazyVGrid(columns: Self.columns, spacing: CASpacing.xs.value) {
                 ForEach(entries) { entry in
-                    RingTile(entry: entry) { model.force(entry.id) }
+                    RingTile(entry: entry, accessibilityHint: model.ringAccessibilityHint) { model.force(entry.id) }
                 }
             }
         }
@@ -185,6 +185,7 @@ public struct MenuBarPanel: View {
 /// the accessibility value give the ancestor path, so equal names under different parents stay apart.
 private struct RingTile: View {
     let entry: ContextRingEntry
+    let accessibilityHint: String
     let onTap: () -> Void
 
     private var highlighted: Bool { entry.isActive }
@@ -212,7 +213,7 @@ private struct RingTile: View {
         .buttonStyle(.plain)
         .accessibilityLabel(entry.accessibilityLabel)
         .accessibilityValue(entry.title)
-        .accessibilityHint("Forces this context")
+        .accessibilityHint(accessibilityHint)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
         .help(entry.helpText)
     }
