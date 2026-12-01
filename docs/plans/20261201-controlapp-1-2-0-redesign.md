@@ -203,10 +203,16 @@ Notes (Task 4):
 - Modify: `Sources/ControlAppKit/ViewModels/RuleEditorModel.swift`
 - Modify: `Tests/ControlAppKitTests/RuleEditorModelTests.swift`
 
-- [ ] write failing tests: `RuleRow.chips` (user decision 2026-12-01: B-style rule cards) — one display label per object in row order ("HomeNet", "HomeNet-5G"; app display names, never bundle IDs; "Weekdays 09:00–12:00"; "DELL U2723QE"; "10.20.0.0/16"; power "Battery"); `RuleRow.statusBadge` text ("Matching" / "Idle" / "Unknown" / "Off" for disabled); `RuleRow.targetText` ("→ Home · 90%"); `RuleTypeInfo.systemImage` for every type; `RuleRow.secondaryText` ("Wi-Fi network", "Power source · negated"); `filteredRows(query:)` case/diacritic-insensitive over description/summary, type title, context name; `headerText` ("6 rules · 4 matching", "1 rule · 0 matching")
-- [ ] implement
-- [ ] write tests for empty list, blank query (= all rows), no hits
-- [ ] run tests - must pass before next task
+- [x] write failing tests: `RuleRow.chips` (user decision 2026-12-01: B-style rule cards) — one display label per object in row order ("HomeNet", "HomeNet-5G"; app display names, never bundle IDs; "Weekdays 09:00–12:00"; "DELL U2723QE"; "10.20.0.0/16"; power "Battery"); `RuleRow.statusBadge` text ("Matching" / "Idle" / "Unknown" / "Off" for disabled); `RuleRow.targetText` ("→ Home · 90%"); `RuleTypeInfo.systemImage` for every type; `RuleRow.secondaryText` ("Wi-Fi network", "Power source · negated"); `filteredRows(query:)` case/diacritic-insensitive over description/summary, type title, context name; `headerText` ("6 rules · 4 matching", "1 rule · 0 matching")
+- [x] implement
+- [x] write tests for empty list, blank query (= all rows), no hits
+- [x] run tests - must pass before next task
+
+Notes (Task 5):
+- ➕ `RuleRow` gained two stored fields filled in `rows`: `chips` (blank objects skipped; time chips read "Weekdays 09:00–12:00", every other type reuses `rowSummary`) and `systemImage` (from `RuleTypeInfo.systemImage`, `RuleTypeInfo.fallbackSystemImage` = "questionmark.square.dashed" for unknown types), because the row has no `type` for the card to look up. `secondaryText`, `targetText` and `statusBadge` are computed. Every catalog symbol is checked with `NSImage(systemSymbolName:)`.
+- `filteredRows(query:)` also searches `chips` (the cards show the chips, not the description), so a custom-described Wi-Fi rule is still found by its SSID.
+- `headerText` counts all rows, not the filtered ones; singular "1 rule".
+- Open for Task 7: its card text says type title + " · not" when negated, while `secondaryText` (as specified here) says " · negated". Task 7 decides which to show.
 
 ### Task 6: Icon rail + window chrome
 

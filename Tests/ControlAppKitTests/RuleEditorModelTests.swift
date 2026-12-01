@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import ControlAppKit
@@ -793,6 +794,9 @@ struct RuleEditorModelTests {
         let (_, model) = try makeModel(rules: rules, sources: [microphone, ContextEvidenceSource()],
                                        applications: apps)
         var texts = model.rows.map(\.description) + model.rows.map(\.typeTitle)
+        texts += model.rows.flatMap(\.chips)
+        texts += model.rows.map(\.secondaryText)
+        texts += model.rows.map(\.targetText)
         texts += model.alerts.flatMap { [$0.title, $0.message] }
         texts += model.rows.compactMap(\.alert).flatMap { [$0.title, $0.message] }
         for rule in rules {
@@ -1128,5 +1132,135 @@ struct RuleEditorModelTests {
         #expect(rules.rows == [zoom, slack])
         #expect(rules.description.isEmpty)
         #expect(!rules.descriptionFromSuggestion)
+    }
+
+    // MARK: Rule cards
+
+    @Test("chips name each object in row order: display names, never bundle IDs; blank objects skipped")
+    func rowChips() async throws {
+        let apps = await catalog([("us.zoom.xos", "zoom.us")])
+        let rules = [
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"], [:], ["ssid": "HomeNet-5G"]], contextID: home.id),
+            Rule(type: .microphoneInUse, objects: [zoom, slack, ["bundleID": "com.example.gone"]], contextID: work.id),
+            Rule(type: .timeOfDay, objects: [["day": "weekday", "start": "09:00", "end": "12:00"]], contextID: work.id),
+            Rule(type: .monitor, objects: [["name": "DELL U2723QE"], ["id": "4268:16620:0"]], contextID: work.id),
+            Rule(type: .ipAddress, objects: [["network": "10.20.0.0/16"]], contextID: work.id),
+            Rule(type: .power, objects: [["source": "battery"]], contextID: home.id),
+            Rule(type: .contextActive, objects: [["context": work.id.uuidString]], contextID: home.id),
+        ]
+        let (_, model) = try makeModel(rules: rules, applications: apps)
+        #expect(model.rows.map(\.chips) == [
+            ["HomeNet", "HomeNet-5G"],
+            ["zoom.us", "Slack", ApplicationCatalog.unknownName],
+            ["Weekdays 09:00–12:00"],
+            ["DELL U2723QE", "4268:16620:0"],
+            ["10.20.0.0/16"],
+            ["Battery"],
+            ["Work"],
+        ])
+    }
+
+    @Test("the status badge names the match state; a disabled rule reads Off")
+    func statusBadges() throws {
+        let keyed = KeyedSource()
+        keyed.matchingKeys = ["a"]
+        let rules = [
+            Rule(type: KeyedSource.ruleType, objects: [["key": "a"]], contextID: home.id),
+            Rule(type: KeyedSource.ruleType, objects: [["key": "b"]], contextID: home.id),
+            Rule(type: KeyedSource.ruleType, objects: [[:]], contextID: home.id),
+            Rule(type: KeyedSource.ruleType, objects: [["key": "a"]], contextID: home.id, enabled: false),
+        ]
+        let (_, model) = try makeModel(rules: rules, sources: [keyed, ContextEvidenceSource()])
+        #expect(model.rows.map(\.matchState) == [.matching, .notMatching, .unknown, .disabled])
+        #expect(model.rows.map(\.statusBadge) == ["Matching", "Idle", "Unknown", "Off"])
+    }
+
+    @Test("the target text names the context and confidence; the secondary text the type and negation")
+    func targetAndSecondaryText() throws {
+        let rules = [
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id, confidence: 0.9),
+            Rule(type: .power, objects: [["source": "ac"]], contextID: work.id, confidence: 0.555, negate: true),
+            Rule(type: .wifiSSID, objects: [["ssid": "Gone"]], contextID: UUID(), confidence: 0.5),
+        ]
+        let (_, model) = try makeModel(rules: rules)
+        #expect(model.rows.map(\.targetText) == ["→ Home · 90%", "→ Work · 56%", "→ Unknown context · 50%"])
+        #expect(model.rows.map(\.secondaryText) == ["Wi-Fi network", "Power source · negated", "Wi-Fi network"])
+    }
+
+    @Test("every rule type has an SF Symbol; rows carry it, unknown types a generic one")
+    func systemImages() throws {
+        for info in RuleTypeInfo.catalog {
+            #expect(!info.systemImage.isEmpty)
+            #expect(NSImage(systemSymbolName: info.systemImage, accessibilityDescription: nil) != nil,
+                    "\(info.type.rawValue): \(info.systemImage)")
+        }
+        #expect(Set(RuleTypeInfo.catalog.map(\.systemImage)).count == RuleTypeInfo.catalog.count)
+        #expect(NSImage(systemSymbolName: RuleTypeInfo.fallbackSystemImage, accessibilityDescription: nil) != nil)
+        let rules = [
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id),
+            Rule(type: "future-type", objects: [["x": "1"]], contextID: home.id),
+        ]
+        let (_, model) = try makeModel(rules: rules)
+        let wifiImage = try #require(RuleTypeInfo.info(for: .wifiSSID)).systemImage
+        #expect(model.rows.map(\.systemImage) == [wifiImage, RuleTypeInfo.fallbackSystemImage])
+    }
+
+    @Test("filtering matches description, type title, context name and chips, ignoring case and diacritics")
+    func filteredRows() throws {
+        let cafe = ContextItem(name: "Café", iconColor: .orange)
+        let rules = [
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id, description: "Living room"),
+            Rule(type: .power, objects: [["source": "battery"]], contextID: work.id),
+            Rule(type: .ipAddress, objects: [["network": "10.0.0.0/8"]], contextID: cafe.id),
+        ]
+        let harness = try RuleHarness(contexts: [home, work, cafe], rules: rules,
+                                      sources: [KeyedSource(), ContextEvidenceSource()])
+        let model = RuleEditorModel(coordinator: harness.coordinator)
+        let ids = { (query: String) in model.filteredRows(query: query).map(\.id) }
+        #expect(ids("LIVING") == [rules[0].id])
+        #expect(ids("power SOURCE") == [rules[1].id])
+        #expect(ids("cafe") == [rules[2].id])
+        #expect(ids("  homenet ") == [rules[0].id])
+        // "work" hits the Work context and the "Wi-Fi network" type title.
+        #expect(ids("work") == [rules[0].id, rules[1].id])
+    }
+
+    @Test("a blank query lists every row; a query without hits lists none")
+    func filteredRowsBlankAndNoHits() throws {
+        let rules = [
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"]], contextID: home.id),
+            Rule(type: .power, objects: [["source": "ac"]], contextID: work.id),
+        ]
+        let (_, model) = try makeModel(rules: rules)
+        #expect(model.filteredRows(query: "") == model.rows)
+        #expect(model.filteredRows(query: "   ") == model.rows)
+        #expect(model.filteredRows(query: "zzz-no-such-rule").isEmpty)
+    }
+
+    @Test("the header counts all rules and the matching ones")
+    func headerText() throws {
+        let keyed = KeyedSource()
+        keyed.matchingKeys = ["a"]
+        let matching = Rule(type: KeyedSource.ruleType, objects: [["key": "a"]], contextID: home.id)
+        let idle = Rule(type: KeyedSource.ruleType, objects: [["key": "b"]], contextID: home.id)
+        let off = Rule(type: KeyedSource.ruleType, objects: [["key": "a"]], contextID: home.id, enabled: false)
+        let sources: [any EvidenceSource] = [keyed, ContextEvidenceSource()]
+        let templates: [Rule] = [matching, idle, off, matching, idle, idle]
+        let copies: [Rule] = templates.map { (rule: Rule) -> Rule in
+            Rule(type: rule.type, objects: rule.objects, contextID: rule.contextID, enabled: rule.enabled)
+        }
+        let (_, six) = try makeModel(rules: copies, sources: sources)
+        #expect(six.headerText == "6 rules · 2 matching")
+        let (_, one) = try makeModel(rules: [idle], sources: sources)
+        #expect(one.headerText == "1 rule · 0 matching")
+    }
+
+    @Test("an empty rule list has no rows, no hits and a zero header")
+    func emptyRuleList() throws {
+        let (_, model) = try makeModel()
+        #expect(model.rows.isEmpty)
+        #expect(model.filteredRows(query: "").isEmpty)
+        #expect(model.filteredRows(query: "home").isEmpty)
+        #expect(model.headerText == "0 rules · 0 matching")
     }
 }

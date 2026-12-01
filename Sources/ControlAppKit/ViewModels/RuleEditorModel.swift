@@ -150,6 +150,31 @@ public struct RuleTypeInfo: Identifiable, Hashable, Sendable {
     public static func info(for type: RuleType) -> RuleTypeInfo? {
         catalog.first { $0.type == type }
     }
+
+    /// SF Symbol shown on the rule card's icon tile.
+    public var systemImage: String {
+        switch type {
+        case .wifiSSID: "wifi"
+        case .wifiBSSID: "wifi.router"
+        case .ipAddress: "network"
+        case .timeOfDay: "clock"
+        case .runningApplication: "app.badge"
+        case .activeApplication: "macwindow"
+        case .power: "powerplug"
+        case .monitor: "display"
+        case .mountedVolume: "externaldrive"
+        case .usbDevice: "cable.connector"
+        case .audioOutput: "speaker.wave.2"
+        case .hostAvailability: "server.rack"
+        case .shellScript: "terminal"
+        case .contextActive: "square.stack.3d.up"
+        case .microphoneInUse: "mic"
+        default: Self.fallbackSystemImage
+        }
+    }
+
+    /// SF Symbol for rule types the app does not know (e.g. from a newer config).
+    public static let fallbackSystemImage = "questionmark.square.dashed"
 }
 
 /// A problem with a draft: a field of one row (`field` = row key, `row` = index), or the whole draft
@@ -219,6 +244,30 @@ public struct RuleRow: Identifiable, Hashable, Sendable {
     public var enabled: Bool
     public var matchState: RuleMatchState
     public var alert: RuleSourceAlert?
+    /// One display label per non-blank object, in order ("HomeNet", "Weekdays 09:00–12:00"; apps by name).
+    public var chips: [String]
+    /// SF Symbol of the rule type (`RuleTypeInfo.fallbackSystemImage` for unknown types).
+    public var systemImage: String
+
+    /// Type title, marked when negated ("Power source · negated").
+    public var secondaryText: String {
+        negate ? "\(typeTitle) · negated" : typeTitle
+    }
+
+    /// Target context and confidence, e.g. "→ Home · 90%".
+    public var targetText: String {
+        "→ \(contextName) · \(confidenceText)"
+    }
+
+    /// Text of the card's status pill.
+    public var statusBadge: String {
+        switch matchState {
+        case .matching: "Matching"
+        case .notMatching: "Idle"
+        case .unknown: "Unknown"
+        case .disabled: "Off"
+        }
+    }
 }
 
 /// Editable copy of a rule for the add/edit sheet: one row per rule object. `id == nil` means a new rule.
@@ -384,9 +433,30 @@ public final class RuleEditorModel {
                 negate: rule.negate,
                 enabled: rule.enabled,
                 matchState: matchState(rule, enabledSources: enabledSources),
-                alert: sourceAlert(for: rule.type)
+                alert: sourceAlert(for: rule.type),
+                chips: rule.objects.filter { !Self.isBlank($0) }.map { chipText(type: rule.type, object: $0) },
+                systemImage: RuleTypeInfo.info(for: rule.type)?.systemImage ?? RuleTypeInfo.fallbackSystemImage
             )
         }
+    }
+
+    /// Rows whose description, type title, context name or chips contain `query` (ignoring case and diacritics);
+    /// every row when the query is blank.
+    public func filteredRows(query: String) -> [RuleRow] {
+        let query = Self.trimmed(query)
+        guard !query.isEmpty else { return rows }
+        return rows.filter { row in
+            ([row.description, row.typeTitle, row.contextName] + row.chips).contains {
+                $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
+        }
+    }
+
+    /// Rule count and matching count, e.g. "6 rules · 4 matching".
+    public var headerText: String {
+        let rows = rows
+        let matching = rows.filter { $0.matchState == .matching }.count
+        return "\(rows.count) \(rows.count == 1 ? "rule" : "rules") · \(matching) matching"
     }
 
     /// Distinct source alerts of the configured rules, in rule order.
@@ -815,6 +885,14 @@ public final class RuleEditorModel {
         default:
             return object.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
         }
+    }
+
+    /// Label of one object on a rule card: the row summary, time ranges without the comma ("Weekdays 09:00–12:00").
+    private func chipText(type: RuleType, object: [String: String]) -> String {
+        guard type == .timeOfDay else { return rowSummary(type: type, object: object) }
+        let value = { (key: String) in Self.trimmed(object[key]) }
+        let day = RuleTypeInfo.dayChoices.first { $0.value == value("day").lowercased() }?.title ?? value("day")
+        return "\(day) \(value("start"))–\(value("end"))"
     }
 
     /// One row as a sentence, e.g. "Wi-Fi network is HomeNet".
