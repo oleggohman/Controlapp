@@ -161,7 +161,7 @@ enum SceneRegistry {
                 ActionsPaneContent(model: model)
                     .padding(CASpacing.xl.value)
                     .frame(width: 860)
-                    .background(Color.caSecondarySurface)
+                    .background(Color.ca(.windowBackground))
             )
         }),
         ("action-editor", {

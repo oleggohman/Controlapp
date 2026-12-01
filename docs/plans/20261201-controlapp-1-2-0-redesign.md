@@ -355,11 +355,18 @@ Notes (Task 12):
 **Files:**
 - Modify: `Sources/ControlAppUI/DesignSystem/Color+CA.swift`, `Sources/SnapshotTool/main.swift` (scene backgrounds use `caSecondarySurface`), any file still using old aliases
 
-- [ ] remove old aliases (`caSurface`, `caSecondarySurface`, `caBrandSurface`, `caText`, `caSecondaryText`, `caCaption`, `caBorder`, `caDangerText`); `git grep` for each is empty
-- [ ] `git grep 'Color(CAColorToken\.'`: every hit is a context swatch/tint, `AppIconView` (fixed brand icon) or the theme bridge
-- [ ] keep all `CAColorToken` cases (persisted)
-- [ ] render ALL scenes light + dark; fix clipping/overflow/wrong-theme colours
-- [ ] run tests - must pass before next task
+- [x] remove old aliases (`caSurface`, `caSecondarySurface`, `caBrandSurface`, `caText`, `caSecondaryText`, `caCaption`, `caBorder`, `caDangerText`); `git grep` for each is empty
+- [x] `git grep 'Color(CAColorToken\.'`: every hit is a context swatch/tint, `AppIconView` (fixed brand icon) or the theme bridge
+- [x] keep all `CAColorToken` cases (persisted)
+- [x] render ALL scenes light + dark; fix clipping/overflow/wrong-theme colours
+- [x] run tests - must pass before next task
+
+Notes (Task 13):
+- Removed the eight old aliases (and their "Semantic aliases" MARK) from `Color+CA.swift`; `git grep` for each name now only hits this plan file. `Color.ca(light:dark:)` (token pair) is kept: still public API, harmless.
+- `git grep 'Color(CAColorToken\.'` hits: `AppIconView` (fixed brand icon, 5), `ContextEditor.swift:126` (white check mark on the selected swatch), nothing else; the `Color.init(_ token:)` bridge itself and `CAPaint.shapeStyle` are `Color(token)` calls without the `CAColorToken.` prefix. All `CAColorToken` cases untouched.
+- SnapshotTool: only the `actions` scene still used `caSecondarySurface`; moved to `Color.ca(.windowBackground)`. No scene uses an old background any more.
+- Render audit (all 24 scenes x light + dark, 48 PNGs, viewed): no clipping, overflow, wrong-theme colour or leftover old palette found. Observations, not bugs: `main-window*` are cropped at the 760/900 pt window height by design (content scrolls); `application-picker`/`app-icon` look identical in both appearances by design (icon is fixed brand art).
+- Release build: no warnings. 704 tests green (4 known issues pre-existing).
 
 ### Task 14: Verify acceptance criteria
 - [ ] every screen in the Overview restyled; both appearances follow the system setting with no restart

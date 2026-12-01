@@ -35,25 +35,6 @@ public extension Color {
             return NSColor(srgbRed: resolved.redUnit, green: resolved.greenUnit, blue: resolved.blueUnit, alpha: 1)
         })
     }
-
-    // MARK: Semantic aliases (light value is the design system's; dark is our adaptation)
-
-    /// Default page / card surface.
-    static let caSurface = Color.ca(light: .white, dark: .darkBlue)
-    /// Light content area (`secondary-background`).
-    static let caSecondarySurface = Color.ca(light: .paleBlue, dark: .mutedBlue)
-    /// Brand dark surface (`primary-background`); dark in both appearances.
-    static let caBrandSurface = Color(CAColorToken.darkBlue)
-    /// Default body text.
-    static let caText = Color.ca(light: .black, dark: .white)
-    /// Secondary text.
-    static let caSecondaryText = Color.ca(light: .mediumGray, dark: .lightGray)
-    /// Captions, hints, placeholders.
-    static let caCaption = Color.ca(light: .lightGray, dark: .mediumBlue)
-    /// Subtle borders and separators.
-    static let caBorder = Color.ca(light: .ghostGray, dark: .mutedBlue)
-    /// Error text.
-    static let caDangerText = Color(CAColorToken.red)
 }
 
 public extension CAPaint {
