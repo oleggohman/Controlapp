@@ -37,10 +37,10 @@ public struct ApplicationPickerRow: Identifiable, Hashable, Sendable {
 /// already-added detection and conversion of a picked `.app` bundle into a row object `{bundleID, name}`.
 ///
 /// Independent of rules and actions: the caller passes the rows it already has (`existing`) and inserts the
-/// returned object itself.
+/// returned object itself. Identifiable by instance, so a sheet can present it as its item.
 @MainActor
 @Observable
-public final class ApplicationPickerModel {
+public final class ApplicationPickerModel: Identifiable {
     /// Search text; changing it moves the highlight to the first addable result.
     public var query = "" {
         didSet { resetHighlight() }

@@ -51,14 +51,13 @@ public struct RuleEditor: View {
         .padding(.vertical, CASpacing.l.value)
         .frame(width: 560)
         .background(Color.caSurface)
-        .sheet(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })) {
-            if let picker {
-                ApplicationPicker(model: picker) { object in
-                    model.addApplication(object, to: &draft, focusedRow: pickerRow)
-                    self.picker = nil
-                } onCancel: {
-                    self.picker = nil
-                }
+        // `item:` keeps showing the picker while the sheet closes (an `isPresented:` sheet went blank then).
+        .sheet(item: $picker) { picker in
+            ApplicationPicker(model: picker) { object in
+                model.addApplication(object, to: &draft, focusedRow: pickerRow)
+                self.picker = nil
+            } onCancel: {
+                self.picker = nil
             }
         }
     }
