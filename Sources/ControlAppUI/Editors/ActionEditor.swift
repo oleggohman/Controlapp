@@ -199,11 +199,7 @@ public struct ActionEditor: View {
 
     /// Open/quit: a tile per draft row; a blank row is an "Add application" placeholder tile.
     private func applicationTiles(_ info: ActionTypeInfo) -> some View {
-        let items = zip(draft.rowIDs, draft.rows).map { id, object in
-            let blank = ActionEditorModel.isBlank(object)
-            return AppTileItem(id: id, title: blank ? nil : model.displayName(of: object),
-                               url: blank ? nil : model.applicationURL(of: object))
-        }
+        let items = model.applicationTiles(in: draft).map { AppTileItem(id: $0.id, title: $0.title, url: $0.url) }
         return VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             FieldLabel(info.fields.first?.label ?? info.title)
             if !items.isEmpty {

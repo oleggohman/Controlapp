@@ -34,6 +34,8 @@ public struct ConfidenceRing: View {
                 .trim(from: 0, to: value)
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                // A round cap still draws a dot at 0 %: hide the stroke (kept in place so it animates).
+                .opacity(value > 0 ? 1 : 0)
             Text(CARingSpec.percentText(value))
                 .font(.system(size: size * 0.3, weight: .bold))
                 .monospacedDigit()

@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 import ControlAppKit
 
-/// Window-style menu-bar panel: CONTEXTS header with the Auto pill, a grid of tappable context rings,
-/// "More contexts…", the hint, "Stick forced contexts" and the command rows.
+/// Window-style menu-bar panel: CONTEXTS header with the Auto pill, the active contexts (and "Automatic
+/// switching is off"), a grid of tappable context rings, "More contexts…", the hint, "Stick forced contexts"
+/// and the command rows.
 /// Every command first closes the panel (its own `NSWindow`), then activates the app, then runs.
 public struct MenuBarPanel: View {
     @Bindable private var model: MenuBarModel
@@ -19,6 +20,7 @@ public struct MenuBarPanel: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: CASpacing.s.value) {
             header
+            statusLines
             ringGrid
             if model.overflowEntries.isEmpty == false {
                 moreContexts
@@ -73,29 +75,47 @@ public struct MenuBarPanel: View {
         }
     }
 
-    // MARK: Rings
-
-    private var ringGrid: some View {
-        LazyVGrid(columns: Self.columns, spacing: CASpacing.xs.value) {
-            ForEach(model.ringEntries) { entry in
-                RingTile(entry: entry) { model.force(entry.id) }
-            }
-        }
-        .overlay {
-            if model.ringEntries.isEmpty {
-                Text("No contexts")
+    /// Which contexts are active (with their path, "(forced)") and whether automatic switching is off; the
+    /// only place to read this with an icon-only menu bar and the active context among the overflow.
+    private var statusLines: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(model.headerLines, id: \.self) { line in
+                Text(line)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.ca(.secondaryText))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Rings
+
+    @ViewBuilder
+    private var ringGrid: some View {
+        let entries = model.ringEntries
+        if entries.isEmpty {
+            Text("No contexts")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.ca(.secondaryText))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, CASpacing.s.value)
+        } else {
+            LazyVGrid(columns: Self.columns, spacing: CASpacing.xs.value) {
+                ForEach(entries) { entry in
+                    RingTile(entry: entry) { model.force(entry.id) }
+                }
             }
         }
     }
 
-    /// The contexts past the rings; choosing one forces it, like a ring.
+    /// The contexts past the rings; choosing one forces it, like a ring. Active ones are checked.
     private var moreContexts: some View {
         Menu {
             ForEach(model.overflowEntries) { entry in
                 Toggle(entry.title, isOn: Binding(
-                    get: { entry.isForced },
+                    get: { entry.isActive },
                     set: { _ in model.force(entry.id) }
                 ))
             }
@@ -166,7 +186,8 @@ public struct MenuBarPanel: View {
     }
 }
 
-/// One context ring with its name; the active one is highlighted in accent colours.
+/// One context ring in its context tint with its name; the active one sits on accent-soft. The tooltip and
+/// the accessibility value give the ancestor path, so equal names under different parents stay apart.
 private struct RingTile: View {
     let entry: ContextRingEntry
     let onTap: () -> Void
@@ -178,7 +199,7 @@ private struct RingTile: View {
             VStack(spacing: 6) {
                 ConfidenceRing(
                     value: entry.confidence,
-                    tint: highlighted ? Color.ca(.accent) : Color.caTint(entry.iconColor),
+                    tint: Color.caTint(entry.iconColor),
                     spec: .menuPanel,
                     accessibilityLabel: entry.accessibilityLabel)
                 Text(entry.name)
@@ -198,9 +219,10 @@ private struct RingTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(entry.accessibilityLabel)
+        .accessibilityValue(entry.title)
         .accessibilityHint("Forces this context")
         .accessibilityAddTraits(highlighted ? .isSelected : [])
-        .help(entry.statusText)
+        .help(entry.helpText)
     }
 }
 

@@ -20,21 +20,31 @@ public extension Color {
 
     /// Colour of a 1.2.0 theme role; follows the system appearance (Aqua / Dark Aqua).
     static func ca(_ role: CATheme.Role) -> Color {
-        dynamic { role.rgb(for: $0) }
+        CAColorCache.roles[role] ?? dynamic(light: role.rgb(for: .light), dark: role.rgb(for: .dark))
     }
 
     /// Readable context tint of a palette token (for rings, dots and chips); follows the appearance.
     static func caTint(_ token: CAColorToken) -> Color {
-        dynamic { token.contextTint(for: $0) }
+        CAColorCache.tints[token] ?? dynamic(light: token.contextTint(for: .light), dark: token.contextTint(for: .dark))
     }
 
-    /// Colour resolved per appearance from Kit's sRGB values.
-    private static func dynamic(_ rgb: @escaping @Sendable (CATheme.Appearance) -> CARGB) -> Color {
+    /// Colour resolved per appearance; both values are parsed once, up front.
+    fileprivate static func dynamic(light: CARGB, dark: CARGB) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
-            let resolved = rgb(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light)
+            let resolved = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
             return NSColor(srgbRed: resolved.redUnit, green: resolved.greenUnit, blue: resolved.blueUnit, alpha: 1)
         })
     }
+}
+
+/// One dynamic colour per theme role and per context tint, built once (views ask for them on every render).
+private enum CAColorCache {
+    static let roles: [CATheme.Role: Color] = Dictionary(uniqueKeysWithValues: CATheme.Role.allCases.map {
+        ($0, Color.dynamic(light: $0.rgb(for: .light), dark: $0.rgb(for: .dark)))
+    })
+    static let tints: [CAColorToken: Color] = Dictionary(uniqueKeysWithValues: CAColorToken.allCases.map {
+        ($0, Color.dynamic(light: $0.contextTint(for: .light), dark: $0.contextTint(for: .dark)))
+    })
 }
 
 public extension CAPaint {

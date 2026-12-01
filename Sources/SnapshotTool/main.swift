@@ -14,6 +14,13 @@ import ControlAppUI
 
 /// Registered scenes. Later tasks add panes here.
 enum SceneRegistry {
+    /// Rail version label of the main-window scenes: `SNAPSHOT_VERSION_TEXT` when set (the README script passes
+    /// the release version), else the fixture's.
+    @MainActor static var versionText: String {
+        let override = ProcessInfo.processInfo.environment["SNAPSHOT_VERSION_TEXT"] ?? ""
+        return override.isEmpty ? PreviewFixtures.versionText : override
+    }
+
     @MainActor static let all: [(name: String, view: () -> AnyView)] = [
         ("gallery", { AnyView(CAComponentGallery()) }),
         ("main-window", {
@@ -22,7 +29,7 @@ enum SceneRegistry {
                     coordinator: PreviewFixtures.makeCoordinator(),
                     loginItems: PreviewFixtures.makeLoginItemService(),
                     updates: PreviewFixtures.makeUpdatesModel(),
-                    versionText: PreviewFixtures.versionText
+                    versionText: SceneRegistry.versionText
                 )
                 .frame(width: 1040, height: 760)
             )
@@ -34,9 +41,9 @@ enum SceneRegistry {
                     loginItems: PreviewFixtures.makeLoginItemService(),
                     updates: PreviewFixtures.makeUpdatesModel(),
                     selection: .rules,
-                    versionText: PreviewFixtures.versionText
+                    versionText: SceneRegistry.versionText
                 )
-                .frame(width: 1040, height: 900)
+                .frame(width: 1040, height: 1000)  // tall enough for every fixture card (README image)
             )
         }),
         ("main-window-actions", {
@@ -46,9 +53,24 @@ enum SceneRegistry {
                     loginItems: PreviewFixtures.makeLoginItemService(),
                     updates: PreviewFixtures.makeUpdatesModel(),
                     selection: .actions,
-                    versionText: PreviewFixtures.versionText
+                    versionText: SceneRegistry.versionText
                 )
                 .frame(width: 1040, height: 900)
+            )
+        }),
+        ("main-window-switching-off", {
+            // Automatic switching off: the pane header shows the "Switching is off" chip.
+            let coordinator = PreviewFixtures.makeCoordinator()
+            coordinator.setSwitchingEnabled(false)
+            return AnyView(
+                MainWindow(
+                    coordinator: coordinator,
+                    loginItems: PreviewFixtures.makeLoginItemService(),
+                    updates: PreviewFixtures.makeUpdatesModel(),
+                    selection: .rules,
+                    versionText: SceneRegistry.versionText
+                )
+                .frame(width: 1040, height: 760)
             )
         }),
         ("general", {

@@ -241,7 +241,7 @@ private struct RuleCard: View {
                 Toggle("Enabled", isOn: $enabled)
                     .toggleStyle(.caSwitch)
                     .labelsHidden()
-                    .accessibilityLabel("\(row.secondaryText) enabled")
+                    .accessibilityLabel("\(row.title) enabled")
             }
         }
         .cardChrome(enabled: row.enabled, isSelected: isSelected, isFocused: isFocused)
@@ -279,12 +279,12 @@ private struct RuleCard: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(Color.ca(.warningLink))
                     }
-                    Text(row.secondaryText)
+                    Text(row.title)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.ca(row.enabled ? .text : .secondaryText))
                         .lineLimit(1)
                 }
-                Text(row.targetText)
+                Text(row.subtitleText)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.ca(.secondaryText))
                     .lineLimit(1)
@@ -351,7 +351,8 @@ private struct ConfidenceBar: View {
     }
 }
 
-/// Left-to-right layout that wraps its children onto new lines.
+/// Left-to-right layout that wraps its children onto new lines. A child wider than the row is offered the
+/// row's width (a chip then truncates its text) so nothing overflows the card.
 struct ChipFlow: Layout {
     var spacing: Double
 
@@ -361,27 +362,29 @@ struct ChipFlow: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let placed = arrange(width: bounds.width, subviews: subviews)
-        for (subview, origin) in zip(subviews, placed.origins) {
-            subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+        for (subview, frame) in zip(subviews, placed.frames) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                          proposal: ProposedViewSize(frame.size))
         }
     }
 
-    private func arrange(width: Double, subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
-        var origins: [CGPoint] = []
+    private func arrange(width: Double, subviews: Subviews) -> (size: CGSize, frames: [CGRect]) {
+        var frames: [CGRect] = []
         var x = 0.0, y = 0.0, lineHeight = 0.0, maxX = 0.0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let ideal = subview.sizeThatFits(.unspecified)
+            let size = ideal.width > width ? subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) : ideal
             if x > 0, x + size.width > width {
                 x = 0
                 y += lineHeight + spacing
                 lineHeight = 0
             }
-            origins.append(CGPoint(x: x, y: y))
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
             x += size.width + spacing
             maxX = max(maxX, x - spacing)
             lineHeight = max(lineHeight, size.height)
         }
-        return (CGSize(width: maxX, height: y + lineHeight), origins)
+        return (CGSize(width: maxX, height: y + lineHeight), frames)
     }
 }
 

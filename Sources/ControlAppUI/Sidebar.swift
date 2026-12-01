@@ -43,13 +43,15 @@ public enum MainPane: String, CaseIterable, Identifiable, Hashable, Sendable {
 
 /// 76 pt icon rail: app mark at the top, one `IconRailItem` per pane (the selected one on
 /// accent-soft) and the compact app version at the bottom. Up/down arrows step through the panes
-/// while the rail has keyboard focus.
+/// while the rail has keyboard focus; the selected item then shows a 2 pt accent outline.
 struct Sidebar: View {
     @Binding var selection: MainPane
     /// Compact app version (`AppVersion.currentCompact` in the app; fixed in snapshots).
     let versionText: String
 
     static let width: Double = 76
+
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         VStack(spacing: CASpacing.xs.value) {
@@ -58,7 +60,7 @@ struct Sidebar: View {
             ForEach(MainPane.allCases) { pane in
                 IconRailItem(
                     pane.title, caption: railCaption(pane), systemImage: pane.systemImage,
-                    isSelected: pane == selection
+                    isSelected: pane == selection, showsFocus: isFocused && pane == selection
                 ) {
                     select(pane)
                 }
@@ -80,7 +82,8 @@ struct Sidebar: View {
             Rectangle().fill(Color.ca(.separator)).frame(width: 1)
         }
         .focusable()
-        .focusEffectDisabled()
+        .focused($isFocused)
+        .focusEffectDisabled()  // the selected item's accent outline is the visible focus indication
         .onKeyPress(.upArrow) { step(by: -1) }
         .onKeyPress(.downArrow) { step(by: 1) }
     }

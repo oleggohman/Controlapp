@@ -8,7 +8,7 @@ public struct AppTile: View {
     private let canRemove: Bool
     private let onRemove: () -> Void
 
-    /// `url` locates the app's icon; a missing app shows the generic application icon.
+    /// `url` locates the app's icon; a missing app shows a dashed question-mark glyph.
     public init(_ title: String, url: URL?, canRemove: Bool, onRemove: @escaping () -> Void) {
         self.title = title
         self.url = url
@@ -19,7 +19,16 @@ public struct AppTile: View {
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: AppTileMetrics.cornerRadius, style: .continuous)
         VStack(spacing: CASpacing.xxs.value) {
-            ApplicationIcon(url: url, size: 32)
+            if let url, FileManager.default.fileExists(atPath: url.path) {
+                ApplicationIcon(url: url, size: 32)
+            } else {
+                // The system's generic app icon is too pale on the panel; this glyph keeps 4.5:1.
+                Image(systemName: "questionmark.app.dashed")
+                    .font(.system(size: 26, weight: .regular))
+                    .foregroundStyle(Color.ca(.secondaryText))
+                    .frame(width: 32, height: 32)
+                    .accessibilityHidden(true)
+            }
             Text(title)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Color.ca(.text))

@@ -28,6 +28,7 @@ public struct Chip: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Color.ca(.text))
                 .lineLimit(1)
+                .truncationMode(.tail)
         }
         .padding(.horizontal, CASpacing.xs.value)
         .padding(.vertical, 3)

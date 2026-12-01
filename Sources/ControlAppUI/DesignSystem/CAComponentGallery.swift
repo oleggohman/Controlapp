@@ -110,9 +110,10 @@ public struct CAComponentGallery: View {
             }
 
             HStack(alignment: .top, spacing: CASpacing.l.value) {
-                section("Icon rail — selected / default / hover") {
+                section("Icon rail — selected / focused / default / hover") {
                     HStack(spacing: CASpacing.xxs.value) {
                         IconRailItem("Rules", systemImage: "list.bullet.rectangle", isSelected: true) {}
+                        IconRailItem("General", systemImage: "gearshape", isSelected: true, showsFocus: true) {}
                         IconRailItem("Contexts", systemImage: "circle.hexagongrid", isSelected: false) {}
                         IconRailItem("Actions", systemImage: "bolt", isSelected: false) {}
                             .environment(\.caPreviewInteraction, true)

@@ -113,13 +113,13 @@ public struct GeneralPaneContent: View {
                 HStack(spacing: CASpacing.s.value) {
                     SettingLabel("Menu bar shows", caption: nil)
                     Spacer(minLength: CASpacing.s.value)
-                    Picker("Menu bar shows", selection: $model.menuBarDisplay) {
-                        ForEach(MenuBarDisplay.allCases, id: \.self) { display in
-                            Text(GeneralSettingsModel.title(for: display)).tag(display)
+                    SegmentedFilter(
+                        label: "Menu bar shows",
+                        selection: $model.menuBarDisplay,
+                        options: MenuBarDisplay.allCases.map {
+                            SegmentOption($0, GeneralSettingsModel.title(for: $0), tint: nil)
                         }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
+                    )
                     .fixedSize()
                 }
             }

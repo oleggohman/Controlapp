@@ -234,24 +234,8 @@ public struct RuleEditor: View {
 
     /// Application types: a tile per draft row; a blank row is an "Add application" placeholder tile.
     private func applicationTiles(_ info: RuleTypeInfo) -> some View {
-        let key = info.fields.first { $0.kind == .application }?.key ?? "bundleID"
-        let items = zip(draft.rowIDs, draft.rows).map { id, object in
-            let blank = Self.isBlank(object[key])
-            return AppTileItem(id: id, title: blank ? nil : model.rowSummary(type: draft.type, object: object),
-                               url: blank ? nil : model.applicationURL(of: object))
-        }
-        // Each message once: a blank row only ever says "Choose an application."
-        var issues: [String] = []
-        for index in draft.rows.indices {
-            for message in model.visibleIssues(row: index, in: draft, showingAll: showAllIssues)
-            where !issues.contains(message) {
-                issues.append(message)
-            }
-        }
-        if let listIssue = model.visibleIssue(for: RuleValidationIssue.rowsField, row: nil, in: draft,
-                                              showingAll: showAllIssues), !issues.contains(listIssue) {
-            issues.append(listIssue)
-        }
+        let items = model.applicationTiles(in: draft).map { AppTileItem(id: $0.id, title: $0.title, url: $0.url) }
+        let issues = model.applicationIssues(in: draft, showingAll: showAllIssues)
         return VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             FieldLabel(draft.canAddRow ? "Matches any of" : info.title)
             if !items.isEmpty {

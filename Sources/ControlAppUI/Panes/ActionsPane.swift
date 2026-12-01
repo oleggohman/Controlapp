@@ -50,6 +50,10 @@ public struct ActionsPaneContent: View {
             }
             cards
         }
+        // A deleted context leaves no stale filter behind (an empty list with no segment selected).
+        .onChange(of: model.contextOptions.map(\.id)) { _, ids in
+            if let filter = contextFilter, !ids.contains(filter) { contextFilter = nil }
+        }
         .sheet(item: $editorRequest) { request in
             ActionEditor(model: model, draft: request.draft) { editorRequest = nil }
         }
@@ -113,13 +117,14 @@ public struct ActionsPaneContent: View {
                 )
                 .padding(1)
             }
-            .fixedSize(horizontal: true, vertical: false)
+            // Takes the width the trigger filter leaves and scrolls when there are many contexts.
+            .fixedSize(horizontal: false, vertical: true)
             SegmentedFilter(
                 label: "Filter by trigger",
                 selection: $triggerFilter,
                 options: ActionTriggerFilter.allCases.map { SegmentOption($0, $0.title, tint: nil) }
             )
-            Spacer(minLength: 0)
+            .fixedSize()
         }
     }
 
@@ -220,16 +225,18 @@ private struct ActionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: CASpacing.s.value) {
-            header
-            HStack(alignment: .center, spacing: CASpacing.s.value) {
-                ChipFlow(spacing: 6) {
-                    ForEach(Array(row.chips.enumerated()), id: \.offset) { Chip($0.element) }
+            // Without chips the switch sits in the header row instead of on an otherwise empty row.
+            if row.chips.isEmpty {
+                header { enabledSwitch }
+            } else {
+                header { EmptyView() }
+                HStack(alignment: .center, spacing: CASpacing.s.value) {
+                    ChipFlow(spacing: 6) {
+                        ForEach(Array(row.chips.enumerated()), id: \.offset) { Chip($0.element) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    enabledSwitch
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Toggle("Enabled", isOn: $enabled)
-                    .toggleStyle(.caSwitch)
-                    .labelsHidden()
-                    .accessibilityLabel("\(row.title) enabled")
             }
         }
         .cardChrome(enabled: row.enabled, isSelected: isSelected, isFocused: isFocused)
@@ -252,7 +259,14 @@ private struct ActionCard: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var header: some View {
+    private var enabledSwitch: some View {
+        Toggle("Enabled", isOn: $enabled)
+            .toggleStyle(.caSwitch)
+            .labelsHidden()
+            .accessibilityLabel("\(row.title) enabled")
+    }
+
+    private func header(@ViewBuilder trailing: () -> some View) -> some View {
         HStack(spacing: 10) {
             Image(systemName: row.systemImage)
                 .font(.system(size: 15, weight: .semibold))
@@ -269,13 +283,14 @@ private struct ActionCard: View {
                 (Text(row.contextName)
                     .fontWeight(.semibold)
                     .foregroundColor(row.enabled ? tint : Color.ca(.secondaryText))
-                 + Text(String(row.subtitleText.dropFirst(row.contextName.count)))
+                 + Text(row.delaySuffixText)
                     .foregroundColor(Color.ca(.secondaryText)))
                     .font(.system(size: 12))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             TriggerBadge(when: row.when, enabled: row.enabled, text: row.badgeText)
+            trailing()
         }
     }
 }
@@ -310,58 +325,5 @@ private struct TriggerBadge: View {
         .overlay(Capsule().strokeBorder(Color.ca(highlighted ? .accentSoftBorder : .border), lineWidth: 1))
         .lineLimit(1)
         .fixedSize()
-    }
-}
-
-/// One option of a `SegmentedFilter`; `tint` draws a colour dot before the title.
-private struct SegmentOption<Value: Hashable>: Identifiable {
-    let value: Value
-    let title: String
-    let tint: Color?
-    var id: Value { value }
-
-    init(_ value: Value, _ title: String, tint: Color?) {
-        self.value = value
-        self.title = title
-        self.tint = tint
-    }
-}
-
-/// Pill-shaped segmented control on the panel colour; the selected segment is raised (border colour) and bold.
-/// Each segment is a button with the selected trait, so keyboard and VoiceOver work like any button.
-private struct SegmentedFilter<Value: Hashable>: View {
-    let label: String
-    @Binding var selection: Value
-    let options: [SegmentOption<Value>]
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options) { option in
-                let selected = option.value == selection
-                Button { selection = option.value } label: {
-                    HStack(spacing: 6) {
-                        if let tint = option.tint {
-                            Circle().fill(tint).frame(width: 8, height: 8)
-                        }
-                        Text(option.title)
-                            .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(Color.ca(selected ? .text : .secondaryText))
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(selected ? Color.ca(.border) : .clear))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ca(.panel)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ca(.border), lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
     }
 }
