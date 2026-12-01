@@ -23,10 +23,15 @@ enum LegacyApplicationSummary {
         return false
     }
 
-    /// Reverse-DNS shape: at least two dot-separated labels of letters, digits, `-` or `_`.
+    /// Reverse-DNS shape: at least two dot-separated labels of letters, digits, `-` or `_`, a first label of
+    /// lowercase letters (`com`, `us`, `io` …) and no `.app` ending, so text the user typed such as "Safari.app",
+    /// "Zoom.us" or "v1.2" does not count.
     static func isBundleID(_ token: Substring) -> Bool {
         let labels = token.split(separator: ".", omittingEmptySubsequences: false)
-        return labels.count >= 2 && labels.allSatisfy { label in
+        guard labels.count >= 2, let first = labels.first, let last = labels.last,
+              first.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) }),
+              last.lowercased() != "app" else { return false }
+        return labels.allSatisfy { label in
             !label.isEmpty && label.unicodeScalars.allSatisfy { scalar in
                 scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || scalar == "-" || scalar == "_")
             }
