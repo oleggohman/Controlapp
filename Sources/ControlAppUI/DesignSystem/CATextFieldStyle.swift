@@ -1,7 +1,7 @@
 import SwiftUI
 import ControlAppKit
 
-/// ControlApp input: 1 pt muted-gray border (purple tint when focused), radius 16, min-height 46,
+/// ControlApp input: 1 pt border (2 pt accent when focused), radius 16, min-height 46,
 /// padding 12/28; the label floats above the text once focused or filled.
 public struct CATextField: View {
     private let label: String
@@ -27,14 +27,14 @@ public struct CATextField: View {
             if floating {
                 Text(label)
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.caSecondaryText)
+                    .foregroundStyle(Color.ca(.secondaryText))
                     .transition(.opacity)
             }
-            TextField(label, text: $text, prompt: floating ? nil : Text(label).foregroundStyle(Color.caCaption))
+            TextField(label, text: $text, prompt: floating ? nil : Text(label).foregroundStyle(Color.ca(.tertiaryText)))
                 .labelsHidden()
                 .textFieldStyle(.plain)
                 .font(.system(size: CAInputSpec.fontSize))
-                .foregroundStyle(isEnabled ? Color.caText : Color(CAColorToken.darkMutedGray))
+                .foregroundStyle(isEnabled ? Color.ca(.text) : Color.ca(.tertiaryText))
                 .focused($isFocused)
                 .onChange(of: isFocused) { _, focused in onFocusChange?(focused) }
         }
@@ -51,7 +51,7 @@ public extension View {
             .padding(.vertical, CAInputSpec.verticalPadding)
             .padding(.horizontal, CAInputSpec.horizontalPadding)
             .frame(minHeight: CAInputSpec.minHeight, alignment: .leading)
-            .background(shape.fill(Color.caSurface))
+            .background(shape.fill(CAInputSpec.background.shapeStyle))
             .overlay(
                 shape.strokeBorder(
                     (focused ? CAInputSpec.focusBorder : CAInputSpec.border).shapeStyle,

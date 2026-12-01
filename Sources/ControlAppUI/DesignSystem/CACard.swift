@@ -1,7 +1,7 @@
 import SwiftUI
 import ControlAppKit
 
-/// ControlApp card: 2 pt border, radius 20, padding 32, optional title.
+/// ControlApp card: panel fill, 2 pt border, radius 20, padding 32, optional title.
 public struct CACard<Content: View>: View {
     private let title: String?
     private let content: Content
@@ -17,15 +17,15 @@ public struct CACard<Content: View>: View {
             if let title {
                 Text(title)
                     .font(.system(size: CACardSpec.titleSize, weight: .semibold))
-                    .foregroundStyle(Color.caText)
+                    .foregroundStyle(Color.ca(.text))
             }
             content
                 .font(.system(size: CACardSpec.bodySize, weight: .medium))
         }
         .padding(CACardSpec.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(shape.fill(Color.caSurface))
-        .overlay(shape.strokeBorder(Color.caBorder, lineWidth: CACardSpec.borderWidth))
+        .background(shape.fill(CACardSpec.background.shapeStyle))
+        .overlay(shape.strokeBorder(CACardSpec.border.shapeStyle, lineWidth: CACardSpec.borderWidth))
     }
 }
 
@@ -33,12 +33,24 @@ public struct CACard<Content: View>: View {
 public enum CAAlertKind: Sendable {
     case error, warning, success
 
-    var tint: CAColorToken {
+    var background: CAPaint {
         switch self {
-        case .error: .red
-        case .warning: .orange
-        case .success: .blue
+        case .error: CAAlertSpec.background
+        case .warning: .role(.warningBackground)
+        case .success: .role(.accentSoft)
         }
+    }
+
+    var icon: CAPaint {
+        switch self {
+        case .error: CAAlertSpec.icon
+        case .warning: .role(.warningLink)
+        case .success: .role(.accent)
+        }
+    }
+
+    var text: CATheme.Role {
+        self == .warning ? .warningText : .text
     }
 
     var symbol: String {
@@ -50,7 +62,7 @@ public enum CAAlertKind: Sendable {
     }
 }
 
-/// ControlApp error / alert banner: red tint at 20 %, radius 16, padding 24, 12 pt text,
+/// ControlApp error / alert banner: danger tint at 12 % (warning and success roles for the others), radius 16, padding 24, 12 pt text,
 /// with an optional action (e.g. "Grant access").
 public struct CAAlertBanner: View {
     private let kind: CAAlertKind
@@ -74,19 +86,18 @@ public struct CAAlertBanner: View {
     }
 
     public var body: some View {
-        let background: CAPaint = kind == .error ? CAAlertSpec.background : .tinted(kind.tint, opacity: 0.2)
         HStack(alignment: .top, spacing: CASpacing.s.value) {
             Image(systemName: kind.symbol)
                 .font(.system(size: CAAlertSpec.fontSize + 4))
-                .foregroundStyle(Color(kind.tint))
+                .foregroundStyle(kind.icon.shapeStyle)
             VStack(alignment: .leading, spacing: CASpacing.xxs.value) {
                 Text(title).fontWeight(.semibold)
                 if let message {
-                    Text(message).foregroundStyle(Color.caSecondaryText)
+                    Text(message).foregroundStyle(kind == .warning ? Color.ca(.warningText) : Color.ca(.secondaryText))
                 }
             }
             .font(.system(size: CAAlertSpec.fontSize))
-            .foregroundStyle(Color.caText)
+            .foregroundStyle(Color.ca(kind.text))
             .frame(maxWidth: .infinity, alignment: .leading)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
@@ -97,7 +108,7 @@ public struct CAAlertBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: CAAlertSpec.cornerRadius, style: .continuous)
-                .fill(background.shapeStyle)
+                .fill(kind.background.shapeStyle)
         )
         .accessibilityElement(children: .combine)
     }

@@ -452,12 +452,13 @@ private struct SuggestionChip: View {
 /// Icon of an installed app, or the generic application icon when the app is not found.
 struct ApplicationIcon: View {
     let url: URL?
+    var size: Double = 24
 
     var body: some View {
         Image(nsImage: icon)
             .resizable()
             .interpolation(.high)
-            .frame(width: 24, height: 24)
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 

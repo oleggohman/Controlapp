@@ -165,12 +165,21 @@
 - Modify: `Sources/ControlAppUI/DesignSystem/CAButtonStyle.swift`, `CAToggleStyle.swift`, `CATextFieldStyle.swift`, `CACard.swift`, `CAComponentGallery.swift`
 - Create: `Sources/ControlAppUI/DesignSystem/ConfidenceRing.swift`, `StatusDot.swift`, `AppTile.swift`, `IconRailItem.swift`
 - Modify: `Sources/ControlAppKit/Design/CAButtonSpec.swift`, `Tests/ControlAppKitTests/CAButtonSpecTests.swift` (only if spec values change)
+- ➕ Create: `Sources/ControlAppUI/DesignSystem/Chip.swift` (object chip for the Task 7 rule cards)
+- ➕ Modify: `Sources/ControlAppUI/Editors/RuleEditor.swift` (`ApplicationIcon` gains `size`, default 24, reused by `AppTile`)
 
-- [ ] if button/toggle spec values change, update `CAButtonSpecTests` first (red), then the spec (green)
-- [ ] restyle buttons, switch, text field, card on theme roles (replace their raw `Color(CAColorToken.…)` uses)
-- [ ] add `ConfidenceRing`, `StatusDot`, `AppTile`/`AppTilesGrid` (placeholder tile, disabled remove), `IconRailItem`; Reduce Motion respected
-- [ ] extend `CAComponentGallery`; render `gallery` light + dark and inspect (judge only the gallery here: screens show new controls on old backgrounds until their own task — do not restyle screens early)
-- [ ] run tests - must pass before next task
+- [x] if button/toggle spec values change, update `CAButtonSpecTests` first (red), then the spec (green)
+- [x] restyle buttons, switch, text field, card on theme roles (replace their raw `Color(CAColorToken.…)` uses)
+- [x] add `ConfidenceRing`, `StatusDot`, `AppTile`/`AppTilesGrid` (placeholder tile, disabled remove), `IconRailItem`; Reduce Motion respected
+- [x] extend `CAComponentGallery`; render `gallery` light + dark and inspect (judge only the gallery here: screens show new controls on old backgrounds until their own task — do not restyle screens early)
+- [x] run tests - must pass before next task
+
+Notes (Task 3):
+- `CAPaint` gained `.role(CATheme.Role)` / `.roleTinted(_:opacity:)`; the button, input, card, alert and option-card specs now use roles. The sizes, radii and padding are unchanged. New Kit specs: `CASwitchSpec` (34×20, accent / switchOff) and `CARingSpec` (geometry presets `.mainStrip/.editor/.menuPanel`, `clamped`, `percentText`).
+- Primary hover keeps its `primaryButton` fill and dims to 0.85. No role gives a darker teal that keeps `onPrimaryButton` at 4.5:1 (`accent` is about 3.9:1 in light).
+- `inverted` (pane toolbars, Edit/Remove) renders like `secondary` (panel + border + text) until Task 13 retires the variant. `invertedTransparent` now uses `text` foreground.
+- `StatusDot` takes Kit's `RuleMatchState` and an optional accessibility label. Without one it is hidden from VoiceOver, so the row has to describe the state.
+- `AppTilesGrid` takes plain `AppTileItem(id:title:url:)` values (`title == nil` = blank row → "Add application" placeholder). It is wired to the drafts in Tasks 8–9.
 
 ### Task 4: Ring entries in ContextOutlineModel (Kit)
 

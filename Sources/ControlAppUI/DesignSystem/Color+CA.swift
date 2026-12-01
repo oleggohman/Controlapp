@@ -18,6 +18,24 @@ public extension Color {
         })
     }
 
+    /// Colour of a 1.2.0 theme role; follows the system appearance (Aqua / Dark Aqua).
+    static func ca(_ role: CATheme.Role) -> Color {
+        dynamic { role.rgb(for: $0) }
+    }
+
+    /// Readable context tint of a palette token (for rings, dots and chips); follows the appearance.
+    static func caTint(_ token: CAColorToken) -> Color {
+        dynamic { token.contextTint(for: $0) }
+    }
+
+    /// Colour resolved per appearance from Kit's sRGB values.
+    private static func dynamic(_ rgb: @escaping @Sendable (CATheme.Appearance) -> CARGB) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let resolved = rgb(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light)
+            return NSColor(srgbRed: resolved.redUnit, green: resolved.greenUnit, blue: resolved.blueUnit, alpha: 1)
+        })
+    }
+
     // MARK: Semantic aliases (light value is the design system's; dark is our adaptation)
 
     /// Default page / card surface.
@@ -44,6 +62,8 @@ public extension CAPaint {
         switch self {
         case .token(let token): AnyShapeStyle(Color(token))
         case .tinted(let token, let opacity): AnyShapeStyle(Color(token).opacity(opacity))
+        case .role(let role): AnyShapeStyle(Color.ca(role))
+        case .roleTinted(let role, let opacity): AnyShapeStyle(Color.ca(role).opacity(opacity))
         case .clear: AnyShapeStyle(Color.clear)
         case .inherited: AnyShapeStyle(.foreground)
         }

@@ -1,0 +1,55 @@
+import SwiftUI
+import ControlAppKit
+
+/// One item of the 76 pt icon rail: SF Symbol in a 44 x 44 hit target with a small caption.
+/// The selected item sits on accent-soft with an accent-soft border.
+public struct IconRailItem: View {
+    private let title: String
+    private let systemImage: String
+    private let isSelected: Bool
+    private let action: () -> Void
+
+    @Environment(\.caPreviewInteraction) private var previewInteraction
+    @State private var isHovered = false
+
+    public init(_ title: String, systemImage: String, isSelected: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.isSelected = isSelected
+        self.action = action
+    }
+
+    private var hovered: Bool { isHovered || previewInteraction }
+
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        Button(action: action) {
+            VStack(spacing: CASpacing.xxs.value) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 18, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Color.ca(.accentText) : Color.ca(.secondaryText))
+                    .frame(width: 44, height: 44)
+                    .background(shape.fill(fill))
+                    .overlay(shape.strokeBorder(isSelected ? Color.ca(.accentSoftBorder) : .clear, lineWidth: 1))
+                Text(title)
+                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Color.ca(.accentText) : Color.ca(.secondaryText))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(width: 68)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(.ca(.fast), value: hovered)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var fill: Color {
+        if isSelected { return Color.ca(.accentSoft) }
+        return hovered ? Color.ca(.panelSunken) : .clear
+    }
+}

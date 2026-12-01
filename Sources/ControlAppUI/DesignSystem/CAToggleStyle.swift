@@ -1,7 +1,7 @@
 import SwiftUI
 import ControlAppKit
 
-/// Checkbox rendered as a ControlApp option card: dark-blue when checked, pale-blue on hover.
+/// Checkbox rendered as a ControlApp option card: accent-soft when checked, sunken panel on hover.
 public struct CAOptionCardToggleStyle: ToggleStyle {
     public init() {}
 
@@ -10,7 +10,7 @@ public struct CAOptionCardToggleStyle: ToggleStyle {
     }
 }
 
-/// Compact on/off switch: blue track when on, muted-gray when off.
+/// Compact 34 x 20 on/off switch: accent track when on, switch-off grey when off.
 public struct CASwitchToggleStyle: ToggleStyle {
     public init() {}
 
@@ -39,20 +39,17 @@ private struct CAOptionCardBody: View {
     private var fill: AnyShapeStyle {
         if configuration.isOn { return CAOptionCardSpec.checkedBackground.shapeStyle }
         if hovered { return CAOptionCardSpec.hoverBackground.shapeStyle }
-        return AnyShapeStyle(Color.caSurface)
+        return AnyShapeStyle(Color.ca(.panel))
     }
 
     private var border: AnyShapeStyle {
-        if configuration.isOn { return CAOptionCardSpec.checkedBackground.shapeStyle }
-        if hovered { return CAOptionCardSpec.hoverBackground.shapeStyle }
-        return AnyShapeStyle(Color.caBorder)
+        if configuration.isOn { return CAOptionCardSpec.checkedBorder.shapeStyle }
+        return CAOptionCardSpec.border.shapeStyle
     }
 
     private var foreground: AnyShapeStyle {
         if configuration.isOn { return CAOptionCardSpec.checkedForeground.shapeStyle }
-        // Hover fill is pale-blue in both appearances, so keep text dark on it.
-        if hovered { return AnyShapeStyle(Color(CAColorToken.darkBlue)) }
-        return AnyShapeStyle(Color.caText)
+        return AnyShapeStyle(Color.ca(.text))
     }
 
     var body: some View {
@@ -65,7 +62,7 @@ private struct CAOptionCardBody: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18))
-                    .foregroundStyle(configuration.isOn ? Color(CAColorToken.blue) : Color.caCaption)
+                    .foregroundStyle(configuration.isOn ? Color.ca(.accent) : Color.ca(.secondaryText))
             }
             .font(.system(size: CACardSpec.bodySize, weight: .medium))
             .foregroundStyle(foreground)
@@ -89,10 +86,7 @@ private struct CASwitchBody: View {
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.labelsVisibility) private var labelsVisibility
-
-    private let trackWidth: Double = 36
-    private let trackHeight: Double = 20
-    private let knobInset: Double = 2
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: CASpacing.s.value) {
@@ -100,7 +94,7 @@ private struct CASwitchBody: View {
             // narrow column squeezes the label text into one character per line and the row grows tall.
             if labelsVisibility != .hidden {
                 configuration.label
-                    .foregroundStyle(Color.caText)
+                    .foregroundStyle(Color.ca(.text))
                 Spacer(minLength: 0)
             }
             // A button rather than a tap gesture, so the switch takes keyboard focus and Space toggles it.
@@ -109,17 +103,17 @@ private struct CASwitchBody: View {
             } label: {
                 ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                     Capsule()
-                        .fill(Color(configuration.isOn && isEnabled ? .blue : .mutedGray))
+                        .fill((configuration.isOn && isEnabled ? CASwitchSpec.onTrack : CASwitchSpec.offTrack).shapeStyle)
                     Circle()
-                        .fill(Color(CAColorToken.white))
-                        .padding(knobInset)
-                        .shadow(color: Color(CAColorToken.black).opacity(0.15), radius: 1, y: 1)
+                        .fill(CASwitchSpec.knob.shapeStyle)
+                        .padding(CASwitchSpec.knobInset)
+                        .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
                 }
-                .frame(width: trackWidth, height: trackHeight)
+                .frame(width: CASwitchSpec.trackWidth, height: CASwitchSpec.trackHeight)
                 .contentShape(Capsule())
             }
             .buttonStyle(CASwitchTrackButtonStyle())
-            .animation(.ca(.fast), value: configuration.isOn)
+            .animation(reduceMotion ? nil : .ca(.fast), value: configuration.isOn)
         }
         .opacity(isEnabled ? 1 : 0.6)
         .accessibilityElement(children: .combine)

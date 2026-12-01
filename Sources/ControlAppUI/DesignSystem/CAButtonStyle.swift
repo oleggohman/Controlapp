@@ -40,6 +40,7 @@ private struct CAButtonBody: View {
             .padding(.horizontal, isLink ? 0 : spec.horizontalPadding)
             .frame(minHeight: isLink ? nil : spec.minHeight)
             .background(shape.fill(spec.resolvedBackground(isEnabled: isEnabled, isHovered: hovered).shapeStyle))
+            .overlay(shape.strokeBorder(spec.resolvedBorder(isEnabled: isEnabled).shapeStyle, lineWidth: 1))
             .contentShape(shape)
             .opacity(hovered ? spec.hoverOpacity : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)

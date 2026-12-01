@@ -14,7 +14,7 @@ public struct CAComponentGallery: View {
         VStack(alignment: .leading, spacing: CASpacing.m.value) {
             Text("ControlApp components")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Color.caText)
+                .foregroundStyle(Color.ca(.text))
 
             section("Buttons — default / hover / disabled") {
                 VStack(alignment: .leading, spacing: CASpacing.s.value) {
@@ -24,8 +24,7 @@ public struct CAComponentGallery: View {
                 }
                 .padding(CASpacing.s.value)
                 .background(
-                    // Inverted variants are designed for the dark brand surface.
-                    RoundedRectangle(cornerRadius: CARadius.m.value, style: .continuous).fill(Color.caBrandSurface)
+                    RoundedRectangle(cornerRadius: CARadius.m.value, style: .continuous).fill(Color.ca(.panel))
                 )
             }
 
@@ -52,8 +51,8 @@ public struct CAComponentGallery: View {
             section("Card and alerts") {
                 HStack(alignment: .top, spacing: CASpacing.s.value) {
                     CACard("Card title") {
-                        Text("Body text inside a ControlApp card with a 2 pt ghost-gray border.")
-                            .foregroundStyle(Color.caSecondaryText)
+                        Text("Body text inside a ControlApp card on the panel role.")
+                            .foregroundStyle(Color.ca(.secondaryText))
                     }
                     VStack(spacing: CASpacing.xs.value) {
                         CAAlertBanner(
@@ -90,28 +89,86 @@ public struct CAComponentGallery: View {
                 .font(.system(size: 14))
             }
 
-            section("Palette") {
+            HStack(alignment: .top, spacing: CASpacing.l.value) {
+                section("Confidence rings — menu panel / main strip / editor") {
+                    HStack(spacing: CASpacing.s.value) {
+                        ConfidenceRing(value: 1, tint: .caTint(.blue), spec: .menuPanel, accessibilityLabel: "Home, confidence 100 percent")
+                        ConfidenceRing(value: 0.97, tint: Color.ca(.accent), spec: .mainStrip, accessibilityLabel: "Office, confidence 97 percent, active")
+                        ConfidenceRing(value: 0.42, tint: .caTint(.orange), spec: .mainStrip, accessibilityLabel: "Travel, confidence 42 percent")
+                        ConfidenceRing(value: 0.08, tint: .caTint(.purple), spec: .mainStrip, accessibilityLabel: "Cafe, confidence 8 percent")
+                        ConfidenceRing(value: 0.75, tint: .caTint(.pink), spec: .editor, accessibilityLabel: "Confidence 75 percent")
+                    }
+                }
+                section("Status dots — matching / not matching / unknown / disabled") {
+                    HStack(spacing: CASpacing.s.value) {
+                        ForEach([RuleMatchState.matching, .notMatching, .unknown, .disabled], id: \.self) { state in
+                            StatusDot(state: state)
+                        }
+                    }
+                    .frame(height: 40)
+                }
+            }
+
+            HStack(alignment: .top, spacing: CASpacing.l.value) {
+                section("Icon rail — selected / default / hover") {
+                    HStack(spacing: CASpacing.xxs.value) {
+                        IconRailItem("Rules", systemImage: "list.bullet.rectangle", isSelected: true) {}
+                        IconRailItem("Contexts", systemImage: "circle.hexagongrid", isSelected: false) {}
+                        IconRailItem("Actions", systemImage: "bolt", isSelected: false) {}
+                            .environment(\.caPreviewInteraction, true)
+                    }
+                    .padding(CASpacing.xxs.value)
+                    .background(RoundedRectangle(cornerRadius: CARadius.s.value).fill(Color.ca(.railBackground)))
+                }
+                section("Chips") {
+                    HStack(spacing: CASpacing.xxs.value) {
+                        Chip("Slack", systemImage: "app")
+                        Chip("Office-5G", systemImage: "wifi")
+                        Chip("Office", tint: .caTint(.blue))
+                        Chip("Home", tint: .caTint(.pink))
+                    }
+                }
+            }
+
+            section("App tiles — app / app (remove disabled) / missing app / placeholder") {
+                HStack(alignment: .top, spacing: CASpacing.l.value) {
+                    AppTilesGrid(
+                        items: [
+                            AppTileItem(id: 0, title: "Finder", url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")),
+                            AppTileItem(id: 1, title: "Missing App", url: nil),
+                            AppTileItem(id: 2, title: nil, url: nil),
+                        ],
+                        canRemove: true,
+                        onChoose: { _ in },
+                        onRemove: { _ in }
+                    )
+                    .frame(width: 300)
+                    AppTile("Safari", url: URL(fileURLWithPath: "/Applications/Safari.app"), canRemove: false) {}
+                }
+            }
+
+            section("Palette — token / context tint") {
                 HStack(spacing: CASpacing.xxs.value) {
                     ForEach(CAColorToken.allCases, id: \.self) { token in
-                        RoundedRectangle(cornerRadius: CARadius.xs.value)
-                            .fill(Color(token))
-                            .overlay(RoundedRectangle(cornerRadius: CARadius.xs.value).strokeBorder(Color.caBorder))
-                            .frame(width: 40, height: 28)
-                            .help(token.rawValue)
+                        VStack(spacing: 2) {
+                            swatch(Color(token))
+                            swatch(Color.caTint(token))
+                        }
+                        .help(token.rawValue)
                     }
                 }
             }
         }
         .padding(CASpacing.l.value)
         .frame(width: 1040, alignment: .leading)
-        .background(Color.caSecondarySurface)
+        .background(Color.ca(.windowBackground))
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.caSecondaryText)
+                .foregroundStyle(Color.ca(.secondaryText))
             content()
         }
     }
@@ -121,11 +178,19 @@ public struct CAComponentGallery: View {
             ForEach(variants, id: \.0) { title, variant in
                 Button(title) {}
                     .buttonStyle(.ca(variant))
-                    .foregroundStyle(Color(CAColorToken.white))
+                    // Shows the `.transparent` variant's inherited foreground.
+                    .foregroundStyle(Color.ca(.text))
             }
         }
         .disabled(!enabled)
         .environment(\.caPreviewInteraction, hover)
+    }
+
+    private func swatch(_ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: CARadius.xs.value)
+            .fill(color)
+            .overlay(RoundedRectangle(cornerRadius: CARadius.xs.value).strokeBorder(Color.ca(.border)))
+            .frame(width: 40, height: 20)
     }
 
     private func optionLabel(_ title: String, _ subtitle: String) -> some View {
