@@ -46,7 +46,8 @@ The Sparkle feed is `appcast.xml` on the `gh-pages` branch, served at
    `build/release/archives/` (published `appcast.xml` + only the new zip), then checks the new item
    (`sparkle:version`, `shortVersionString`, url, length, `sparkle:edSignature` via
    `sign_update --verify`). It also builds `build/release/ControlApp-X.Y.Z.dmg` (UDZO, the app plus an
-   `Applications` symlink) and signs it with `codesign --timestamp` and the Developer ID identity; the
+   `Applications` symlink; `hdiutil create` gets three attempts two seconds apart for a transient
+   "Resource busy") and signs it with `codesign --timestamp` and the Developer ID identity; the
    dry run does not notarize it, so Gatekeeper still rejects that DMG. Output:
    `build/release/appcast.xml`. Launch and test that bundle.
 
@@ -84,10 +85,13 @@ The Sparkle feed is `appcast.xml` on the `gh-pages` branch, served at
   directory. `generate_appcast` opens every archive it finds, DMGs included: with the zip and the DMG
   of the same build side by side it fails ("Duplicate updates are not supported", Sparkle 2.10.1), and
   a lone DMG would become a feed item. The item-count check ("published + 1") catches any stray one.
-- **Downgrading.** Downgrading to 1.0.0 keeps only the first item of each rule/action: 1.1.0 stores
-  every object (several apps, Wi-Fi networks, time ranges …) plus a legacy copy of the first one that
-  1.0.0 reads; once 1.0.0 saves the configuration, the other items are gone. Mention this in the release
-  notes of 1.1.0.
+- **Downgrading.** Downgrading to 1.0.0 keeps only the first item of each rule/action, except
+  microphone rules, which keep all their applications: 1.1.0 stores every object (several apps, Wi-Fi
+  networks, time ranges …) plus a legacy copy of the first one that 1.0.0 reads (for microphone rules
+  every bundle ID as one comma-separated value); once 1.0.0 saves the configuration, the other items are
+  gone. An application changed in 1.0.0 keeps the display name 1.1.0 stored for the previous app, so
+  after upgrading again a rule or action whose new app is not installed shows the old app's name until
+  the app is picked again in 1.1.0. Mention this in the release notes of 1.1.0.
 
 - **Download URL prefix is per run.** `generate_appcast --download-url-prefix
   https://github.com/oleggohman/Controlapp/releases/download/vX.Y.Z/` only applies to items it creates

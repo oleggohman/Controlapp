@@ -25,8 +25,10 @@ built and published is described in [docs/RELEASING.md](docs/RELEASING.md).
 
 Going back from 1.1.0 to 1.0.0 is possible, but once 1.0.0 saves the configuration it keeps only the
 first item of each rule and action (the first Wi-Fi network, time range, application, …). Microphone
-rules are the exception: 1.0.0 keeps all their applications. Back up
-`~/Library/Application Support/ControlApp` before downgrading.
+rules are the exception: 1.0.0 keeps all their applications. An application changed in 1.0.0 keeps the
+name 1.1.0 stored for the previous one, so after upgrading again an app that is not installed may show
+that outdated name until it is picked again. Back up `~/Library/Application Support/ControlApp` before
+downgrading.
 
 ## Requirements
 
