@@ -103,7 +103,7 @@ public struct ActionEditor: View {
     /// Type icon tile, type title and "Edit action" / "New action".
     private var header: some View {
         EditorHeader(title: info?.title ?? draft.type.rawValue, subtitle: draft.isNew ? "New action" : "Edit action") {
-            Image(systemName: info?.systemImage ?? "bolt")
+            Image(systemName: info?.systemImage ?? ActionTypeInfo.fallbackSystemImage)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Color.ca(.accentText))
         }
@@ -138,7 +138,7 @@ public struct ActionEditor: View {
             VStack(alignment: .leading, spacing: CASpacing.xs.value) {
                 CATextField("Description (optional)", text: $draft.description)
                 if draft.description.isEmpty {
-                    Text("Shown as “\(model.summary(type: draft.type, objects: draft.rows))”")
+                    Text(model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
                         .font(.system(size: 11))
                         .foregroundStyle(Color.ca(.secondaryText))
                 }
@@ -203,7 +203,7 @@ public struct ActionEditor: View {
 
     /// Open/quit: a tile per draft row; a blank row is an "Add application" placeholder tile.
     private func applicationTiles(_ info: ActionTypeInfo) -> some View {
-        let items = model.applicationTiles(in: draft).map { AppTileItem(id: $0.id, title: $0.title, url: $0.url) }
+        let items = model.applicationTiles(in: draft)
         return VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             FieldLabel(info.fields.first?.label ?? info.title)
             if !items.isEmpty {
@@ -309,7 +309,7 @@ public struct ActionEditor: View {
             Spacer(minLength: CASpacing.s.value)
             Picker("When", selection: $draft.when) {
                 ForEach(ActionWhen.allCases, id: \.self) { when in
-                    Text(ActionEditorModel.whenText(when)).tag(when)
+                    Text(when.pickerTitle).tag(when)
                 }
             }
             .labelsHidden()

@@ -77,6 +77,11 @@ public struct ContextRingEntries: Hashable, Sendable {
     public var visible: [ContextRingEntry]
     /// The entries past the limit (the "+N" of the strip).
     public var overflow: [ContextRingEntry]
+
+    /// Button under the strip that opens the Contexts pane, e.g. "+2 more contexts".
+    public var overflowButtonTitle: String {
+        "+\(overflow.count) more contexts"
+    }
 }
 
 /// What removing a context takes with it; shown in the confirmation before removal.
@@ -97,25 +102,22 @@ public struct ContextRemovalSummary: Hashable, Sendable {
         var text = "“\(name)”"
         if !descendantNames.isEmpty {
             let count = descendantNames.count
-            text += " and its \(count) \(count == 1 ? "child context" : "child contexts")"
+            text += " and its \(DisplayText.count(count, "child context"))"
                 + " (\(descendantNames.joined(separator: ", ")))"
         }
         text += " will be removed"
         if ruleCount == 0, actionCount == 0 {
             text += trimmedRuleCount == 0 ? ". No rules or actions are affected." : ". No rules or actions are removed."
         } else {
-            text += ", together with \(Self.plural(ruleCount, "rule")) and \(Self.plural(actionCount, "action"))."
+            text += ", together with \(DisplayText.count(ruleCount, "rule")) and \(DisplayText.count(actionCount, "action"))."
         }
         if trimmedRuleCount > 0 {
             let contexts = descendantNames.isEmpty ? "this context" : "these contexts"
-            text += " \(Self.plural(trimmedRuleCount, "rule")) will lose entries that refer to \(contexts)."
+            text += " \(DisplayText.count(trimmedRuleCount, "rule")) will lose entries that refer to \(contexts)."
         }
         return text + " This cannot be undone."
     }
 
-    private static func plural(_ count: Int, _ noun: String) -> String {
-        "\(count) \(noun)\(count == 1 ? "" : "s")"
-    }
 }
 
 /// Editable copy of a context for the add/edit sheet. `id == nil` means a new context.
@@ -200,11 +202,25 @@ public final class ContextOutlineModel {
         return active.map(\.name).joined(separator: ", ") + " · " + mode
     }
 
-    /// Whole percent, clamped to 0...100; non-finite values read as 0 %.
+    /// VoiceOver label of the active-context chip in the pane headers.
+    public var activeChipAccessibilityLabel: String {
+        "Active context: \(activeSummary)"
+    }
+
+    /// Whether automatic switching is on (the pane headers warn when it is off).
+    public var isSwitchingEnabled: Bool {
+        coordinator.settings.enableSwitching
+    }
+
+    /// Footer of the outline: the switching threshold and how to nest contexts.
+    public var thresholdFooterText: String {
+        "A context switches on at \(CARingSpec.percentText(coordinator.settings.minimumConfidence))% confidence. "
+            + "Drag a context onto another to nest it, or onto the column header to move it to the top level."
+    }
+
+    /// Whole percent with a percent sign, clamped like the rings (`CARingSpec.percentText`): NaN reads as 0 %.
     public static func percentText(_ value: Double) -> String {
-        guard value.isFinite else { return "0%" }
-        let percent = Int((min(max(value, 0), 1) * 100).rounded())
-        return "\(percent)%"
+        CARingSpec.percentText(value) + "%"
     }
 
     // MARK: Rings
@@ -251,7 +267,7 @@ public final class ContextOutlineModel {
     }
 
     private static func ringStatusText(_ state: ContextRingState, ruleCount: Int) -> String {
-        let rules = "\(ruleCount) \(ruleCount == 1 ? "rule" : "rules")"
+        let rules = DisplayText.count(ruleCount, "rule")
         return switch state {
         case .forced: "Active now · forced"
         case .active: "Active now · auto"

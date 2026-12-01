@@ -14,10 +14,13 @@ public final class MenuBarModel {
     @ObservationIgnored public let coordinator: ControlAppCoordinator
     /// Shared with the General pane; nil disables "Check for Updates…".
     @ObservationIgnored public let updates: UpdatesSettingsModel?
+    /// Derives the rings; reads the coordinator's observed state, so views still refresh.
+    @ObservationIgnored private let outline: ContextOutlineModel
 
     public init(coordinator: ControlAppCoordinator, updates: UpdatesSettingsModel? = nil) {
         self.coordinator = coordinator
         self.updates = updates
+        outline = ContextOutlineModel(coordinator: coordinator)
     }
 
     private var tree: ContextTree { coordinator.tree }
@@ -73,7 +76,7 @@ public final class MenuBarModel {
     /// "More contexts…" list (`overflow`); state and labels come from the outline model. Builds the entries on
     /// every read, so a view reads it once per render.
     public var rings: ContextRingEntries {
-        ContextOutlineModel(coordinator: coordinator).ringEntries(limit: ContextOutlineModel.ringLimit)
+        outline.ringEntries(limit: ContextOutlineModel.ringLimit)
     }
 
     public func force(_ contextID: UUID) {

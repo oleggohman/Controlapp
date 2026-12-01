@@ -48,6 +48,9 @@ public struct ActionTypeInfo: Identifiable, Hashable, Sendable {
     /// Title of the button that adds a row.
     public var addRowTitle: String { isApplication ? "Add application" : "Add" }
 
+    /// SF Symbol of action types without a catalog entry.
+    public static let fallbackSystemImage = "bolt"
+
     public static let muteChoices: [RuleFieldChoice] = [
         RuleFieldChoice("on", "Mute"), RuleFieldChoice("off", "Unmute"), RuleFieldChoice("toggle", "Toggle"),
     ]
@@ -152,7 +155,6 @@ public struct ActionRow: Identifiable, Hashable, Sendable {
     public var contextName: String
     public var contextColor: CAColorToken?
     public var when: ActionWhen
-    public var whenText: String
     public var delay: TimeInterval
     public var delayText: String
     public var enabled: Bool
@@ -161,14 +163,14 @@ public struct ActionRow: Identifiable, Hashable, Sendable {
     /// One short label per object ("Slack", "intranet.example.com", "Output muted"); apps by name, never by bundle ID.
     public var chips: [String]
 
-    /// Text of the card's trigger pill: "On arrival", "On leaving", "Arrival and leaving" or "Off" when disabled.
+    /// Text of the card's trigger pill: `when.title`, or "Off" when disabled.
     public var badgeText: String {
-        guard enabled else { return "Off" }
-        switch when {
-        case .arrival: return "On arrival"
-        case .departure: return "On leaving"
-        case .both: return "Arrival and leaving"
-        }
+        enabled ? when.title : "Off"
+    }
+
+    /// VoiceOver label of the card's enable switch, e.g. "Speak text enabled".
+    public var enabledSwitchLabel: String {
+        "\(title) enabled"
     }
 
     /// Context plus delay, e.g. "Home · after 5 s".
@@ -187,17 +189,33 @@ public struct ActionRow: Identifiable, Hashable, Sendable {
         return delay > 0 ? "after \(delayText)" : nil
     }
 
-    /// One VoiceOver label for the whole card, e.g. "Speak text, “Hi”, Home, after 5 s, On arrival, enabled".
+    /// One VoiceOver label for the whole card, e.g. "Speak text, “Hi”, Home, after 5 s, On arrival, enabled"; the
+    /// trigger reads as on the badge.
     public var accessibilityLabel: String {
         var parts = [title] + chips + [contextName]
         if let delayPhrase { parts.append(delayPhrase) }
-        let trigger = switch when {
+        parts += [when.title, enabled ? "enabled" : "off"]
+        return parts.joined(separator: ", ")
+    }
+}
+
+public extension ActionWhen {
+    /// Trigger wording of the card badge, VoiceOver and the trigger filter.
+    var title: String {
+        switch self {
         case .arrival: "On arrival"
         case .departure: "On leaving"
+        case .both: "Arrival and leaving"
+        }
+    }
+
+    /// Short segment label of the editor's "When" picker, where `title` does not fit.
+    var pickerTitle: String {
+        switch self {
+        case .arrival: "On arrival"
+        case .departure: "On departure"
         case .both: "Both"
         }
-        parts += [trigger, enabled ? "enabled" : "off"]
-        return parts.joined(separator: ", ")
     }
 }
 
@@ -208,8 +226,8 @@ public enum ActionTriggerFilter: Hashable, Sendable, CaseIterable {
     public var title: String {
         switch self {
         case .any: "Any time"
-        case .arrival: "On arrival"
-        case .leaving: "On leaving"
+        case .arrival: ActionWhen.arrival.title
+        case .leaving: ActionWhen.departure.title
         }
     }
 
@@ -385,13 +403,12 @@ public final class ActionEditorModel {
             return ActionRow(
                 id: action.id,
                 typeTitle: typeTitle,
-                systemImage: info?.systemImage ?? "bolt",
+                systemImage: info?.systemImage ?? ActionTypeInfo.fallbackSystemImage,
                 description: label(action),
                 contextID: action.contextID,
                 contextName: context?.name ?? "Unknown context",
                 contextColor: context?.iconColor,
                 when: action.when,
-                whenText: Self.whenText(action.when),
                 delay: action.delay,
                 delayText: Self.delayText(action.delay),
                 enabled: action.enabled,
@@ -408,16 +425,14 @@ public final class ActionEditorModel {
         return rows.filter { row in
             guard contextID == nil || row.contextID == contextID, trigger.includes(row.when) else { return false }
             guard !query.isEmpty else { return true }
-            return ([row.title, row.typeTitle, row.description, row.contextName] + row.chips).contains {
-                $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            }
+            return DisplayText.matches(query, in: [row.title, row.typeTitle, row.description, row.contextName] + row.chips)
         }
     }
 
     /// Action count and enabled count, e.g. "8 actions · 7 enabled".
     public var headerText: String {
         let actions = coordinator.actions
-        return "\(actions.count) \(actions.count == 1 ? "action" : "actions") · \(actions.filter(\.enabled).count) enabled"
+        return "\(DisplayText.count(actions.count, "action")) · \(actions.filter(\.enabled).count) enabled"
     }
 
     /// The description the user wrote, or the type title when there is none or it is only the generated summary.
@@ -463,14 +478,6 @@ public final class ActionEditorModel {
             texts = []
         }
         return texts.filter { !$0.isEmpty && $0 != "“”" }
-    }
-
-    public static func whenText(_ when: ActionWhen) -> String {
-        switch when {
-        case .arrival: "On arrival"
-        case .departure: "On departure"
-        case .both: "Both"
-        }
     }
 
     /// "None", "2.5 s", "1 min", "1 min 30 s"; "Invalid" for a delay no action can have (negative, not finite
@@ -723,6 +730,11 @@ public final class ActionEditorModel {
     /// Human-readable action text built from the objects (see `ActionDisplayText.summary(type:objects:)`).
     public func summary(type: ActionType, objects: [[String: String]]) -> String {
         displayText.summary(type: type, objects: objects)
+    }
+
+    /// Line under an empty description field: "Shown as “…”" with the summary the card falls back to.
+    public func descriptionPlaceholder(type: ActionType, objects: [[String: String]]) -> String {
+        DisplayText.descriptionPlaceholder(summary: summary(type: type, objects: objects))
     }
 
     /// Human-readable text of one parameter set, e.g. "Open https://example.com" (open/quit: one app).

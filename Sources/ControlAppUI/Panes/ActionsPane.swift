@@ -78,9 +78,7 @@ public struct ActionsPaneContent: View {
                     selection: $contextFilter,
                     options: [SegmentOption(nil, "All", tint: nil)]
                         + model.contextOptions.map { option in
-                            SegmentOption(Optional(option.id), option.name,
-                                          tint: model.coordinator.tree.context(option.id).map { Color.caTint($0.iconColor) }
-                                              ?? Color.ca(.accent))
+                            SegmentOption(Optional(option.id), option.name, tint: Color.caTint(option.iconColor))
                         }
                 )
                 .padding(1)
@@ -152,7 +150,7 @@ private struct ActionCard: View {
     private var isFocused: Bool { focus.wrappedValue == row.id }
 
     private var tint: Color {
-        row.contextColor.map { Color.caTint($0) } ?? Color.ca(.accent)
+        Color.caTintOrAccent(row.contextColor)
     }
 
     var body: some View {
@@ -189,7 +187,7 @@ private struct ActionCard: View {
         Toggle("Enabled", isOn: $enabled)
             .toggleStyle(.caSwitch)
             .labelsHidden()
-            .accessibilityLabel("\(row.title) enabled")
+            .accessibilityLabel(row.enabledSwitchLabel)
     }
 
     private func header(@ViewBuilder trailing: () -> some View) -> some View {
@@ -202,9 +200,9 @@ private struct ActionCard: View {
                     .lineLimit(1)
                 (Text(row.contextName)
                     .fontWeight(.semibold)
-                    .foregroundColor(row.enabled ? tint : Color.ca(.secondaryText))
+                    .foregroundStyle(row.enabled ? tint : Color.ca(.secondaryText))
                  + Text(row.delaySuffixText)
-                    .foregroundColor(Color.ca(.secondaryText)))
+                    .foregroundStyle(Color.ca(.secondaryText)))
                     .font(.system(size: 12))
                     .lineLimit(1)
             }

@@ -169,21 +169,35 @@ struct VisibilitySweepTests {
         strings += (rings.visible + rings.overflow).flatMap {
             [$0.title, $0.indentedName, $0.statusText, $0.accessibilityLabel, $0.helpText]
         }
+        strings.append(rings.overflowButtonTitle)
+
+        let outline = ContextOutlineModel(coordinator: coordinator)
+        strings += [outline.activeSummary, outline.activeChipAccessibilityLabel, outline.thresholdFooterText]
 
         let sources = EvidenceSourcesModel(coordinator: coordinator)
         strings += [sources.summaryText]
         strings += sources.rows.flatMap { [$0.name, $0.ruleTypesText, $0.ruleCountText, $0.statusText,
-                                           $0.statusDetail ?? ""] }
+                                           $0.statusDetail ?? "", $0.bannerTitle] }
 
         let rules = RuleEditorModel(coordinator: coordinator)
-        strings += rules.rows.flatMap { [$0.typeTitle, $0.description, $0.contextName] }
+        strings += rules.rows.flatMap { [$0.typeTitle, $0.description, $0.contextName, $0.title, $0.enabledSwitchLabel] }
+        strings += coordinator.rules.map { rules.descriptionPlaceholder(type: $0.type, objects: $0.objects) }
+        for type in [RuleType.runningApplication, .activeApplication, .microphoneInUse] {
+            let draft = RuleDraft(type: type, rows: coordinator.rules.filter { $0.type == type }.flatMap(\.objects),
+                                  contextID: nil)
+            strings += rules.applicationTiles(in: draft).compactMap(\.removeLabel)
+        }
         strings += rules.alerts.flatMap { [$0.title, $0.message] }
         for type in [RuleType.runningApplication, .activeApplication, .microphoneInUse] {
             strings += rules.suggestions(for: type).map(\.description)
         }
 
         let actions = ActionEditorModel(coordinator: coordinator)
-        strings += actions.rows.flatMap { [$0.typeTitle, $0.description, $0.contextName, $0.whenText] }
+        strings += actions.rows.flatMap {
+            [$0.typeTitle, $0.description, $0.contextName, $0.title, $0.badgeText, $0.accessibilityLabel,
+             $0.enabledSwitchLabel]
+        }
+        strings += coordinator.actions.map { actions.descriptionPlaceholder(type: $0.type, objects: $0.objects) }
         for action in coordinator.actions {
             if let result = await actions.test(actionID: action.id) { strings.append(result.message) }
         }

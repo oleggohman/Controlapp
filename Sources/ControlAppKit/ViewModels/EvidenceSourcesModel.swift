@@ -45,6 +45,11 @@ public struct SourceRow: Identifiable, Hashable, Sendable {
 
     /// The row offers "Grant access" (a link to System Settings).
     public var needsAccess: Bool { state == .unauthorized }
+
+    /// Title of the pane's access banner, e.g. "Wi-Fi: Unauthorized".
+    public var bannerTitle: String {
+        "\(name): \(statusText)"
+    }
 }
 
 /// Backs the Evidence Sources pane: one row per registered source with status and rule usage, and

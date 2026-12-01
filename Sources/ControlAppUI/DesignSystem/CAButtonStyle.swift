@@ -4,16 +4,14 @@ import ControlAppKit
 /// ControlApp button: variant colours, size metrics, hover and disabled states from `CAButtonSpec`.
 public struct CAButtonStyle: ButtonStyle {
     public let spec: CAButtonSpec
-    /// Draws the label in the `danger` role colour (Delete buttons); the variant still decides everything else.
-    public let isDestructive: Bool
 
+    /// `destructive` draws the label in the `danger` role (Delete buttons); see `CAButtonSpec.isDestructive`.
     public init(_ variant: CAButtonVariant = .primary, size: CAButtonSize = .normal, destructive: Bool = false) {
-        spec = CAButtonSpec(variant: variant, size: size)
-        isDestructive = destructive
+        spec = CAButtonSpec(variant: variant, size: size, destructive: destructive)
     }
 
     public func makeBody(configuration: ButtonStyleConfiguration) -> some View {
-        CAButtonBody(configuration: configuration, spec: spec, isDestructive: isDestructive)
+        CAButtonBody(configuration: configuration, spec: spec)
     }
 }
 
@@ -27,7 +25,6 @@ public extension ButtonStyle where Self == CAButtonStyle {
 private struct CAButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let spec: CAButtonSpec
-    let isDestructive: Bool
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.caPreviewInteraction) private var previewInteraction
@@ -41,7 +38,7 @@ private struct CAButtonBody: View {
         configuration.label
             .font(.system(size: spec.fontSize, weight: .semibold))
             .underline(hovered && spec.hoverUnderline)
-            .caForeground(isDestructive && isEnabled ? .role(.danger) : spec.resolvedForeground(isEnabled: isEnabled))
+            .caForeground(spec.resolvedForeground(isEnabled: isEnabled))
             .padding(.horizontal, isLink ? 0 : spec.horizontalPadding)
             .frame(minHeight: isLink ? nil : spec.minHeight)
             .background(shape.fill(spec.resolvedBackground(isEnabled: isEnabled, isHovered: hovered).shapeStyle))

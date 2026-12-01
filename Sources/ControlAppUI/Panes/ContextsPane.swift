@@ -81,7 +81,6 @@ public struct ContextsPaneContent: View {
     private var outlineCard: some View {
         // One ring entry per row, in the same pre-order.
         let rows = Array(zip(model.rows, model.allRingEntries))
-        let threshold = CARingSpec.percentText(model.coordinator.settings.minimumConfidence)
         return VStack(alignment: .leading, spacing: 0) {
             OutlineHeader(model: model)
             if rows.isEmpty {
@@ -104,8 +103,7 @@ public struct ContextsPaneContent: View {
                 )
             }
             if !rows.isEmpty {
-                Text("A context switches on at \(threshold)% confidence. "
-                    + "Drag a context onto another to nest it, or onto the column header to move it to the top level.")
+                Text(model.thresholdFooterText)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.ca(.secondaryText))
                     .fixedSize(horizontal: false, vertical: true)

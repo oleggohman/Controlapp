@@ -4,15 +4,14 @@ import ControlAppKit
 
 /// One application in an editor's tile grid: icon, name and a remove button.
 public struct AppTile: View {
-    private let title: String
-    private let url: URL?
+    private let tile: ApplicationTile
     private let canRemove: Bool
     private let onRemove: () -> Void
 
-    /// `url` locates the app's icon; a missing app shows a dashed question-mark glyph.
-    public init(_ title: String, url: URL?, canRemove: Bool, onRemove: @escaping () -> Void) {
-        self.title = title
-        self.url = url
+    /// `tile` is a picked app (not the placeholder); its `url` locates the icon, a missing app shows a dashed
+    /// question-mark glyph.
+    public init(_ tile: ApplicationTile, canRemove: Bool, onRemove: @escaping () -> Void) {
+        self.tile = tile
         self.canRemove = canRemove
         self.onRemove = onRemove
     }
@@ -20,7 +19,7 @@ public struct AppTile: View {
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: AppTileMetrics.cornerRadius, style: .continuous)
         VStack(spacing: CASpacing.xxs.value) {
-            if let url, FileManager.default.fileExists(atPath: url.path) {
+            if let url = tile.url, FileManager.default.fileExists(atPath: url.path) {
                 ApplicationIcon(url: url, size: 32)
             } else {
                 // The system's generic app icon is too pale on the panel; this glyph keeps 4.5:1.
@@ -30,7 +29,7 @@ public struct AppTile: View {
                     .frame(width: 32, height: 32)
                     .accessibilityHidden(true)
             }
-            Text(title)
+            Text(tile.title ?? "")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Color.ca(.text))
                 .multilineTextAlignment(.center)
@@ -49,8 +48,8 @@ public struct AppTile: View {
             .buttonStyle(.plain)
             .disabled(!canRemove)
             .padding(4)
-            .help("Remove \(title)")
-            .accessibilityLabel("Remove \(title)")
+            .help(tile.removeLabel ?? "")
+            .accessibilityLabel(tile.removeLabel ?? "")
         }
         .accessibilityElement(children: .contain)
     }
@@ -93,32 +92,19 @@ public struct AppAddTile: View {
     }
 }
 
-/// An application row shown by `AppTilesGrid`: `title == nil` is a blank row (placeholder tile).
-public struct AppTileItem<ID: Hashable>: Identifiable {
-    public let id: ID
-    public let title: String?
-    public let url: URL?
-
-    public init(id: ID, title: String?, url: URL?) {
-        self.id = id
-        self.title = title
-        self.url = url
-    }
-}
-
-/// Wrapping grid of app tiles. Blank rows render as "Add application" placeholders that call
-/// `onChoose`; filled rows call `onRemove`, which is disabled while `canRemove` is false.
-public struct AppTilesGrid<ID: Hashable>: View {
-    private let items: [AppTileItem<ID>]
+/// Wrapping grid of app tiles (the editor draft rows). Placeholder tiles render as "Add application" and call
+/// `onChoose`; filled tiles call `onRemove`, which is disabled while `canRemove` is false.
+public struct AppTilesGrid: View {
+    private let items: [ApplicationTile]
     private let canRemove: Bool
-    private let onChoose: (ID) -> Void
-    private let onRemove: (ID) -> Void
+    private let onChoose: (UUID) -> Void
+    private let onRemove: (UUID) -> Void
 
     public init(
-        items: [AppTileItem<ID>],
+        items: [ApplicationTile],
         canRemove: Bool,
-        onChoose: @escaping (ID) -> Void,
-        onRemove: @escaping (ID) -> Void
+        onChoose: @escaping (UUID) -> Void,
+        onRemove: @escaping (UUID) -> Void
     ) {
         self.items = items
         self.canRemove = canRemove
@@ -133,10 +119,10 @@ public struct AppTilesGrid<ID: Hashable>: View {
             spacing: CASpacing.xs.value
         ) {
             ForEach(items) { item in
-                if let title = item.title {
-                    AppTile(title, url: item.url, canRemove: canRemove) { onRemove(item.id) }
-                } else {
+                if item.isPlaceholder {
                     AppAddTile { onChoose(item.id) }
+                } else {
+                    AppTile(item, canRemove: canRemove) { onRemove(item.id) }
                 }
             }
         }

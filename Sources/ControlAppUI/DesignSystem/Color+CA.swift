@@ -19,6 +19,11 @@ public extension Color {
         CAColorCache.tints[token] ?? dynamic(light: token.contextTint(for: .light), dark: token.contextTint(for: .dark))
     }
 
+    /// Context tint of `token`, or the accent colour when there is no context (an unknown or missing one).
+    static func caTintOrAccent(_ token: CAColorToken?) -> Color {
+        token.map(caTint) ?? ca(.accent)
+    }
+
     /// Colour resolved per appearance; both values are parsed once, up front.
     fileprivate static func dynamic(light: CARGB, dark: CARGB) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in

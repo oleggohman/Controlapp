@@ -128,7 +128,7 @@ public struct RuleEditor: View {
             VStack(alignment: .leading, spacing: CASpacing.xs.value) {
                 CATextField("Description (optional)", text: $draft.description)
                 if draft.description.isEmpty {
-                    Text("Shown as “\(model.summary(type: draft.type, objects: draft.rows))”")
+                    Text(model.descriptionPlaceholder(type: draft.type, objects: draft.rows))
                         .font(.system(size: 11))
                         .foregroundStyle(Color.ca(.secondaryText))
                 }
@@ -229,7 +229,7 @@ public struct RuleEditor: View {
 
     /// Application types: a tile per draft row; a blank row is an "Add application" placeholder tile.
     private func applicationTiles(_ info: RuleTypeInfo) -> some View {
-        let items = model.applicationTiles(in: draft).map { AppTileItem(id: $0.id, title: $0.title, url: $0.url) }
+        let items = model.applicationTiles(in: draft)
         let issues = model.applicationIssues(in: draft, showingAll: showAllIssues)
         return VStack(alignment: .leading, spacing: CASpacing.xs.value) {
             FieldLabel(draft.canAddRow ? "Matches any of" : info.title)
@@ -333,11 +333,10 @@ public struct RuleEditor: View {
     }
 
     private var confidenceRow: some View {
-        let tint = draft.contextID.flatMap { model.coordinator.tree.context($0)?.iconColor }
-            .map(Color.caTint) ?? Color.ca(.accent)
+        let tint = Color.caTintOrAccent(model.contextOptions.first { $0.id == draft.contextID }?.iconColor)
         return HStack(spacing: CASpacing.s.value) {
             ConfidenceRing(value: draft.confidence, tint: tint, spec: .editor,
-                           accessibilityLabel: "Confidence \(CARingSpec.percentText(draft.confidence)) percent")
+                           accessibilityLabel: draft.confidenceAccessibilityLabel)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Confidence")
                     .font(.system(size: 13, weight: .semibold))
@@ -356,7 +355,6 @@ public struct RuleEditor: View {
         .padding(.vertical, CASpacing.s.value - 2)
         .editorPanel()
     }
-
 
     // MARK: Helpers
 

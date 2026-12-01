@@ -223,6 +223,13 @@ struct GeneralSettingsModelTests {
         #expect(model.defaultContextOptions.map(\.depth) == [0, 0, 1])
     }
 
+    @Test("context options carry each context's icon colour")
+    func contextOptionIconColor() throws {
+        let tinted = ContextItem(name: "Gym", iconColor: .orange)
+        let (_, model, _) = try makeModel(contexts: [tinted])
+        #expect(model.defaultContextOptions.map(\.iconColor) == [.orange])
+    }
+
     @Test("default context options are empty without contexts")
     func defaultContextOptionsEmpty() throws {
         let (_, model, _) = try makeModel()

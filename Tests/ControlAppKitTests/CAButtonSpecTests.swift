@@ -81,6 +81,19 @@ struct CAButtonSpecTests {
         #expect(link.resolvedBackground(isEnabled: true, isHovered: true) == .clear)
     }
 
+    @Test("Destructive buttons draw their label in the danger role while enabled", arguments: CAButtonVariant.allCases)
+    func destructiveForeground(variant: CAButtonVariant) {
+        let spec = CAButtonSpec(variant: variant, size: .small, destructive: true)
+        #expect(spec.resolvedForeground(isEnabled: true) == .role(.danger))
+        #expect(spec.resolvedForeground(isEnabled: false) == spec.disabledForeground)
+        #expect(CAButtonSpec(variant: variant, size: .small).isDestructive == false)
+    }
+
+    @Test("Every confidence ring and bar shares one track colour")
+    func ringTrack() {
+        #expect(CARingSpec.track == .role(.ringTrack))
+    }
+
     @Test("Input, card, alert, option card and scrollbar metrics")
     func componentMetrics() {
         #expect(CAInputSpec.border == .role(.border))
@@ -139,7 +152,6 @@ struct CAButtonSpecTests {
     func ringGeometry(ring: CARingSpec, size: Double, lineWidth: Double) {
         #expect(ring.size == size)
         #expect(ring.lineWidth == lineWidth)
-        #expect(ring.track == .role(.ringTrack))
     }
 
     @Test("Ring value is clamped to 0...1 and shown as an integer percent", arguments: [

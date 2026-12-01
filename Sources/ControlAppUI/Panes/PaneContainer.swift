@@ -59,13 +59,13 @@ struct PaneHeader: View {
     private func statusChips(_ outline: ContextOutlineModel) -> some View {
         let firstActive = outline.rows.first(where: \.isActive)
         return HStack(spacing: CASpacing.xs.value) {
-            if !outline.coordinator.settings.enableSwitching {
+            if !outline.isSwitchingEnabled {
                 Text("Switching is off")
                     .font(.system(size: 11, weight: .medium))
                     .caPill(.warning)
             }
             Chip(outline.activeSummary, tint: firstActive.map { Color.caTint($0.iconColor) })
-                .accessibilityLabel("Active context: \(outline.activeSummary)")
+                .accessibilityLabel(outline.activeChipAccessibilityLabel)
         }
     }
 }

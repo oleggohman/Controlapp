@@ -1262,6 +1262,37 @@ struct RuleEditorModelTests {
         #expect(model.rows.first?.chips == ["\(weekends) · all day", "Weekdays 09:00–12:00"])
     }
 
+    @Test("the enable switch is labelled with the card title")
+    func enabledSwitchLabel() throws {
+        let (_, model) = try makeModel(rules: [Rule(type: KeyedSource.ruleType, objects: [["key": "a"]],
+                                                    contextID: home.id, description: "Desk")])
+        #expect(model.rows.first?.enabledSwitchLabel == "Desk enabled")
+    }
+
+    @Test("an empty description field shows the generated summary as its placeholder")
+    func descriptionPlaceholder() throws {
+        let (_, model) = try makeModel()
+        let objects = [["ssid": "HomeNet"]]
+        #expect(model.descriptionPlaceholder(type: .wifiSSID, objects: objects)
+                == "Shown as “\(model.summary(type: .wifiSSID, objects: objects))”")
+        #expect(model.descriptionPlaceholder(type: .wifiSSID, objects: objects).contains("HomeNet"))
+    }
+
+    @Test("the editor's confidence ring is read as a whole percent", arguments: [
+        (0.9, "Confidence 90 percent"), (0.0, "Confidence 0 percent"), (1.0, "Confidence 100 percent"),
+    ])
+    func confidenceAccessibilityLabel(confidence: Double, expected: String) {
+        var draft = draft(.wifiSSID, ["ssid": "HomeNet"])
+        draft.confidence = confidence
+        #expect(draft.confidenceAccessibilityLabel == expected)
+    }
+
+    @Test("an app tile's remove button names the app; the placeholder has none")
+    func applicationTileRemoveLabel() {
+        #expect(ApplicationTile(id: UUID(), title: "Zoom", url: nil).removeLabel == "Remove Zoom")
+        #expect(ApplicationTile(id: UUID(), title: nil, url: nil).removeLabel == nil)
+    }
+
     // MARK: Application tiles
 
     @Test("app tiles follow the draft rows: names and icon locations; a blank row is the placeholder")

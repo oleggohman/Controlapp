@@ -79,7 +79,7 @@ struct ContextOutlineModelTests {
 
     @Test("confidence percentages are rounded and clamped", arguments: [
         (0.0, "0%"), (0.004, "0%"), (0.005, "1%"), (0.5, "50%"), (0.996, "100%"), (1.0, "100%"),
-        (1.7, "100%"), (-0.2, "0%"), (Double.nan, "0%"),
+        (1.7, "100%"), (-0.2, "0%"), (Double.nan, "0%"), (Double.infinity, "100%"), (-Double.infinity, "0%"),
     ])
     func percentText(value: Double, expected: String) {
         #expect(ContextOutlineModel.percentText(value) == expected)
@@ -133,6 +133,37 @@ struct ContextOutlineModelTests {
         let entries = model.allRingEntries
         #expect(entries.map(\.id) == rows.map(\.id))
         #expect(entries.map(\.depth) == rows.map(\.depth))
+    }
+
+    @Test("the strip's overflow button counts the contexts past the limit")
+    func overflowButtonTitle() throws {
+        let (_, model) = try makeModel()
+        #expect(model.ringEntries(limit: 1).overflowButtonTitle == "+3 more contexts")
+        #expect(model.ringEntries(limit: 3).overflowButtonTitle == "+1 more contexts")
+    }
+
+    @Test("the outline footer names the switching threshold")
+    func thresholdFooterText() throws {
+        var settings = Settings()
+        settings.minimumConfidence = 0.65
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [], actions: [], settings: settings))
+        let model = ContextOutlineModel(coordinator: harness.coordinator)
+        #expect(model.thresholdFooterText == "A context switches on at 65% confidence. Drag a context onto another "
+                + "to nest it, or onto the column header to move it to the top level.")
+    }
+
+    @Test("switching state and the active chip's VoiceOver label")
+    func switchingAndActiveChip() throws {
+        var settings = Settings()
+        settings.enableSwitching = false
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [], actions: [], settings: settings))
+        let model = ContextOutlineModel(coordinator: harness.coordinator)
+        #expect(model.isSwitchingEnabled == false)
+        #expect(model.activeChipAccessibilityLabel == "Active context: No context")
+        let (_, enabled) = try makeModel()
+        #expect(enabled.isSwitchingEnabled)
     }
 
     @Test("limit splits the entries into visible and overflow, both in pre-order")

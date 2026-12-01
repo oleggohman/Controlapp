@@ -9,12 +9,14 @@ public struct ContextOption: Identifiable, Hashable, Sendable {
     public var depth: Int
     /// Ancestor path, e.g. "Work › Office".
     public var title: String
+    public var iconColor: CAColorToken
 
-    public init(id: UUID, name: String, depth: Int, title: String) {
+    public init(id: UUID, name: String, depth: Int, title: String, iconColor: CAColorToken) {
         self.id = id
         self.name = name
         self.depth = depth
         self.title = title
+        self.iconColor = iconColor
     }
 
     /// Every context of `tree` in pre-order (parents before their children, siblings in stored order).
@@ -22,7 +24,8 @@ public struct ContextOption: Identifiable, Hashable, Sendable {
         tree.roots.flatMap { tree.subtree(of: $0.id) }.compactMap { id in
             guard let item = tree.context(id) else { return nil }
             let path = tree.ancestors(of: id).reversed().compactMap { tree.context($0)?.name } + [item.name]
-            return ContextOption(id: id, name: item.name, depth: path.count - 1, title: path.joined(separator: " › "))
+            return ContextOption(id: id, name: item.name, depth: path.count - 1, title: path.joined(separator: " › "),
+                                 iconColor: item.iconColor)
         }
     }
 }

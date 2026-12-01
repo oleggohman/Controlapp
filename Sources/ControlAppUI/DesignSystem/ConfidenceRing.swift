@@ -25,7 +25,7 @@ public struct ConfidenceRing: View {
     public var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.ca(.ringTrack), lineWidth: lineWidth)
+                .stroke(CARingSpec.track.shapeStyle, lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: value)
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))

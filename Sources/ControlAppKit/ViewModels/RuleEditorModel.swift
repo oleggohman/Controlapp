@@ -251,6 +251,11 @@ public struct RuleRow: Identifiable, Hashable, Sendable {
     /// SF Symbol of the rule type (`RuleTypeInfo.fallbackSystemImage` for unknown types).
     public var systemImage: String
 
+    /// VoiceOver label of the card's enable switch, e.g. "Desk monitor enabled".
+    public var enabledSwitchLabel: String {
+        "\(title) enabled"
+    }
+
     /// Type title, marked when negated ("Power source · negated").
     public var secondaryText: String {
         negate ? "\(typeTitle) · negated" : typeTitle
@@ -350,6 +355,11 @@ public struct RuleDraft: Hashable, Sendable {
     }
 
     public var isNew: Bool { id == nil }
+
+    /// VoiceOver label of the editor's confidence ring, e.g. "Confidence 90 percent".
+    public var confidenceAccessibilityLabel: String {
+        "Confidence \(CARingSpec.percentText(confidence)) percent"
+    }
 
     /// Whether another row may be added (power rules have exactly one).
     public var canAddRow: Bool {
@@ -470,9 +480,7 @@ public final class RuleEditorModel {
         let query = Self.trimmed(query)
         guard !query.isEmpty else { return rows }
         return rows.filter { row in
-            ([row.description, row.typeTitle, row.contextName] + row.chips).contains {
-                $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            }
+            DisplayText.matches(query, in: [row.description, row.typeTitle, row.contextName] + row.chips)
         }
     }
 
@@ -480,7 +488,7 @@ public final class RuleEditorModel {
     public var headerText: String {
         let rows = rows
         let matching = rows.filter { $0.matchState == .matching }.count
-        return "\(rows.count) \(rows.count == 1 ? "rule" : "rules") · \(matching) matching"
+        return "\(DisplayText.count(rows.count, "rule")) · \(matching) matching"
     }
 
     /// Distinct source alerts of the configured rules, in rule order.
@@ -892,6 +900,11 @@ public final class RuleEditorModel {
             issues.append(listIssue)
         }
         return issues
+    }
+
+    /// Line under an empty description field: "Shown as “…”" with the summary the card falls back to.
+    public func descriptionPlaceholder(type: RuleType, objects: [[String: String]]) -> String {
+        DisplayText.descriptionPlaceholder(summary: summary(type: type, objects: objects))
     }
 
     /// Human-readable rule text from its objects. One object reads as a sentence ("Wi-Fi network is Home",

@@ -134,16 +134,18 @@ public struct CAComponentGallery: View {
                 HStack(alignment: .top, spacing: CASpacing.l.value) {
                     AppTilesGrid(
                         items: [
-                            AppTileItem(id: 0, title: "Finder", url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")),
-                            AppTileItem(id: 1, title: "Missing App", url: nil),
-                            AppTileItem(id: 2, title: nil, url: nil),
+                            ApplicationTile(id: UUID(), title: "Finder",
+                                            url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")),
+                            ApplicationTile(id: UUID(), title: "Missing App", url: nil),
+                            ApplicationTile(id: UUID(), title: nil, url: nil),
                         ],
                         canRemove: true,
                         onChoose: { _ in },
                         onRemove: { _ in }
                     )
                     .frame(width: 300)
-                    AppTile("Safari", url: URL(fileURLWithPath: "/Applications/Safari.app"), canRemove: false) {}
+                    AppTile(ApplicationTile(id: UUID(), title: "Safari", url: URL(fileURLWithPath: "/Applications/Safari.app")),
+                            canRemove: false) {}
                 }
             }
 

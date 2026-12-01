@@ -28,10 +28,13 @@ public enum CAButtonSize: CaseIterable, Hashable, Sendable {
 public struct CAButtonSpec: Hashable, Sendable {
     public let variant: CAButtonVariant
     public let size: CAButtonSize
+    /// Delete buttons: the label is drawn in the `danger` role while enabled; the variant decides the rest.
+    public let isDestructive: Bool
 
-    public init(variant: CAButtonVariant, size: CAButtonSize) {
+    public init(variant: CAButtonVariant, size: CAButtonSize, destructive: Bool = false) {
         self.variant = variant
         self.size = size
+        isDestructive = destructive
     }
 
     public var background: CAPaint {
@@ -135,7 +138,8 @@ public struct CAButtonSpec: Hashable, Sendable {
     }
 
     public func resolvedForeground(isEnabled: Bool) -> CAPaint {
-        isEnabled ? foreground : disabledForeground
+        guard isEnabled else { return disabledForeground }
+        return isDestructive ? .role(.danger) : foreground
     }
 
     public func resolvedBorder(isEnabled: Bool) -> CAPaint {
@@ -218,7 +222,8 @@ public struct CARingSpec: Hashable, Sendable {
     /// Context row ring in the Contexts pane outline.
     public static let outline = CARingSpec(size: 40, lineWidth: 4)
 
-    public var track: CAPaint { .role(.ringTrack) }
+    /// Unfilled part of every ring and of the rule cards' confidence bar.
+    public static let track: CAPaint = .role(.ringTrack)
 
     /// Confidence clamped to 0...1; NaN counts as 0.
     public static func clamped(_ value: Double) -> Double {

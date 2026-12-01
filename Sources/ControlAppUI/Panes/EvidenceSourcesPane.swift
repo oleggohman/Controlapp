@@ -32,7 +32,7 @@ public struct EvidenceSourcesPaneContent: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Color.ca(.secondaryText))
             ForEach(rows.filter(\.needsAccess)) { row in
-                CAAlertBanner(.warning, title: "\(row.name): \(row.statusText)", message: row.statusDetail,
+                CAAlertBanner(.warning, title: row.bannerTitle, message: row.statusDetail,
                               actionTitle: EvidenceSourcesModel.grantAccessTitle) {
                     NSWorkspace.shared.open(EvidenceSourcesModel.locationServicesSettingsURL)
                 }

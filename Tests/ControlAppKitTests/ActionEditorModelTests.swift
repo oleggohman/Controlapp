@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import ControlAppKit
@@ -379,7 +380,7 @@ struct ActionEditorModelTests {
         #expect(rows.map(\.typeTitle) == ["Open application", "Mute", "Wi-Fi power"])
         #expect(rows.map(\.contextName) == ["Work", "Home", "Home"])
         #expect(rows.map(\.contextColor) == [.purple, .blue, .blue])
-        #expect(rows.map(\.whenText) == ["On arrival", "On departure", "Both"])
+        #expect(rows.map(\.when) == [.arrival, .departure, .both])
         #expect(rows.map(\.delayText) == ["None", "2.5 s", "1 min 30 s"])
         #expect(rows.map(\.enabled) == [true, true, false])
     }
@@ -854,9 +855,35 @@ struct ActionCardTests {
         let leaving = ActionItem(type: .speak, objects: [["text": "Bye"]], contextID: home.id, when: .departure)
         #expect(try row(leaving).accessibilityLabel == "Speak text, “Bye”, Home, On leaving, enabled")
         let both = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, when: .both)
-        #expect(try row(both).accessibilityLabel == "Speak text, “Hi”, Home, Both, enabled")
+        #expect(try row(both).accessibilityLabel == "Speak text, “Hi”, Home, Arrival and leaving, enabled",
+                "the same wording as the trigger badge")
         let invalid = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id, delay: -1)
         #expect(try row(invalid).accessibilityLabel == "Speak text, “Hi”, Home, invalid delay, On arrival, enabled")
+    }
+
+    @Test("one trigger wording for badge, VoiceOver and filters; the editor picker keeps its short labels")
+    func whenTitles() {
+        #expect(ActionWhen.allCases.map(\.title) == ["On arrival", "On leaving", "Arrival and leaving"])
+        #expect(ActionWhen.allCases.map(\.pickerTitle) == ["On arrival", "On departure", "Both"])
+        #expect(ActionTriggerFilter.allCases.map(\.title) == ["Any time", "On arrival", "On leaving"])
+    }
+
+    @Test("the enable switch is labelled with the card title")
+    func enabledSwitchLabel() throws {
+        let action = ActionItem(type: .speak, objects: [["text": "Hi"]], contextID: home.id)
+        #expect(try row(action).enabledSwitchLabel == "Speak text enabled")
+    }
+
+    @Test("an empty description field shows the generated summary as its placeholder")
+    func descriptionPlaceholder() throws {
+        let model = try makeModel([])
+        #expect(model.descriptionPlaceholder(type: .speak, objects: [["text": "Hi"]]) == "Shown as “Say “Hi””")
+    }
+
+    @Test("unknown action types fall back to a symbol that exists")
+    func fallbackSystemImage() {
+        #expect(ActionTypeInfo.fallbackSystemImage == "bolt")
+        #expect(NSImage(systemSymbolName: ActionTypeInfo.fallbackSystemImage, accessibilityDescription: nil) != nil)
     }
 
     // MARK: Application tiles

@@ -111,6 +111,14 @@ struct EvidenceSourcesModelTests {
         #expect(model.rows.filter(\.needsAccess).map(\.id) == [.wifi])
     }
 
+    @Test("the access banner title names the source and its status")
+    func bannerTitle() throws {
+        wifi.status = .unauthorized("Needs Location.")
+        let (_, model) = try makeModel()
+        let row = try #require(model.rows.first { $0.id == .wifi })
+        #expect(row.bannerTitle == "wifi: \(row.statusText)")
+    }
+
     @Test("a disabled source shows as turned off; unauthorized still wins so access can be granted")
     func disabledSource() throws {
         wifi.status = .unauthorized("Needs Location.")

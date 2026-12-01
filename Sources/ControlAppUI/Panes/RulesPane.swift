@@ -83,7 +83,7 @@ public struct RulesPaneContent: View {
                 ForEach(entries.visible) { RingCard(entry: $0) }
             }
             if !entries.overflow.isEmpty {
-                Button("+\(entries.overflow.count) more contexts", action: onShowContexts)
+                Button(entries.overflowButtonTitle, action: onShowContexts)
                     .buttonStyle(.ca(.secondary, size: .small))
                     .help("Show all contexts")
             }
@@ -172,7 +172,7 @@ private struct RuleCard: View {
     private var isFocused: Bool { focus.wrappedValue == row.id }
 
     private var tint: Color {
-        row.matchState == .matching ? row.contextColor.map { Color.caTint($0) } ?? Color.ca(.accent) : Color.ca(.switchOff)
+        row.matchState == .matching ? Color.caTintOrAccent(row.contextColor) : Color.ca(.switchOff)
     }
 
     var body: some View {
@@ -188,7 +188,7 @@ private struct RuleCard: View {
                 Toggle("Enabled", isOn: $enabled)
                     .toggleStyle(.caSwitch)
                     .labelsHidden()
-                    .accessibilityLabel("\(row.title) enabled")
+                    .accessibilityLabel(row.enabledSwitchLabel)
             }
         }
         .cardChrome(enabled: row.enabled, isSelected: isSelected, isFocused: isFocused)
@@ -238,7 +238,7 @@ private struct ConfidenceBar: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.ca(.ringTrack))
+                Capsule().fill(CARingSpec.track.shapeStyle)
                 Capsule().fill(tint).frame(width: proxy.size.width * CARingSpec.clamped(value))
             }
         }
