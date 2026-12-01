@@ -1,0 +1,310 @@
+# ControlApp 1.2.0: "Bold" redesign (direction C), dark and light
+
+## Overview
+- Restyle the whole ControlApp UI to direction C, which the user picked on 2026-12-01 from the mockup canvas https://claude.ai/artifact/1QdhcYpCHawcchNVYTD9je (rows "C dark" and "C light").
+  - Icon rail instead of the dark-blue sidebar.
+  - A confidence ring for each context.
+  - A compact rule list with a status dot, type icon, summary, target context, % and an enabled switch.
+  - App tiles in the rule and action editors.
+  - A menu-bar panel with tappable context rings.
+- **Both themes**: every colour follows the system appearance (Aqua / Dark Aqua). There is no in-app theme switch (YAGNI).
+- **No behaviour changes**:
+  - Config files, engine, rules, actions and Sparkle stay as they are.
+  - Every control that exists today is still reachable.
+  - All 640 existing tests stay green.
+- Release as **1.2.0**: signed, notarized and stapled DMG + zip, through `scripts/release.sh`.
+
+## Context (from discovery)
+- Repo `/Users/oleggohman/Documents/GenAIProjects/Controlapp`, `main` = 4797ae0 (v1.1.0 build 2).
+  - SwiftPM, macOS 15, Swift 6.
+  - Targets: ControlAppKit, ControlAppUI, ControlApp, SnapshotTool, ReleaseTool.
+  - 640 tests (Swift Testing).
+- Design layer today:
+  - `Sources/ControlAppKit/Design/CATokens.swift`: `CAColorToken` palette. Its raw values are **persisted** in config as `ContextItem.iconColor`, so never rename or remove a case. CATokensTests pins the hex values.
+  - Spacing, radius and duration tokens: `CAButtonSpec`.
+  - `Sources/ControlAppUI/DesignSystem/*`: `Color+CA` semantic aliases (`caSurface`, `caBrandSurface`, …), button, toggle and text-field styles, `CACard`, `AppIconView`, `CAComponentGallery`.
+- Views (ControlAppUI):
+  - `MainWindow` + `Sidebar` (`MainPane` enum).
+  - `Panes/*` (General, Contexts, Rules, Actions, EvidenceSources, Advanced).
+  - `Editors/*` (RuleEditor, ActionEditor, ContextEditor, ObjectRowsEditor, ApplicationPicker).
+  - `MenuBar/MenuBarContent` (a `.menu`-style MenuBarExtra in `Sources/ControlApp/ControlAppMain.swift`).
+- Live data:
+  - `ControlAppCoordinator.confidences: [UUID: Double]`.
+  - `settings.minimumConfidence`.
+  - Active and forced contexts.
+  - `MenuBarModel` (force entries, sticky, switching toggle).
+- Visual check: `SnapshotTool [scene…] --appearance light|dark|both --out DIR` renders the registered scenes (gallery, main-window, general, rules, rule-editor, actions, action-editor, sources, …) from `PreviewFixtures`.
+
+## Development Approach
+- **testing approach**: TDD with Swift Testing. Show the failing test (red) before the code that makes it pass (green) for every behaviour or model change. Run tests only as `swift test --no-parallel` (never in parallel).
+- Pure view restyling has no unit test of its own. Its gate is to render the affected SnapshotTool scenes in **both** appearances, look at the PNGs, and compare them with the mockup.
+- Logic a view needs (status text, ring data, filtering, tile lists) lives in Kit view models and is unit-tested.
+- One task section per subagent run. Conventional Commits, author "Oleg Gohman", no Co-Authored-By. Work on a feature branch in a worktree, never on `main`.
+- `swift build`, `swift test`, `codesign` and `git commit` need the sandbox disabled.
+- **CRITICAL: every task MUST include new or updated tests (or, for pure view tasks, the snapshot gate)**.
+- **CRITICAL: all tests must pass before starting the next task**.
+- **CRITICAL: update this plan file when scope changes during implementation**.
+
+## Testing Strategy
+- **unit tests** (Kit only — ControlAppUI has no test target, so every string/state a view shows is built in a Kit model):
+  - `CAThemeTests` (new): roles defined for both appearances; WCAG contrast 4.5:1 text, 3:1 UI/rings.
+  - `CATokensTests`: `contextTint` total over all cases + contrast; raw values unchanged.
+  - `ContextOutlineModelTests`: ring entries derived from `ContextOption`/`ContextOutlineRow` (state, status text, accessibility label, cap/overflow).
+  - `RuleEditorModelTests`: `RuleTypeInfo.systemImage`, `RuleRow.secondaryText`, `filteredRows(query:)`, `headerText`.
+  - `AppVersionTests`: `compactText(info:)`.
+  - `MenuBarModelTests`: ring entries, overflow entries, force via ring, Auto toggle.
+  - `VisibilitySweepTests`: new panel strings.
+  - All existing tests stay unchanged unless a task lists the exact change.
+- **snapshot gate**: `swift run SnapshotTool <scenes> --appearance both --out $TMPDIR/snap`, then view each PNG (no clipping/overflow, correct colours in both themes, no missing controls). Scene names are the ones registered in `Sources/SnapshotTool/main.swift` and listed per task.
+- No e2e UI tests in this project.
+
+## Progress Tracking
+- mark completed items with `[x]` immediately when done
+- add newly discovered tasks with ➕ prefix
+- document issues/blockers with ⚠️ prefix
+- update plan if implementation deviates from original scope
+- keep plan in sync with actual work done
+
+## Solution Overview
+- **Theme layer in Kit (testable)**: `CATheme` defines semantic roles with an explicit light and dark sRGB hex for each. Values are taken from the mockups:
+
+| role | light | dark |
+|---|---|---|
+| windowBackground | #F3F5F8 | #0B0D12 |
+| railBackground | #FFFFFF | #0F1218 |
+| panel | #FFFFFF | #161A23 |
+| panelSunken (editor body, disabled row) | #F8F9FB | #11141B |
+| border | #E3E7ED | #262B38 |
+| separator | #EDF0F4 | #1E2330 |
+| text | #0E1116 | #F2F4F8 |
+| secondaryText | #5B6372 | #A3A9B8 |
+| tertiaryText (disabled) | #8A92A1 | #7D8496 |
+| accent (switch on, active ring, links, focus) | #0D9488 | #2DD4BF |
+| accentText (accent-coloured text) | #0B6B60 | #99F6E4 |
+| accentSoft (selected rail item, active card) | #E3F8F4 | #153B37 |
+| accentSoftBorder | #A7E7DC | #1F5C55 |
+| primaryButton | #14B8A6 | #2DD4BF |
+| onPrimaryButton | #042F2B | #042F2B |
+| ringTrack | #E5E9F0 | #262B38 |
+| warningBackground / warningBorder / warningText | #FFF7E6 / #F2D49B / #5A3D00 | #2A2110 / #5C4513 / #FDE7B0 |
+| warningLink | #8A5300 | #FCD34D |
+| danger | #B42318 | #F87171 |
+| switchOff | #D4DAE3 | #2A303D |
+
+  The implementer may adjust a value only to pass the contrast tests, and must note any change in this plan.
+- **Context tints**: `CAColorToken.contextTint` -> light/dark pair, **total over `CAColorToken.allCases`** (persisted/legacy configs can hold any of the 19 tokens; low-contrast tokens such as white, ghost-gray, dark-blue map to a readable tint). No token renamed; persisted raw values unchanged.
+- **SwiftUI bridge**: `Color.ca(_ role: CATheme.Role)` and `Color.caTint(_ token:)` via `NSColor(name:dynamicProvider:)`. Old aliases are NOT remapped early (that would give white-on-white in the old sidebar); each screen task moves its own views to roles, and Task 13 removes the aliases and every non-swatch `Color(CAColorToken.…)` use.
+- **Shared components** (ControlAppUI/DesignSystem): `ConfidenceRing(value:tint:size:lineWidth:accessibilityLabel:)` (trimmed circle; label string comes from a Kit model), `CASwitchStyle` (34×20), `StatusDot(state:)` (shape differs per state — not colour alone), `IconRailItem`, `AppTile`/`AppTilesGrid`, restyled `CAButtonStyle` (primary teal / secondary / plain), `CATextFieldStyle`, `CACard`.
+- **Ring data — reuse, don't rebuild**: extend `ContextOutlineModel` with `ringEntries(limit:)` derived from the existing `ContextOption.options(for:)` / `ContextOutlineRow` (pre-order, confidence missing -> 0, `isActive`, `isForced`, iconColor, "Work › Office" title). Adds: `state` with precedence `forced` > `active` > `activeParent` (= ancestor of an active context, not itself active) > `aboveThreshold` > `belowThreshold`; rule count = all rules targeting the context (enabled and disabled); status text ("Active now · auto", "Active now · forced", "3 rules · active (parent)", "2 rules · below threshold"); accessibility label ("Office, confidence 97 percent, active"); overflow = remaining entries. One ordering everywhere: pre-order. Main strip shows 6 + "+N" (selects Contexts pane).
+- **Rule list — reuse `RuleEditorModel.rows`**: it already has description-or-summary, type title, context name ("Unknown context"), context colour, confidence text, negate, enabled and `matchState` (`.matching/.notMatching/.unknown/.disabled`, refreshed on ticks). Extend test-first: `RuleTypeInfo.systemImage`, `RuleRow.secondaryText` (type title + " · negated"), `filteredRows(query:)` (case/diacritic-insensitive over description/summary, type title, context name), `headerText` ("6 rules · 4 matching"). No new model, no coordinator change.
+- **Editors — app tiles over the real draft API**: tiles render `RuleDraft.rows`/`rowIDs` (and the action draft equivalent) for app-taking types (rules: running/active app, microphone; actions: open/quit app). A blank row (from `addRow()`, today "Choose application…") renders as an "Add application" placeholder tile that opens `ApplicationPicker` and fills that row via `addApplication(_:to:focusedRow:)`; remove calls `removeRow(at:)` and is disabled when `!canRemoveRow`; per-row issues (`visibleIssues(row:)`) show under the grid naming the app. Other types keep `ObjectRowsEditor`, restyled. Confidence = ring + slider; Negate/Enabled = switch rows with captions. Existing editor-model and bundle-ID tests stay green; new model API only test-first.
+- **Menu bar — window-style panel, no behaviour change**:
+  - Task 12 starts with a spike: `.menuBarExtraStyle(.window)`; close mechanism = the panel's own `NSWindow` captured by a `WindowAccessor` background (`@Environment(\.dismiss)` does not close a window MenuBarExtra); per command order is close panel -> `NSApp.activate()` -> action (Open ControlApp, Check for Updates so Sparkle's dialog is front-most); verify Return/Escape/Tab focus. Findings recorded in this plan before building the panel. If the spike fails, fall back to keeping the `.menu` style and restyle only the label + menu text (record as ⚠️).
+  - Content: CONTEXTS header + "Auto" switch pill (`toggleSwitching`), ring grid of up to 6 `ringEntries` (tap = `force(id)`, exactly like today's Force submenu; tapping the already-forced ring does the same as today — no un-force), "More contexts…" row listing the overflow `forceEntries` when there are more than 6, hint line, "Stick forced contexts" checkbox (existing `stickyTitle`/`stickyCaption` strings unchanged), command rows (Evaluate now, Open ControlApp, Check for Updates…, Quit) with shortcut hints.
+  - Status item: keep `title`/`showsIcon` and `Settings.menuBarDisplay` behaviour; only the glyph changes to a filled dot in a fixed tint (menu bar appearance can differ from the window's).
+
+## Technical Details
+- Contrast helper `CATheme.contrastRatio(_ a: RGB, _ b: RGB) -> Double` uses WCAG 2.x relative luminance. Pairs checked in tests (both appearances):
+  - text, secondaryText and tertiaryText on panel and on windowBackground
+  - accentText on accentSoft and on panel
+  - onPrimaryButton on primaryButton
+  - warningText and warningLink on warningBackground
+  - danger on panel
+  - The 3:1 checks: accent on panel; each context tint on panel and on accentSoft; switchOff on panel.
+  - Tertiary text is used only for disabled content; WCAG exempts disabled controls from the contrast requirement, but the test still requires ≥ 3:1.
+- Ring geometry:
+
+| ring | size | line width |
+|---|---|---|
+| main strip | 52 pt | 6 pt |
+| editor | 58 pt | 6 pt |
+| menu panel | 40 pt | 5 pt |
+
+  The value label is the integer percent (font weight bold).
+- Window: the rail is 76 pt wide with 44×44 hit targets and keeps today's minimum content size. Each rail item has `.help(title)` and `.accessibilityLabel(title)`; arrow-key navigation works through `List`-like focus or `.focusable()`.
+- Motion: ring value changes animate with `.ca(.normal)`. With Reduce Motion on, they don't animate.
+
+## What Goes Where
+- **Implementation Steps** (`[ ]` checkboxes): code, tests, snapshots, docs in this repo.
+- **Post-Completion** (no checkboxes): the user's manual check of the running app in both appearances, release approval, and the Sparkle 1.1.0 → 1.2.0 update check.
+
+## Implementation Steps
+
+### Task 1: Semantic theme roles + contrast checks (Kit)
+
+**Files:**
+- Create: `Sources/ControlAppKit/Design/CATheme.swift`
+- Create: `Tests/ControlAppKitTests/CAThemeTests.swift`
+
+- [ ] write failing tests: every `CATheme.Role` has a light and dark `CARGB`; `contrastRatio` known values (black/white = 21, equal = 1); every pair from Technical Details meets 4.5:1 / 3:1 in both appearances
+- [ ] implement `CATheme` (Role enum, `rgb(for: .light/.dark)` stored as `CARGB`, reusing existing `CARGB` hex parsing; `contrastRatio`) with the table values; note any value changed to pass contrast in this plan
+- [ ] run tests - must pass before next task
+
+### Task 2: Context tints for every token (Kit)
+
+**Files:**
+- Modify: `Sources/ControlAppKit/Design/CATokens.swift`
+- Modify: `Tests/ControlAppKitTests/CATokensTests.swift`
+
+- [ ] write failing tests: `contextTint` defined for every `CAColorToken.allCases`; each tint ≥ 3:1 on `panel` and `accentSoft` in its appearance; existing raw-value test untouched
+- [ ] implement `contextTint` (light/dark pair; low-contrast tokens mapped to readable tints)
+- [ ] run tests - must pass before next task
+
+### Task 3: SwiftUI bridge + new shared components
+
+**Files:**
+- Modify: `Sources/ControlAppUI/DesignSystem/Color+CA.swift` (add `Color.ca(_ role:)`, `Color.caTint(_:)`; old aliases untouched)
+- Modify: `Sources/ControlAppUI/DesignSystem/CAButtonStyle.swift`, `CAToggleStyle.swift`, `CATextFieldStyle.swift`, `CACard.swift`, `CAComponentGallery.swift`
+- Create: `Sources/ControlAppUI/DesignSystem/ConfidenceRing.swift`, `StatusDot.swift`, `AppTile.swift`, `IconRailItem.swift`
+- Modify: `Sources/ControlAppKit/Design/CAButtonSpec.swift`, `Tests/ControlAppKitTests/CAButtonSpecTests.swift` (only if spec values change)
+
+- [ ] if button/toggle spec values change, update `CAButtonSpecTests` first (red), then the spec (green)
+- [ ] restyle buttons, switch, text field, card on theme roles (replace their raw `Color(CAColorToken.…)` uses)
+- [ ] add `ConfidenceRing`, `StatusDot`, `AppTile`/`AppTilesGrid` (placeholder tile, disabled remove), `IconRailItem`; Reduce Motion respected
+- [ ] extend `CAComponentGallery`; render `gallery` light + dark and inspect (judge only the gallery here: screens show new controls on old backgrounds until their own task — do not restyle screens early)
+- [ ] run tests - must pass before next task
+
+### Task 4: Ring entries in ContextOutlineModel (Kit)
+
+**Files:**
+- Modify: `Sources/ControlAppKit/ViewModels/ContextOutlineModel.swift`
+- Modify: `Tests/ControlAppKitTests/ContextOutlineModelTests.swift`
+
+- [ ] write failing tests: `ringEntries(limit:)` pre-order; state precedence forced > active > activeParent > above/below threshold; rule count (all rules targeting the context); status texts; accessibility labels; `limit` + overflow entries
+- [ ] implement as a thin derivation over `ContextOption.options(for:)` / `ContextOutlineRow`
+- [ ] write tests for empty states (no contexts; no rules; missing confidence -> 0; multiple active contexts)
+- [ ] run tests - must pass before next task
+
+### Task 5: Rule list additions in RuleEditorModel (Kit)
+
+**Files:**
+- Modify: `Sources/ControlAppKit/ViewModels/RuleEditorModel.swift`
+- Modify: `Tests/ControlAppKitTests/RuleEditorModelTests.swift`
+
+- [ ] write failing tests: `RuleTypeInfo.systemImage` for every type; `RuleRow.secondaryText` ("Wi-Fi network", "Power source · negated"); `filteredRows(query:)` case/diacritic-insensitive over description/summary, type title, context name; `headerText` ("6 rules · 4 matching", "1 rule · 0 matching")
+- [ ] implement
+- [ ] write tests for empty list, blank query (= all rows), no hits
+- [ ] run tests - must pass before next task
+
+### Task 6: Icon rail + window chrome
+
+**Files:**
+- Modify: `Sources/ControlAppUI/Sidebar.swift` (becomes the icon rail; `MainPane` unchanged), `Sources/ControlAppUI/MainWindow.swift`, `Sources/ControlAppUI/Panes/PaneContainer.swift`
+- Modify: `Sources/ControlAppKit/Release/AppVersion.swift`, `Tests/ControlAppKitTests/AppVersionTests.swift`, `Sources/ControlAppUI/PreviewFixtures.swift`, `Sources/ControlApp/ControlAppMain.swift` (pass compact text)
+
+- [ ] write failing `AppVersionTests` for `compactText(info:)` ("v1.2.0\n(3)" style two lines; "Dev" when unbundled); `displayText` unchanged; implement
+- [ ] 76 pt rail: SF Symbols, selected item `accentSoft` + `accentSoftBorder`, `.help` + accessibility labels, arrow up/down changes pane, compact version at bottom
+- [ ] active contexts (shown in the old sidebar bottom) move to the pane header area of every pane as a status chip; text from a Kit helper `ContextOutlineModel.activeSummary` written test-first in `ContextOutlineModelTests`: one active "Office · auto" / "Office · forced", several "Work, Office · auto", none "No context" (matches `MenuBarModel.title`)
+- [ ] pane container: `windowBackground`, bold title + subtitle
+- [ ] render `main-window` light + dark and inspect
+- [ ] run tests - must pass before next task
+
+### Task 7: Rules pane
+
+**Files:**
+- Modify: `Sources/ControlAppUI/Panes/RulesPane.swift`
+
+- [ ] wiring: `RulesPaneContent` gains a `ContextOutlineModel` and an `onShowContexts` closure (MainWindow sets the selected pane); update the `rules` scene in `Sources/SnapshotTool/main.swift` accordingly
+- [ ] header: title, `headerText`, search field bound to `filteredRows(query:)`, "New rule" primary button
+- [ ] ring strip from `ringEntries(limit: 6)` + "+N" button selecting Contexts
+- [ ] Location warning banner in warning roles (condition/actions unchanged)
+- [ ] compact rows: status dot, type icon, primary/secondary text, → context in tint, %, enabled switch; double-click / Return edits; Delete key removes (with today's confirmation); context menu keeps Edit, Negate, Remove (negate also stays in the editor)
+- [ ] render `rules` + `main-window` light + dark; inspect against the mockup
+- [ ] run tests - must pass before next task
+
+### Task 8: Rule editor
+
+**Files:**
+- Modify: `Sources/ControlAppUI/Editors/RuleEditor.swift`, `Sources/ControlAppUI/Editors/ObjectRowsEditor.swift`
+
+- [ ] header: type icon tile, title, "Edit rule"/"New rule", live match badge from `matchState`
+- [ ] app-taking types: `AppTilesGrid` over draft rows (blank row = placeholder tile; remove disabled when `!canRemoveRow`; issues under the grid); preset button "All video-call apps" for microphone; other types: restyled `ObjectRowsEditor`
+- [ ] POINTS TO / EVIDENCE pickers, ring + slider, Negate/Enabled switch rows with captions, description, footer (Delete rule for existing, Cancel, Save)
+- [ ] `RuleEditorModelTests`, `BundleIDVisibilityTests` stay green; any new model API test-first
+- [ ] render `rule-editor`, `rule-editor-wifi`, `rule-editor-wifi-many`, `rule-editor-time`, `rule-editor-microphone`, `rule-editor-microphone-two` light + dark; inspect
+- [ ] run tests - must pass before next task
+
+### Task 9: Actions pane + action editor
+
+**Files:**
+- Modify: `Sources/ControlAppUI/Panes/ActionsPane.swift`, `Sources/ControlAppUI/Editors/ActionEditor.swift`
+
+- [ ] actions list in the compact row style (icon, summary, context + arrive/leave, delay, enabled switch); existing edit/remove paths kept
+- [ ] open/quit app actions use `AppTilesGrid` with the same blank-row/remove/issue rules; other types restyled fields
+- [ ] `ActionEditorModelTests`, `BundleIDVisibilityTests` stay green; new model API test-first
+- [ ] render `actions`, `action-editor`, `action-editor-new`, `action-editor-script` light + dark; inspect
+- [ ] run tests - must pass before next task
+
+### Task 10: Contexts pane + context editor
+
+**Files:**
+- Modify: `Sources/ControlAppUI/Panes/ContextsPane.swift`, `Sources/ControlAppUI/Editors/ContextEditor.swift`
+
+- [ ] confidence bars -> small rings (context tint) in the tree; threshold text kept
+- [ ] restyle rows, drag-and-drop affordances, add/remove; colour picker swatches use `contextTint`
+- [ ] `ContextOutlineModelTests` stay green
+- [ ] render `contexts`, `context-editor` light + dark; inspect
+- [ ] run tests - must pass before next task
+
+### Task 11: General, Evidence Sources, Advanced panes + application picker
+
+**Files:**
+- Modify: `Sources/ControlAppUI/Panes/GeneralPane.swift`, `EvidenceSourcesPane.swift`, `AdvancedPane.swift`, `Sources/ControlAppUI/Editors/ApplicationPicker.swift`
+
+- [ ] settings cards (panel + border, switch rows with captions); Updates section incl. "Check Now" icon + label
+- [ ] Evidence Sources rows + permission banners in warning roles; Advanced event log panel with monospaced timestamps
+- [ ] application picker restyled (search + icon rows)
+- [ ] pane model tests stay green
+- [ ] render `general`, `general-check-enabled`, `sources`, `advanced`, `application-picker`, `application-picker-empty` light + dark; inspect
+- [ ] run tests - must pass before next task
+
+### Task 12: Menu-bar panel
+
+**Files:**
+- Create: `Sources/ControlAppUI/MenuBar/MenuBarPanel.swift`, `Sources/ControlAppUI/MenuBar/WindowAccessor.swift`
+- Modify: `Sources/ControlAppUI/MenuBar/MenuBarContent.swift` (status label only; `MenuBarPreview` removed), `Sources/ControlApp/ControlAppMain.swift`, `Sources/SnapshotTool/main.swift` (`menu-bar` scene renders `MenuBarPanel`)
+- Modify: `Sources/ControlAppKit/ViewModels/MenuBarModel.swift`, `Tests/ControlAppKitTests/MenuBarModelTests.swift`, `Tests/ControlAppKitTests/VisibilitySweepTests.swift`
+
+- [ ] spike: window-style MenuBarExtra, close via captured `NSWindow`, order close -> activate -> action for Open ControlApp and Check for Updates, Return/Escape/Tab focus; record findings here. Fallback (⚠️ if the spike fails): keep `.menu` style with the existing Force submenu and `MenuBarPreview` (restyled); skip overflow row, panel and scene repurposing; only the status glyph changes
+- [ ] write failing `MenuBarModelTests`: `ringEntries` (≤ 6), `overflowEntries` = remaining contexts, ring tap calls `force(id)` (same as today), Auto pill reflects/toggles switching; existing `title`/`showsIcon`/`stickyTitle` tests unchanged
+- [ ] implement model: `ringEntries` delegate to `ContextOutlineModel(coordinator:).ringEntries(limit: 6)` (one source of ring state/labels); `overflowEntries` derive from existing `forceEntries`; add new panel strings ("Auto", hint line, "More contexts…") to `VisibilitySweepTests`
+- [ ] build `MenuBarPanel` (rings, More contexts…, Stick forced contexts, commands with shortcut hints); status glyph = fixed-tint dot, `menuBarDisplay` honoured
+- [ ] render `menu-bar` light + dark; inspect
+- [ ] run tests - must pass before next task
+
+### Task 13: Remove leftovers + audits
+
+**Files:**
+- Modify: `Sources/ControlAppUI/DesignSystem/Color+CA.swift`, `Sources/SnapshotTool/main.swift` (scene backgrounds use `caSecondarySurface`), any file still using old aliases
+
+- [ ] remove old aliases (`caSurface`, `caSecondarySurface`, `caBrandSurface`, `caText`, `caSecondaryText`, `caCaption`, `caBorder`, `caDangerText`); `git grep` for each is empty
+- [ ] `git grep 'Color(CAColorToken\.'`: every hit is a context swatch/tint, `AppIconView` (fixed brand icon) or the theme bridge
+- [ ] keep all `CAColorToken` cases (persisted)
+- [ ] render ALL scenes light + dark; fix clipping/overflow/wrong-theme colours
+- [ ] run tests - must pass before next task
+
+### Task 14: Verify acceptance criteria
+- [ ] every screen in the Overview restyled; both appearances follow the system setting with no restart
+- [ ] all existing controls reachable (rule/action/context CRUD, negate, force any context, sticky, switching, evaluate, updates, quit)
+- [ ] full suite `swift test --no-parallel` green (≥ 640 + new)
+- [ ] `swift build -c release` with no new warnings
+- [ ] full snapshot set both appearances reviewed
+
+### Task 15: [Final] Update documentation
+- [ ] README: describe the new look (light + dark) if README shows UI
+- [ ] add `docs/DESIGN.md` (no CLAUDE.md in repo): `CATheme` roles, contrast tests, context tints, snapshot gate as the UI-work pattern
+- [ ] move this plan and `docs/plans/20261201-controlapp-1-1-0.md` to `docs/plans/completed/`
+
+## Post-Completion
+*Items requiring manual intervention or external systems - no checkboxes, informational only*
+
+**Manual verification**:
+- The user runs the new build and switches System Settings ▸ Appearance between Light and Dark while the main window and menu panel are open.
+- Keyboard-only pass: rail, rule list, editor, menu panel.
+- VoiceOver spot check: rings, status dots, tiles.
+
+**Release** (after the user approves the tested build):
+- `scripts/bump-version.sh 1.2.0`, then `scripts/release.sh` with release notes.
+- The release produces a signed, notarized and stapled DMG + zip and a GitHub release with both assets; the appcast gets a 1.2.0 item.
+- Trivy after merge to `main`.
+- User checks that the installed 1.1.0 offers 1.2.0 through Sparkle.
