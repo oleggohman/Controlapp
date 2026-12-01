@@ -19,8 +19,8 @@ Always take colours from `Color.ca(.role)` or `Color.caTint(token)`. Do not use 
 
 ## Theme roles (`CATheme.Role`)
 
-Values are sRGB hex. The three marked with a warning sign were adjusted from the first mockup values
-to pass the contrast tests (see below).
+Values are sRGB hex. The three marked "(adjusted)" were changed from the first mockup values to pass
+the contrast tests (see below).
 
 | Role | Light | Dark | Used for |
 |---|---|---|---|
@@ -49,15 +49,15 @@ to pass the contrast tests (see below).
 
 ## Contrast tests
 
-`Tests/ControlAppKitTests/CAThemeTests.swift` fails the build when a role changes in a way that hurts
-readability. It checks that all 22 roles exist in both appearances, that the table values above match,
-and WCAG 2.x contrast (`CATheme.contrastRatio`) in light and dark:
+`Tests/ControlAppKitTests/CAThemeTests.swift` fails the test suite when a role changes in a way that
+hurts readability. It checks that all 22 roles exist, that every role's light and dark value matches the
+table above, and WCAG 2.x contrast (`CATheme.contrastRatio`) in light and dark:
 
-- 4.5:1 for text: `text` and `secondaryText` on `panel` and `windowBackground`; `accentText` on
-  `accentSoft` and `panel`; `onPrimaryButton` on `primaryButton`; `warningText` and `warningLink` on
+- 4.5:1 for text: `text` and `secondaryText` on `panel` and `windowBackground`; `text` on `accentSoft`
+  (checked option card); `accentText` on `accentSoft` and `panel`; `onPrimaryButton` on `primaryButton`; `warningText` and `warningLink` on
   `warningBackground`; `danger` on `panel`.
-- 3:1 for non-text UI and disabled text: `accent` and `switchOff` on `panel`; `tertiaryText` on `panel`
-  and `windowBackground`.
+- 3:1 for non-text UI and disabled text: `accent` and `switchOff` on `panel`; `tertiaryText` on `panel`,
+  `windowBackground` and `panelSunken` (disabled button).
 
 Change a value only to pass a test, and note it here and in the plan. `CATokensTests` adds the
 context-tint checks below, the pinned palette hex values, and the stable raw values.
@@ -69,7 +69,8 @@ configuration (`ContextItem.iconColor`): never rename, remove or re-spell a case
 configurations still decode through them.
 
 Views must not paint a token directly. Use `CAColorToken.contextTint(for:)` (via `Color.caTint`), which
-is total over all cases and returns a light/dark pair that is readable on `panel` and `accentSoft`:
+is total over all cases and returns the tint for the given appearance (`Color.caTint` resolves it per
+appearance), readable on `panel` and `accentSoft`:
 pale tokens (white, ghost gray) are darkened in light mode, dark tokens (black, dark blue) lightened in
 dark mode, and readable ones keep their palette colour. `CATokensTests` enforces at least 3:1 for every
 token in both appearances and pins which tokens are remapped. The raw palette (`rgb`) is kept for
@@ -83,11 +84,12 @@ the fixed brand icon.
 | `StatusDot` | rule match state (matching, not matching, unknown, disabled); the shape differs per state, so state is never colour alone |
 | `AppTile`, `AppAddTile`, `AppTilesGrid` | application tiles (icon + name, remove badge) and the "Add application" placeholder; the grid renders the editor draft rows |
 | `Chip` | small rounded label, optional SF Symbol and tint (object chips, badges) |
-| `IconRailItem` | 44 x 44 pt rail button with `.help` and accessibility label; selected = `accentSoft` |
+| `IconRailItem` | 44 x 44 pt rail button with `.help` and accessibility label; selected = `accentSoft`; `showsFocus` adds the 2 pt accent outline of a focused rail |
+| `SegmentedFilter` | pill-shaped segmented control on `panel` (Actions filters, General "Menu bar shows"); each segment is a button with the selected trait |
 | `CAMenuField` | labelled popup (menu) field used for context and evidence pickers |
 | `cardChrome(enabled:isSelected:isFocused:)` | view modifier for rule and action cards: panel fill (`panelSunken` and a dashed border when disabled), 1 pt accent outline when selected, 2 pt when focused |
 | `CACard`, `CAAlertBanner` | settings card and warning banner (warning roles) |
-| `CAButtonStyle` | variants primary (teal), secondary and plain; `destructive: true` draws the label in `danger` (Delete, Remove) |
+| `CAButtonStyle` | variants `primary` (teal), `secondary`, `inverted`, `invertedTransparent`, `transparent` and `link`; `destructive: true` draws the label in `danger` (Delete, Remove) |
 | `CASwitchToggleStyle` | 34 x 20 pt switch; geometry and colours in `CASwitchSpec`; `CAOptionCardToggleStyle` for option cards |
 | `CATextFieldStyle` | text fields on `panel` |
 
@@ -112,9 +114,11 @@ the fixed brand icon.
 
 - **No bundle IDs in the UI.** Applications are shown by name (and icon); bundle IDs exist only in the
   configuration files.
-- **Kit models own all user-visible strings.** Because the UI has no tests, every string a view shows
-  (titles, status and caption text, accessibility labels, empty states) comes from a Kit model so
-  `VisibilitySweepTests` and the model tests can check it. A view only lays text out.
+- **Kit models own derived, status and accessibility strings.** Because the UI has no tests, every
+  string built from data (titles, status and caption text, chips, accessibility labels) comes from a
+  Kit model so `VisibilitySweepTests` and the model tests can check it. Fixed literals (button titles,
+  alert and empty-state wording such as "Evaluate now" or "No contexts") may stay in the view; a view
+  never composes text from model data itself.
 - No colour outside the theme roles and context tints; no new `CAColorToken` raw values without a
   migration plan.
 - State is never conveyed by colour alone (shape, text or icon as well), and every icon-only control

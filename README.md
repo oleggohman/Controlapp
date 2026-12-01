@@ -44,8 +44,9 @@ context.
 </picture>
 
 The images are rendered from the code by `SnapshotTool`; regenerate them after a UI change with
-`scripts/readme-screenshots.sh` (it writes `docs/images/<scene>-<light|dark>.png`, each at most
-about 250 KB). The look is described in [docs/DESIGN.md](docs/DESIGN.md).
+`scripts/readme-screenshots.sh [X.Y.Z]` (it writes `docs/images/<scene>-<light|dark>.png`, each at most
+about 250 KB and the same size in both appearances; the rail shows "vX.Y.Z", by default the version in
+`Resources/Info.plist`). The look is described in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Install and updates
 
@@ -56,7 +57,7 @@ Each release on GitHub has two downloads built from the same signed, notarized a
 
 ControlApp checks for updates once a day when "Check for updates automatically" is on (General ▸
 Updates), and asks before installing unless "Install updates automatically" is on. "Check Now" in
-General ▸ Updates and "Check for Updates…" in the menu-bar menu check straight away. How releases are
+General ▸ Updates and "Check for Updates…" in the menu-bar panel check straight away. How releases are
 built and published is described in [docs/RELEASING.md](docs/RELEASING.md).
 
 Going back from 1.1.0 to 1.0.0 is possible, but once 1.0.0 saves the configuration it keeps only the
@@ -93,9 +94,9 @@ scenes into `docs/images/`.
 - **Automation (Apple Events)**: requested the first time an AppleScript action controls another app.
   The Pause music action asks once per player (Music, Spotify) the first time it pauses that app. Its
   script is given up on after 10 s, and the consent prompt can stay open longer than that, so the first
-  run may fail. To grant access beforehand, run the action with "Test action" in the Actions pane while
-  the player is open, once per player: Test action skips players that are not running and still reports
-  success, so it brings up no prompt for them.
+  run may fail. To grant access beforehand, run the action with "Test action" (the action card's context
+  menu in the Actions pane, or the action editor) while the player is open, once per player: Test action
+  skips players that are not running and still reports success, so it brings up no prompt for them.
 - **Microphone**: none. The Microphone source reads which processes capture audio input from CoreAudio
   and needs no permission prompt.
 - **Notifications**: used for "Switched to …" and "ControlApp x.y.z is available" notices
@@ -290,7 +291,15 @@ is listed by its apps, e.g. "Open Zoom, Slack +1".
 
 Every action also has when (arrival, departure, both), delay (0–3600 s in the editor; a hand-edited
 file may go up to 86400 s), enabled and a description.
-The Actions pane can run an action straight away with "Test action".
+"Test action" (in the action card's context menu or in the action editor) runs an action straight away.
+
+### Working with rules and actions
+
+Rules and actions are shown as cards. Click a card to select it; double-click it or press Return to
+edit it. Press Delete, or choose "Remove…" from the card's context menu, to remove it (ControlApp asks
+for confirmation first). The switch on each card enables or disables it. The context menu also has
+"Negate" for a rule and "Test action" for an action; both are in the editors too. A card's title is the
+description you wrote, or the rule or action type when there is none.
 
 ## Not implemented yet
 

@@ -414,6 +414,7 @@ Notes (Task 14):
 
 Notes (Task 15):
 - Decisions: README images are shown at fixed `width` (620/340/300 px) while the files stay at their rendered size (the script only downscales above 250 KB, so light/dark of one scene can differ in pixel size). `main-window-rules` is cropped at 900 pt by design (last card cut off). Version label in the README now describes the rail ("vX.Y.Z" over "(build)", "Dev").
+- Review phase 1 fixes: the script now scales each light/dark pair to the same width, takes an optional `X.Y.Z` (default `Resources/Info.plist`) and passes `SNAPSHOT_VERSION_TEXT="vX.Y.Z"` so the rail shows the release version instead of the fixture's; `main-window-rules` is 1000 pt tall so every card is whole. Rule cards show the user's description as title (type title underneath), chips are cut to one line of 40 characters, all-day time ranges read "Weekends · all day"; editor app tiles come from `applicationTiles(in:)` in both Kit editor models; new scene `main-window-switching-off`.
 
 ## Post-Completion
 *Items requiring manual intervention or external systems - no checkboxes, informational only*
