@@ -8,8 +8,44 @@ which are arranged in a tree. When a context wins, ControlApp switches to it and
 and arrival **actions** along the way through the tree.
 
 The app has its own icon (Finder, Dock, notifications and the update dialog), and the main window
-shows the running version in the lower-left corner of the sidebar ("Version x.y.z (build)", or
-"Development build" when run with `swift run`).
+shows the running version at the bottom of the icon rail on the left ("vX.Y.Z" over "(build)", or
+"Dev" when run with `swift run`).
+
+## Screenshots
+
+ControlApp follows the system appearance: the same window is shown in light and dark below (your
+browser picks the matching image). Every context has a confidence ring, rules and actions are cards
+with a status badge and an enable switch, and the menu-bar panel lets you tap a ring to force a
+context.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-window-rules-dark.png">
+  <img alt="Main window on the Rules pane: icon rail on the left, a strip of confidence rings for Home, Work and Office, and rule cards with match status, context, confidence bar and enable switch" src="docs/images/main-window-rules-light.png" width="620">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-window-actions-dark.png">
+  <img alt="Main window on the Actions pane: action cards with arrival or leaving badge, target context, delay and enable switch, plus filters by context and timing" src="docs/images/main-window-actions-light.png" width="620">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/rule-editor-microphone-dark.png">
+  <img alt="Rule editor for Microphone in use: application tiles for zoom.us, Slack and FaceTime, context and evidence menus, a confidence ring with slider, and Negate and Enabled switches" src="docs/images/rule-editor-microphone-light.png" width="340">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/contexts-dark.png">
+  <img alt="Contexts pane: a tree of Home, Work and the nested Office, each with a confidence ring and a status such as active now, forced or below threshold" src="docs/images/contexts-light.png" width="620">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-bar-dark.png">
+  <img alt="Menu-bar panel: Auto pill, a tappable ring for each context, Stick forced contexts switch, and the Evaluate now, Open ControlApp, Check for Updates and Quit commands" src="docs/images/menu-bar-light.png" width="300">
+</picture>
+
+The images are rendered from the code by `SnapshotTool`; regenerate them after a UI change with
+`scripts/readme-screenshots.sh` (it writes `docs/images/<scene>-<light|dark>.png`, each at most
+about 250 KB). The look is described in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Install and updates
 
@@ -46,7 +82,8 @@ swift run SnapshotTool           # render every pane to build/snapshots/<scene>-
 ```
 
 `SnapshotTool` accepts scene names, `--appearance light|dark|both` and `--out DIR`. It renders
-offscreen and needs no window server permissions.
+offscreen and needs no window server permissions. `scripts/readme-screenshots.sh` renders the README
+scenes into `docs/images/`.
 
 ## Permissions
 
@@ -96,8 +133,8 @@ SwiftPM package with four targets:
 
 | Target | Kind | Contents |
 |---|---|---|
-| `ControlAppKit` | library | models, context tree, engines, config store, evidence sources, actions, coordinator, view models, design tokens |
-| `ControlAppUI` | library | ControlApp SwiftUI components, main window, sidebar, panes, editors, menu-bar content |
+| `ControlAppKit` | library | models, context tree, engines, config store, evidence sources, actions, coordinator, view models, design tokens and theme roles |
+| `ControlAppUI` | library | ControlApp SwiftUI components, main window, icon rail, panes, editors, menu-bar content |
 | `ControlApp` | executable | `@main` app: `MenuBarExtra` + `Window(id: "main")`, `AppDelegate` owning the coordinator |
 | `SnapshotTool` | executable | headless PNG renderer for the UI (offscreen `NSHostingView` + `cacheDisplay`) |
 

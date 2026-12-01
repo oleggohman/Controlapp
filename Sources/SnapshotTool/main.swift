@@ -39,6 +39,18 @@ enum SceneRegistry {
                 .frame(width: 1040, height: 900)
             )
         }),
+        ("main-window-actions", {
+            AnyView(
+                MainWindow(
+                    coordinator: PreviewFixtures.makeCoordinator(),
+                    loginItems: PreviewFixtures.makeLoginItemService(),
+                    updates: PreviewFixtures.makeUpdatesModel(),
+                    selection: .actions,
+                    versionText: PreviewFixtures.versionText
+                )
+                .frame(width: 1040, height: 900)
+            )
+        }),
         ("general", {
             let model = GeneralSettingsModel(
                 coordinator: PreviewFixtures.makeCoordinator(),
