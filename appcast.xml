@@ -6,6 +6,20 @@
         <description>Sparkle update feed for ControlApp</description>
         <language>en</language>
         <item>
+            <title>1.2.1</title>
+            <pubDate>Tue, 01 Dec 2026 19:43:48 +0200</pubDate>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>1.2.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[## ControlApp 1.2.1
+
+### Changed
+- **Rule editor layout.** "Points to" and "Evidence" now open the rule editor, with the Description right below them. The rule's items, suggestions, confidence and switches follow in the same order as before.
+]]></description>
+            <enclosure url="https://github.com/oleggohman/Controlapp/releases/download/v1.2.1/ControlApp-1.2.1.zip" length="3603795" type="application/octet-stream" sparkle:edSignature="jI8JNUJAwWlA+TfI8bk/mmX/cNYlg8ZvkHwwGjPAjjIiJ6WnfvcxRUoMokFaNZP6gtVOHB3mJEVpa0uh8BEBBw=="/>
+        </item>
+        <item>
             <title>1.2.0</title>
             <pubDate>Tue, 01 Dec 2026 12:11:19 +0200</pubDate>
             <sparkle:version>3</sparkle:version>
