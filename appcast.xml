@@ -6,6 +6,21 @@
         <description>Sparkle update feed for ControlApp</description>
         <language>en</language>
         <item>
+            <title>1.2.3</title>
+            <pubDate>Wed, 09 Dec 2026 19:09:55 +0200</pubDate>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[**Improvements**
+- ignore graphify-out 8d08eff
+
+**Bug Fixes**
+- confirm microphone triggers without waiting for the timer 033f289
+]]></description>
+            <enclosure url="https://github.com/oleggohman/Controlapp/releases/download/v1.2.3/ControlApp-1.2.3.zip" length="3605812" type="application/octet-stream" sparkle:edSignature="N73UlEM/TagnR2lYeRxVuq12X7QvyULLzwwPVolYQnQYzfeAmllNOsQj4h/gF6G9bZI0eFVM07wvYncu7iwDBw=="/>
+        </item>
+        <item>
             <title>1.2.2</title>
             <pubDate>Tue, 01 Dec 2026 20:11:55 +0200</pubDate>
             <sparkle:version>5</sparkle:version>
