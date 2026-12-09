@@ -105,6 +105,12 @@ public final class ControlAppCoordinator {
     @ObservationIgnored private var pendingEditHolders: [WeakPendingEdits] = []
     @ObservationIgnored private var isTicking = false
     @ObservationIgnored private var tickRequested = false
+    /// True while a short follow-up tick is scheduled to confirm a smoothing candidate. Coalesces
+    /// microphone trigger bursts so they cannot stack follow-ups.
+    @ObservationIgnored private var triggerConfirmationPending = false
+    /// True when a microphone trigger arrived during a tick and was folded into it (see `tickRequested`).
+    /// The tick that absorbed it schedules the follow-up on the trigger's behalf.
+    @ObservationIgnored private var microphoneTriggerCoalesced = false
 
     /// Loads the configuration from `store`. Load problems are written to the event log. On first launch
     /// (no usable settings file) every registered source is enabled and the settings are saved.
@@ -214,8 +220,8 @@ public final class ControlAppCoordinator {
             }
         }
         registry.start(enabledSources: settings.enabledSources)
-        triggers.start { [weak self] _ in
-            await self?.tick()
+        triggers.start { [weak self] event in
+            await self?.tick(triggeredBy: event)
         }
         startTimer()
         await tick()
@@ -226,6 +232,8 @@ public final class ControlAppCoordinator {
         isRunning = false
         triggers.stop()
         timer.stop()
+        triggerConfirmationPending = false
+        microphoneTriggerCoalesced = false
         registry.stopAll()
     }
 
@@ -246,8 +254,24 @@ public final class ControlAppCoordinator {
     /// Refreshes sources, recomputes confidences and switches contexts when the switching engine says so.
     /// A tick requested while one is in progress runs once the current one finishes.
     public func tick() async {
+        await tick(triggeredBy: nil)
+    }
+
+    /// Delay before the follow-up tick that confirms a smoothing candidate seen on a microphone trigger tick.
+    static let smoothingConfirmationDelay: TimeInterval = 0.2
+
+    /// A system trigger runs the same evaluation as a timer tick. With smoothing on, one evaluation only
+    /// records a candidate; waiting for the next timer tick would delay the switch by up to
+    /// `updateInterval`. So a microphone trigger that leaves a smoothing candidate pending schedules one
+    /// short follow-up tick instead, also when it arrived during another tick and was folded into it.
+    /// Other triggers (app activation fires all the time), timer ticks and the follow-up itself never
+    /// schedule one: their candidates are confirmed by the next tick, whatever causes it.
+    private func tick(triggeredBy event: TriggerEvent?) async {
         guard !isTicking else {
             tickRequested = true
+            if event == .microphoneChange {
+                microphoneTriggerCoalesced = true
+            }
             return
         }
         isTicking = true
@@ -256,6 +280,12 @@ public final class ControlAppCoordinator {
             tickRequested = false
             await evaluate()
         } while tickRequested
+        let coalesced = microphoneTriggerCoalesced
+        microphoneTriggerCoalesced = false
+        guard event == .microphoneChange || coalesced, settings.switchSmoothing, !isSticky,
+              !switching.pendingActivate.isEmpty || !switching.pendingDeactivate.isEmpty
+        else { return }
+        scheduleTriggerConfirmation()
     }
 
     private func evaluate() async {
@@ -266,6 +296,19 @@ public final class ControlAppCoordinator {
         guard decision.changed else { return }
         forcedContextIDs = []
         transition(to: decision.newActive, reason: "Switched to")
+    }
+
+    /// Runs the second smoothing evaluation after a short delay. At most one is scheduled at a time.
+    private func scheduleTriggerConfirmation() {
+        guard !triggerConfirmationPending else { return }
+        triggerConfirmationPending = true
+        scheduler.schedule(after: Self.smoothingConfirmationDelay) { [weak self] in
+            guard let self else { return }
+            self.triggerConfirmationPending = false
+            // stop() cannot cancel a scheduled job, so a follow-up that outlives it does nothing.
+            guard self.isRunning else { return }
+            await self.tick()
+        }
     }
 
     private func startTimer() {
