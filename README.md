@@ -157,9 +157,11 @@ evidence sources (SourceRegistry.refresh)
 
 Ticks come from a timer (`updateInterval`, default 10 s). They also run straight away on wake, on a
 network or Wi-Fi change, when an app launches, quits or becomes active, and when the set of processes
-capturing microphone input changes. With smoothing on, a switch to another context needs a second
-evaluation, at the latest the next timer tick (up to one `updateInterval`); falling back to the default
-context is immediate.
+capturing microphone input changes. With smoothing on, a microphone trigger that leaves a change
+awaiting confirmation schedules one follow-up evaluation after 0.2 s, so that switch does not wait for
+the next timer tick. A change first seen on a timer tick or on another trigger is still confirmed by the
+next evaluation, at the latest the next timer tick (up to one `updateInterval`); falling back to the
+default context is immediate.
 
 **Confidence.** A rule holds one or more items (Wi-Fi networks, time ranges, applications, …) and
 matches when ANY of them matches. If none matches but the source cannot tell for at least one of them

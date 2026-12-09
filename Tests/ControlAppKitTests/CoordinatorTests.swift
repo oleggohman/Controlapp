@@ -29,6 +29,44 @@ final class KeyedSource: EvidenceSource {
     }
 }
 
+/// Matches rules whose `key` parameter was in `matchingKeys` when the last refresh began, like a source
+/// that reads the environment at the start of a slow refresh. With `holdNextRefresh` the next refresh
+/// does not return until `release()`.
+@MainActor
+final class GatedSource: EvidenceSource {
+    nonisolated static let ruleType: RuleType = "gated"
+
+    let id: SourceID = "gated"
+    let name = "Gated"
+    let ruleTypes: [RuleType] = [GatedSource.ruleType]
+    var status: SourceStatus = .ok
+    var matchingKeys: Set<String> = []
+    var holdNextRefresh = false
+    private var snapshot: Set<String> = []
+    private var gate: CheckedContinuation<Void, Never>?
+
+    /// True while a refresh waits for `release()`.
+    var isHolding: Bool { gate != nil }
+
+    func refresh() async {
+        snapshot = matchingKeys
+        guard holdNextRefresh else { return }
+        holdNextRefresh = false
+        await withCheckedContinuation { gate = $0 }
+    }
+
+    /// Lets the held refresh return.
+    func release() {
+        gate?.resume()
+        gate = nil
+    }
+
+    func matches(object: [String: String], type: RuleType) -> Bool? {
+        guard let key = object["key"] else { return nil }
+        return snapshot.contains(key)
+    }
+}
+
 /// Records the `name` parameter of every performed action; fails when `fail` is set. With `slow` it
 /// records "<name>:start", waits briefly and only then records the name. With `hang` it records
 /// "<name>:start" and does not return until `releaseHung()`. `limit` is reported as the handler's own
@@ -209,6 +247,8 @@ final class CoordinatorHarness {
     let actionTimeout: TimeInterval
     /// Registered after `handler` (real handlers wired to fakes).
     let extraHandlers: [any ActionHandler]
+    /// Registered after `source` and `contextSource`.
+    let extraSources: [any EvidenceSource]
     private(set) var coordinator: ControlAppCoordinator!
 
     var store: ConfigStore { ConfigStore(directory: directory) }
@@ -217,11 +257,13 @@ final class CoordinatorHarness {
     init(
         configuration: Configuration? = nil, notifier: RecordingNotifier? = nil,
         actionTimeout: TimeInterval = ControlAppCoordinator.defaultActionTimeout,
-        extraHandlers: [any ActionHandler] = []
+        extraHandlers: [any ActionHandler] = [],
+        extraSources: [any EvidenceSource] = []
     ) throws {
         self.notifier = notifier
         self.actionTimeout = actionTimeout
         self.extraHandlers = extraHandlers
+        self.extraSources = extraSources
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("CoordinatorTests-\(UUID().uuidString)", isDirectory: true)
         if let configuration {
@@ -233,7 +275,7 @@ final class CoordinatorHarness {
     func makeCoordinator() {
         coordinator = ControlAppCoordinator(
             store: store,
-            registry: SourceRegistry(sources: [source, contextSource]),
+            registry: SourceRegistry(sources: [source, contextSource] + extraSources),
             performer: ActionPerformer(handlers: [handler] + extraHandlers),
             scheduler: scheduler,
             timer: timer,
@@ -446,6 +488,198 @@ struct CoordinatorTests {
         #expect(harness.source.refreshCount == afterLaunch + 3)
         await harness.triggers.fire(.microphoneChange)
         #expect(harness.source.refreshCount == afterLaunch + 4)
+    }
+
+    @Test("a microphone trigger confirms a smoothed switch on a short follow-up tick")
+    func microphoneTriggerConfirmsSmoothing() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [keyedRule("k", home.id)], settings: testSettings(smoothing: true)))
+        let coordinator = harness.coordinator!
+        await coordinator.start()
+        harness.source.matchingKeys = ["k"]
+
+        await harness.triggers.fire(.microphoneChange)
+
+        // The trigger is the first evaluation; smoothing needs one more. It must not wait for the
+        // periodic timer (10 s by default).
+        #expect(coordinator.activeContextIDs.isEmpty)
+        #expect(harness.scheduler.history == [0.2])
+
+        await harness.scheduler.runAll()
+        #expect(coordinator.activeContextIDs == [home.id])
+    }
+
+    @Test("a trigger with no smoothing candidate schedules no follow-up tick")
+    func triggerWithoutCandidateSchedulesNothing() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [keyedRule("k", home.id)], settings: testSettings(smoothing: true)))
+        await harness.coordinator.start()
+
+        await harness.triggers.fire(.microphoneChange)
+
+        #expect(harness.scheduler.history.isEmpty)
+    }
+
+    @Test("repeated triggers do not stack follow-up ticks")
+    func repeatedTriggersScheduleOneFollowUp() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            rules: [keyedRule("k", home.id), keyedRule("w", work.id)],
+            settings: testSettings(smoothing: true)))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+
+        harness.source.matchingKeys = ["k"]
+        await harness.triggers.fire(.microphoneChange)
+        // The second trigger replaces the candidate, so it is unconfirmed again and asks for a follow-up
+        // while the first one is still scheduled.
+        harness.source.matchingKeys = ["w"]
+        await harness.triggers.fire(.microphoneChange)
+
+        #expect(coordinator.activeContextIDs.isEmpty)
+        #expect(harness.scheduler.history == [0.2])
+        await harness.scheduler.runAll()
+        #expect(coordinator.activeContextIDs == [work.id])
+    }
+
+    @Test("a follow-up scheduled before stop does not evaluate after stop")
+    func followUpAfterStopIsNoOp() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [keyedRule("k", home.id)], settings: testSettings(smoothing: true)))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        harness.source.matchingKeys = ["k"]
+
+        await harness.triggers.fire(.microphoneChange)
+        #expect(harness.scheduler.history == [0.2])
+
+        coordinator.stop()
+        let refreshesAfterStop = harness.source.refreshCount
+        let activeAfterStop = coordinator.activeContextIDs
+
+        await harness.scheduler.runAll()
+
+        #expect(harness.source.refreshCount == refreshesAfterStop)
+        #expect(coordinator.activeContextIDs == activeAfterStop)
+        #expect(coordinator.activeContextIDs.isEmpty)
+    }
+
+    @Test("the follow-up clears the pending flag so a later trigger schedules a new one")
+    func followUpClearsPendingFlag() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            rules: [keyedRule("k", home.id), keyedRule("w", work.id)],
+            settings: testSettings(smoothing: true)))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+
+        harness.source.matchingKeys = ["k"]
+        await harness.triggers.fire(.microphoneChange)
+        await harness.scheduler.runAll()
+        #expect(coordinator.activeContextIDs == [home.id])
+        #expect(harness.scheduler.history == [0.2])
+
+        // A new microphone trigger with a new candidate must schedule again: the flag was cleared.
+        harness.source.matchingKeys = ["w"]
+        await harness.triggers.fire(.microphoneChange)
+        #expect(harness.scheduler.history == [0.2, 0.2])
+        await harness.scheduler.runAll()
+        #expect(coordinator.activeContextIDs == [work.id])
+    }
+
+    @Test("a trigger other than the microphone schedules no follow-up tick",
+          arguments: TriggerEvent.allCases.filter { $0 != .microphoneChange })
+    func otherTriggersScheduleNoFollowUp(event: TriggerEvent) async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [keyedRule("k", home.id)], settings: testSettings(smoothing: true)))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        harness.source.matchingKeys = ["k"]
+
+        await harness.triggers.fire(event)
+
+        #expect(coordinator.activeContextIDs.isEmpty)
+        #expect(harness.scheduler.history.isEmpty)
+
+        // The candidate is confirmed by the next timer tick, as before.
+        await harness.timer.fire()
+        #expect(coordinator.activeContextIDs == [home.id])
+    }
+
+    @Test("a microphone trigger that arrives during a tick still gets its follow-up tick")
+    func microphoneTriggerDuringTickSchedulesFollowUp() async throws {
+        let gated = GatedSource()
+        var settings = testSettings(smoothing: true)
+        settings.enabledSources.insert(gated.id)
+        let harness = try CoordinatorHarness(
+            configuration: Configuration(
+                contexts: [home],
+                rules: [Rule(type: GatedSource.ruleType, objects: [["key": "k"]], contextID: home.id, confidence: 0.9)],
+                settings: settings),
+            extraSources: [gated])
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+
+        // A timer tick reads the old evidence and is then held inside its refresh.
+        gated.holdNextRefresh = true
+        let timerTick = Task { await harness.timer.fire() }
+        for _ in 0..<1000 where !gated.isHolding {
+            await Task.yield()
+        }
+        try #require(gated.isHolding)
+
+        // The trigger finds a tick in progress, so its evaluation runs as that tick's second pass.
+        gated.matchingKeys = ["k"]
+        await harness.triggers.fire(.microphoneChange)
+        #expect(harness.scheduler.history.isEmpty)
+
+        gated.release()
+        await timerTick.value
+
+        #expect(coordinator.activeContextIDs.isEmpty)
+        #expect(harness.scheduler.history == [0.2])
+        await harness.scheduler.runAll()
+        #expect(coordinator.activeContextIDs == [home.id])
+    }
+
+    @Test("leaving a smoothed context from a microphone trigger also confirms quickly")
+    func microphoneTriggerConfirmsDeparture() async throws {
+        var settings = testSettings(smoothing: true)
+        settings.allowMultipleActiveContexts = true
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            rules: [keyedRule("k", home.id), keyedRule("w", work.id)],
+            settings: settings))
+        let coordinator = harness.coordinator!
+        harness.source.matchingKeys = ["k", "w"]
+        await coordinator.start()
+        await coordinator.tick()
+        await harness.scheduler.runAll()
+        #expect(coordinator.activeContextIDs == [home.id, work.id])
+
+        harness.source.matchingKeys = ["w"]
+        await harness.triggers.fire(.microphoneChange)
+
+        // The first trigger tick only records the deactivation candidate.
+        #expect(coordinator.activeContextIDs == [home.id, work.id])
+        #expect(harness.scheduler.history.last == ControlAppCoordinator.smoothingConfirmationDelay)
+
+        await harness.scheduler.runAll()
+        #expect(coordinator.activeContextIDs == [work.id])
+    }
+
+    @Test("a microphone trigger without smoothing switches immediately")
+    func microphoneTriggerWithoutSmoothingIsImmediate() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [keyedRule("k", home.id)], settings: testSettings()))
+        let coordinator = harness.coordinator!
+        await coordinator.start()
+        harness.source.matchingKeys = ["k"]
+
+        await harness.triggers.fire(.microphoneChange)
+
+        #expect(coordinator.activeContextIDs == [home.id])
+        #expect(harness.scheduler.history.isEmpty)
     }
 
     @Test("the periodic timer uses the update interval and ticks")
