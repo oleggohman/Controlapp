@@ -8,3 +8,4 @@ DerivedData/
 *.xcodeproj
 /.tools/
 /.claude/worktrees/
+graphify-out/
