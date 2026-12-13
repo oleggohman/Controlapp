@@ -414,15 +414,19 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Tests/ControlAppKitTests/AdvancedSettingsModelTests.swift`
   (only if model behavior needs extra coverage)
 
-- [ ] add a "Detailed log" toggle to the `EventLogCard` toolbar, bound to `model.showsDetailedLog`
-- [ ] add a caption/help text explaining rule/source/trigger/switching/action traces
-- [ ] keep Pause and Clear behavior unchanged
-- [ ] empty-state text stays unchanged; detailed-only entries are hidden by the filter when the
+- [x] add a "Detailed log" toggle to the `EventLogCard` toolbar, bound to `model.showsDetailedLog`
+  (small checkbox-style `Toggle` between the title and Pause)
+- [x] add a caption/help text explaining rule/source/trigger/switching/action traces
+  (hover help on the checkbox, `EventLogCard.detailedLogHelp`, to keep the toolbar compact)
+- [x] keep Pause and Clear behavior unchanged
+- [x] empty-state text stays unchanged; detailed-only entries are hidden by the filter when the
   checkbox is off
-- [ ] decide and document the Clear button state when only hidden detailed entries exist
+- [x] decide and document the Clear button state when only hidden detailed entries exist
   (disabled, matching today's empty view, is acceptable)
-- [ ] write/update tests for any model behavior used by the toggle
-- [ ] run `swift test --no-parallel` - must pass before next task
+  (decided: disabled; the rule moved into `AdvancedSettingsModel.canClearLog` = visible entries or
+  paused-hidden new entries, so it is unit-tested)
+- [x] write/update tests for any model behavior used by the toggle
+- [x] run `swift test --no-parallel` - must pass before next task
 
 ### Task 11: Verify acceptance criteria
 

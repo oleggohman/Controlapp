@@ -100,6 +100,10 @@ private struct EventLogCard: View {
                     .foregroundStyle(model.hiddenEntryCount > 0 ? Color.ca(.warningText) : Color.ca(.secondaryText))
             }
             Spacer(minLength: CASpacing.s.value)
+            Toggle("Detailed log", isOn: $model.showsDetailedLog)
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .help(Self.detailedLogHelp)
             Button {
                 model.isPaused.toggle()
             } label: {
@@ -114,9 +118,13 @@ private struct EventLogCard: View {
                 Label("Clear", systemImage: "trash")
             }
             .buttonStyle(.ca(.secondary, size: .small))
-            .disabled(model.logRows.isEmpty && model.hiddenEntryCount == 0)
+            .disabled(!model.canClearLog)
         }
     }
+
+    /// Explains what the Detailed log checkbox adds to the list.
+    static let detailedLogHelp = "Also show rule evaluations, source status changes, triggers, "
+        + "switching decisions and action scheduling. The trace is recorded even while this is off."
 
     private var subtitle: String {
         let hidden = model.hiddenEntryCount

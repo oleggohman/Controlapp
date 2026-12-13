@@ -102,6 +102,13 @@ public final class AdvancedSettingsModel {
         }
     }
 
+    /// Whether Clear has anything to act on: visible rows, or new entries hidden by pausing. Entries
+    /// hidden only by the detailed filter do not count, so Clear stays disabled whenever the view
+    /// looks empty (matching the empty-state text).
+    public var canClearLog: Bool {
+        !visibleEntries.isEmpty || hiddenEntryCount > 0
+    }
+
     /// Empties the coordinator's log; a paused view stays paused but shows nothing.
     public func clearLog() {
         coordinator.clearLog()

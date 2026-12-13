@@ -240,4 +240,29 @@ struct AdvancedSettingsModelTests {
         #expect(model.hiddenEntryCount == 0)
         #expect(model.logSummary == "No events")
     }
+
+    @Test("clear is disabled when only hidden detailed entries exist")
+    func canClearIgnoresHiddenDetailedEntries() throws {
+        let (harness, model) = try makeModel()
+        #expect(model.canClearLog == false)
+
+        harness.coordinator.logDetail("Trace")
+        #expect(model.canClearLog == false)
+
+        model.showsDetailedLog = true
+        #expect(model.canClearLog)
+    }
+
+    @Test("clear is enabled for visible rows and for new entries hidden by pausing")
+    func canClearWithVisibleOrPausedEntries() throws {
+        let (harness, model) = try makeModel()
+        model.isPaused = true
+        harness.coordinator.log("After pause")
+
+        #expect(model.logRows.isEmpty)
+        #expect(model.canClearLog)
+
+        model.isPaused = false
+        #expect(model.canClearLog)
+    }
 }
