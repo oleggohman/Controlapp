@@ -34,15 +34,52 @@ public final class SourceRegistry {
         sources.first { $0.ruleTypes.contains(ruleType) }
     }
 
+    /// Why a rule could not be evaluated.
+    public enum UnknownReason: Hashable, Sendable {
+        /// No registered source handles the rule type.
+        case noSource
+        /// The source handling the rule type is not enabled.
+        case sourceDisabled
+        /// The source has no data yet (or the hardware/service is absent).
+        case noData
+        /// The source lacks a permission; carries the source's human-readable reason.
+        case unauthorized(String)
+        /// The rule has no objects.
+        case noObjects
+        /// None of the objects matched and at least one gave no definite answer.
+        case noDefiniteAnswer
+    }
+
+    /// Outcome of evaluating one rule (before `negate`).
+    public enum RuleEvaluation: Hashable, Sendable {
+        case result(Bool)
+        case unknown(UnknownReason)
+    }
+
+    /// Evaluates `rule` (before `negate`) and says why when there is no definite answer.
+    public func evaluate(_ rule: Rule, enabledSources: Set<SourceID>) -> RuleEvaluation {
+        guard let source = source(for: rule.type) else { return .unknown(.noSource) }
+        guard enabledSources.contains(source.id) else { return .unknown(.sourceDisabled) }
+        switch source.status {
+        case .ok: break
+        case .noData: return .unknown(.noData)
+        case .unauthorized(let reason): return .unknown(.unauthorized(reason))
+        }
+        guard !rule.objects.isEmpty else { return .unknown(.noObjects) }
+        guard let result = Self.anyMatch(rule.objects, { source.matches(object: $0, type: rule.type) }) else {
+            return .unknown(.noDefiniteAnswer)
+        }
+        return .result(result)
+    }
+
     /// Evaluates `rule` (before `negate`): it matches when ANY of its objects matches (see `anyMatch`).
     /// `nil` when no source handles the type, the source is disabled, its status is not `.ok`, or the
-    /// objects give no definite answer.
+    /// objects give no definite answer (see `evaluate` for the reason).
     public func match(_ rule: Rule, enabledSources: Set<SourceID>) -> Bool? {
-        guard let source = source(for: rule.type),
-              enabledSources.contains(source.id),
-              source.status == .ok
-        else { return nil }
-        return Self.anyMatch(rule.objects) { source.matches(object: $0, type: rule.type) }
+        if case .result(let result) = evaluate(rule, enabledSources: enabledSources) {
+            return result
+        }
+        return nil
     }
 
     /// Kleene OR over the per-object results: any `true` → `true`; else any `nil` → `nil`; else `false`.

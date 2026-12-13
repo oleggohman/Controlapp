@@ -274,3 +274,97 @@ struct SwitchingEngineTests {
         #expect(!decision.changed)
     }
 }
+
+
+// MARK: - Decision target and reason
+
+extension SwitchingEngineTests {
+    @Test("Disabled switching reports the disabled reason and still names the target")
+    func reasonDisabled() {
+        var engine = SwitchingEngine()
+        let decision = engine.evaluate(
+            guesses: guesses(work: 0.9), currentActive: [home], settings: settings(enabled: false))
+        #expect(decision.reason == .disabled)
+        #expect(decision.target == [work])
+        #expect(decision.newActive == [home])
+    }
+
+    @Test("Sticky contexts report the sticky reason")
+    func reasonSticky() {
+        var engine = SwitchingEngine()
+        let decision = engine.evaluate(
+            guesses: guesses(work: 0.9), currentActive: [home], settings: settings(), isSticky: true)
+        #expect(decision.reason == .sticky)
+        #expect(decision.target == [work])
+        #expect(!decision.changed)
+    }
+
+    @Test("An empty target with a known default context reports emptyTargetDefault")
+    func reasonEmptyTargetDefault() {
+        var engine = SwitchingEngine()
+        let decision = engine.evaluate(
+            guesses: guesses(work: 0.1), currentActive: [home], settings: settings(defaultContext: cafe))
+        #expect(decision.reason == .emptyTargetDefault)
+        #expect(decision.target.isEmpty)
+        #expect(decision.newActive == [cafe])
+    }
+
+    @Test("An empty target without a usable default reports emptyTargetKeep")
+    func reasonEmptyTargetKeep() {
+        var engine = SwitchingEngine()
+        let decision = engine.evaluate(guesses: guesses(), currentActive: [home], settings: settings())
+        #expect(decision.reason == .emptyTargetKeep)
+        #expect(decision.target.isEmpty)
+        #expect(decision.newActive == [home])
+    }
+
+    @Test("A first smoothing cycle reports smoothingPending with the pending sets")
+    func reasonSmoothingPending() {
+        var engine = SwitchingEngine()
+        let decision = engine.evaluate(guesses: guesses(work: 0.9), currentActive: [home], settings: settings())
+        #expect(decision.reason == .smoothingPending)
+        #expect(decision.target == [work])
+        #expect(decision.pendingActivate == [work])
+        #expect(decision.pendingDeactivate == [home])
+        #expect(!decision.changed)
+    }
+
+    @Test("A confirmed change reports applied with nothing pending", arguments: [false, true])
+    func reasonApplied(smoothing: Bool) {
+        var engine = SwitchingEngine()
+        let config = settings(smoothing: smoothing)
+        if smoothing {
+            _ = engine.evaluate(guesses: guesses(work: 0.9), currentActive: [home], settings: config)
+        }
+        let decision = engine.evaluate(guesses: guesses(work: 0.9), currentActive: [home], settings: config)
+        #expect(decision.reason == .applied)
+        #expect(decision.target == [work])
+        #expect(decision.pendingActivate.isEmpty)
+        #expect(decision.pendingDeactivate.isEmpty)
+        #expect(decision.changed)
+    }
+
+    @Test("A target equal to the active set reports unchanged", arguments: [false, true])
+    func reasonUnchanged(smoothing: Bool) {
+        var engine = SwitchingEngine()
+        let decision = engine.evaluate(
+            guesses: guesses(work: 0.9), currentActive: [work], settings: settings(smoothing: smoothing))
+        #expect(decision.reason == .unchanged)
+        #expect(decision.target == [work])
+        #expect(!decision.changed)
+    }
+
+    @Test("A mixed outcome is applied while the unconfirmed contexts stay pending")
+    func reasonMixedSmoothing() {
+        let multi = settings(multiple: true)
+        var engine = SwitchingEngine()
+        _ = engine.evaluate(guesses: guesses(work: 0.9), currentActive: [], settings: multi)
+        // Work is confirmed now; cafe is a new candidate and waits for its second cycle.
+        let decision = engine.evaluate(guesses: guesses(work: 0.9, cafe: 0.9), currentActive: [], settings: multi)
+        #expect(decision.reason == .applied)
+        #expect(decision.newActive == [work])
+        #expect(decision.target == [work, cafe])
+        #expect(decision.pendingActivate == [cafe])
+        #expect(decision.pendingDeactivate.isEmpty)
+    }
+}

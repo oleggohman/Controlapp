@@ -8,15 +8,53 @@ import Foundation
 /// - empty target falls back to the default context immediately (bypasses smoothing), otherwise keeps current;
 /// - with smoothing, a change is applied only for elements that are candidates in two consecutive cycles.
 public struct SwitchingEngine: Hashable, Sendable {
+    /// Why an evaluation produced its `newActive` set.
+    public enum Reason: Hashable, Sendable {
+        /// Automatic switching is turned off.
+        case disabled
+        /// Manually forced contexts are stuck.
+        case sticky
+        /// Nothing met the minimum confidence; the default context was applied.
+        case emptyTargetDefault
+        /// Nothing met the minimum confidence and there is no usable default; the active set is kept.
+        case emptyTargetKeep
+        /// The target differs from the active set, but no change is confirmed yet (smoothing).
+        case smoothingPending
+        /// The active set changed. With smoothing, other contexts may still be pending
+        /// (see `Decision.pendingActivate` / `pendingDeactivate`): a mixed outcome.
+        case applied
+        /// The target already equals the active set.
+        case unchanged
+    }
+
     /// Result of one evaluation.
     public struct Decision: Hashable, Sendable {
         public var newActive: Set<UUID>
         /// True when `newActive` differs from the active set passed in.
         public var changed: Bool
+        /// Contexts that meet the minimum confidence (the most confident one in single mode). Computed for
+        /// every reason, also when switching is disabled or sticky, so the caller can show what was blocked.
+        public var target: Set<UUID>
+        public var reason: Reason
+        /// Activation candidates still waiting for a confirming cycle after this evaluation.
+        public var pendingActivate: Set<UUID>
+        /// Deactivation candidates still waiting for a confirming cycle after this evaluation.
+        public var pendingDeactivate: Set<UUID>
 
-        public init(newActive: Set<UUID>, changed: Bool) {
+        public init(
+            newActive: Set<UUID>,
+            changed: Bool,
+            target: Set<UUID>,
+            reason: Reason,
+            pendingActivate: Set<UUID> = [],
+            pendingDeactivate: Set<UUID> = []
+        ) {
             self.newActive = newActive
             self.changed = changed
+            self.target = target
+            self.reason = reason
+            self.pendingActivate = pendingActivate
+            self.pendingDeactivate = pendingDeactivate
         }
     }
 
@@ -47,26 +85,33 @@ public struct SwitchingEngine: Hashable, Sendable {
         settings: Settings,
         isSticky: Bool = false
     ) -> Decision {
-        let unchanged = Decision(newActive: currentActive, changed: false)
-        guard settings.enableSwitching, !isSticky else {
-            reset()
-            return unchanged
-        }
-
         let target = targetSet(guesses: guesses, currentActive: currentActive, settings: settings)
+        func kept(_ reason: Reason) -> Decision {
+            Decision(newActive: currentActive, changed: false, target: target, reason: reason)
+        }
+        guard settings.enableSwitching else {
+            reset()
+            return kept(.disabled)
+        }
+        guard !isSticky else {
+            reset()
+            return kept(.sticky)
+        }
 
         if target.isEmpty {
             reset()
             // Default context: applied directly, no smoothing. Ignored when it is not a known context.
             if settings.useDefaultContext, let defaultID = settings.defaultContextID, guesses[defaultID] != nil {
-                return decision([defaultID], from: currentActive)
+                let newActive: Set<UUID> = [defaultID]
+                return Decision(newActive: newActive, changed: newActive != currentActive, target: target,
+                                reason: .emptyTargetDefault)
             }
-            return unchanged
+            return kept(.emptyTargetKeep)
         }
 
         guard settings.switchSmoothing else {
             reset()
-            return decision(target, from: currentActive)
+            return decision(target, target: target, from: currentActive)
         }
 
         let toActivate = target.subtracting(currentActive)
@@ -85,11 +130,17 @@ public struct SwitchingEngine: Hashable, Sendable {
 
         smoothCounter = pendingActivate.isEmpty && pendingDeactivate.isEmpty ? 0 : 1
         let newActive = currentActive.subtracting(confirmedDeactivate).union(confirmedActivate)
-        return decision(newActive, from: currentActive)
+        return decision(newActive, target: target, from: currentActive)
     }
 
-    private func decision(_ newActive: Set<UUID>, from currentActive: Set<UUID>) -> Decision {
-        Decision(newActive: newActive, changed: newActive != currentActive)
+    /// Builds the outcome of a non-empty target: `applied` when the active set changes, else
+    /// `smoothingPending` while candidates wait, else `unchanged`. Carries the current pending sets.
+    private func decision(_ newActive: Set<UUID>, target: Set<UUID>, from currentActive: Set<UUID>) -> Decision {
+        let changed = newActive != currentActive
+        let pending = !pendingActivate.isEmpty || !pendingDeactivate.isEmpty
+        let reason: Reason = changed ? .applied : (pending ? .smoothingPending : .unchanged)
+        return Decision(newActive: newActive, changed: changed, target: target, reason: reason,
+                        pendingActivate: pendingActivate, pendingDeactivate: pendingDeactivate)
     }
 
     private func targetSet(guesses: [UUID: Double], currentActive: Set<UUID>, settings: Settings) -> Set<UUID> {

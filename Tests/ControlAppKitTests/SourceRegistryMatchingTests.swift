@@ -279,3 +279,59 @@ struct MultiObjectSourceTests {
         #expect(source.matches(rule) == true)
     }
 }
+
+
+// MARK: - Unknown reasons
+
+@Suite("Source registry evaluation reasons")
+@MainActor
+struct SourceRegistryEvaluationTests {
+    private let stub = StubSource(id: "stub", ruleTypes: ["stubType"])
+
+    private func evaluate(_ rule: Rule, enabled: Set<SourceID> = ["stub"]) -> SourceRegistry.RuleEvaluation {
+        SourceRegistry(sources: [stub]).evaluate(rule, enabledSources: enabled)
+    }
+
+    @Test("A definite answer is reported as a result and agrees with match")
+    func definiteResult() {
+        let rule = objectRule("stubType", [["a": "1"]])
+        #expect(evaluate(rule) == .result(true))
+        #expect(SourceRegistry(sources: [stub]).match(rule, enabledSources: ["stub"]) == true)
+    }
+
+    @Test("No source for the rule type")
+    func noSource() {
+        #expect(evaluate(objectRule("unknownType", [["a": "1"]])) == .unknown(.noSource))
+    }
+
+    @Test("The source is disabled")
+    func sourceDisabled() {
+        #expect(evaluate(objectRule("stubType", [["a": "1"]]), enabled: []) == .unknown(.sourceDisabled))
+    }
+
+    @Test("The source has no data")
+    func noData() {
+        stub.status = .noData
+        #expect(evaluate(objectRule("stubType", [["a": "1"]])) == .unknown(.noData))
+    }
+
+    @Test("The source is unauthorized and the reason text is kept")
+    func unauthorized() {
+        stub.status = .unauthorized("Location access denied")
+        #expect(evaluate(objectRule("stubType", [["a": "1"]])) == .unknown(.unauthorized("Location access denied")))
+    }
+
+    @Test("A rule without objects")
+    func noObjects() {
+        #expect(evaluate(objectRule("stubType", [])) == .unknown(.noObjects))
+    }
+
+    @Test("The objects give no definite answer")
+    func noDefiniteAnswer() {
+        let source = ContextEvidenceSource()
+        let registry = SourceRegistry(sources: [source])
+        let rule = objectRule(.contextActive, [["context": "nope"]])
+        #expect(registry.evaluate(rule, enabledSources: [.contextEvidence]) == .unknown(.noDefiniteAnswer))
+        #expect(registry.match(rule, enabledSources: [.contextEvidence]) == nil)
+    }
+}

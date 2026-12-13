@@ -316,16 +316,19 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Sources/ControlAppKit/Sources/SourceRegistry.swift`
 - Modify: `Tests/ControlAppKitTests/SourceRegistryMatchingTests.swift`
 
-- [ ] extend `SwitchingEngine.Decision` with `target` and a reason enum (`disabled`, `sticky`,
+- [x] extend `SwitchingEngine.Decision` with `target` and a reason enum (`disabled`, `sticky`,
   `emptyTargetDefault`, `emptyTargetKeep`, `smoothingPending`, `applied`, `unchanged`); keep
   behavior unchanged
-- [ ] define how a mixed outcome is represented (some contexts confirmed, others still pending)
-- [ ] add a `SourceRegistry` method that returns why a rule is `unknown` (no source, source
+- [x] define how a mixed outcome is represented (some contexts confirmed, others still pending)
+  (reason `applied` with non-empty `Decision.pendingActivate`/`pendingDeactivate`)
+- [x] add a `SourceRegistry` method that returns why a rule is `unknown` (no source, source
   disabled, `.noData`, `.unauthorized`, no definite object answer, no objects); keep `match`
   behavior unchanged
-- [ ] write tests for every `Decision` reason, including the mixed smoothing case
-- [ ] write tests for every `unknown` reason from the registry
-- [ ] run `swift test --no-parallel` - must pass before next task
+  (`SourceRegistry.evaluate(_:enabledSources:) -> RuleEvaluation` with `.result(Bool)` or
+  `.unknown(UnknownReason)`; `match` now derives from it)
+- [x] write tests for every `Decision` reason, including the mixed smoothing case
+- [x] write tests for every `unknown` reason from the registry
+- [x] run `swift test --no-parallel` - must pass before next task
 
 ### Task 7: Log rule results and switching decisions
 
