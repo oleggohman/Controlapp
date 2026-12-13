@@ -297,16 +297,16 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Tests/ControlAppKitTests/SourceRegistryMatchingTests.swift`
   (only if source status formatting is added)
 
-- [ ] log a trigger only when it is folded into a running evaluation (before the `isTicking`
+- [x] log a trigger only when it is folded into a running evaluation (before the `isTicking`
   guard); routine triggers add no line
-- [ ] log the smoothing follow-up tick when it is scheduled; periodic timer ticks add no line
-- [ ] log source status changes only (name, status; include `.unauthorized` reason), not every
+- [x] log the smoothing follow-up tick when it is scheduled; periodic timer ticks add no line
+- [x] log source status changes only (name, status; include `.unauthorized` reason), not every
   refresh
-- [ ] keep the last logged status per source so repeated refreshes of the same status are silent
-- [ ] write tests: a trigger folded into an in-flight tick produces a detailed entry
-- [ ] write tests: an ordinary app-activation trigger produces no line
-- [ ] write tests: a source status change produces a detailed entry; repeated same status does not
-- [ ] run `swift test --no-parallel` - must pass before next task
+- [x] keep the last logged status per source so repeated refreshes of the same status are silent
+- [x] write tests: a trigger folded into an in-flight tick produces a detailed entry
+- [x] write tests: an ordinary app-activation trigger produces no line
+- [x] write tests: a source status change produces a detailed entry; repeated same status does not
+- [x] run `swift test --no-parallel` - must pass before next task
 
 ### Task 6: Extend switching decisions and rule-result reasons
 

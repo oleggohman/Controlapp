@@ -111,6 +111,8 @@ public final class ControlAppCoordinator {
     /// True when a microphone trigger arrived during a tick and was folded into it (see `tickRequested`).
     /// The tick that absorbed it schedules the follow-up on the trigger's behalf.
     @ObservationIgnored private var microphoneTriggerCoalesced = false
+    /// Last source status written to the detailed log, per source; only changes are logged.
+    @ObservationIgnored private var loggedSourceStatuses: [SourceID: SourceStatus] = [:]
 
     /// Loads the configuration from `store`. Load problems are written to the event log. On first launch
     /// (no usable settings file) every registered source is enabled and the settings are saved.
@@ -269,6 +271,9 @@ public final class ControlAppCoordinator {
     private func tick(triggeredBy event: TriggerEvent?) async {
         guard !isTicking else {
             tickRequested = true
+            if let event {
+                logDetail("Trigger \"\(Self.triggerName(event))\" arrived during an evaluation; folded into it")
+            }
             if event == .microphoneChange {
                 microphoneTriggerCoalesced = true
             }
@@ -290,6 +295,7 @@ public final class ControlAppCoordinator {
 
     private func evaluate() async {
         await registry.refresh(enabledSources: settings.enabledSources)
+        logSourceStatusChanges()
         recomputeConfidences()
         let decision = switching.evaluate(
             guesses: confidences, currentActive: activeContextIDs, settings: settings, isSticky: isSticky)
@@ -302,12 +308,45 @@ public final class ControlAppCoordinator {
     private func scheduleTriggerConfirmation() {
         guard !triggerConfirmationPending else { return }
         triggerConfirmationPending = true
+        logDetail("Smoothing follow-up evaluation scheduled in \(Self.seconds(Self.smoothingConfirmationDelay)) s")
         scheduler.schedule(after: Self.smoothingConfirmationDelay) { [weak self] in
             guard let self else { return }
             self.triggerConfirmationPending = false
             // stop() cannot cancel a scheduled job, so a follow-up that outlives it does nothing.
             guard self.isRunning else { return }
             await self.tick()
+        }
+    }
+
+    /// Writes a detailed entry for each enabled source whose status differs from the last one logged.
+    /// The first status seen for a source is only remembered.
+    private func logSourceStatusChanges() {
+        for source in registry.sources where settings.enabledSources.contains(source.id) {
+            let status = source.status
+            let previous = loggedSourceStatuses.updateValue(status, forKey: source.id)
+            guard let previous, previous != status else { continue }
+            logDetail("Source \"\(source.name)\" status: \(Self.statusText(status)) (was \(Self.statusText(previous)))")
+        }
+    }
+
+    /// "OK", "no data" or "not authorized: <reason>".
+    private static func statusText(_ status: SourceStatus) -> String {
+        switch status {
+        case .ok: "OK"
+        case .noData: "no data"
+        case .unauthorized(let reason): "not authorized: \(reason)"
+        }
+    }
+
+    /// The trigger as the detailed log names it, e.g. "network change".
+    private static func triggerName(_ event: TriggerEvent) -> String {
+        switch event {
+        case .wake: "wake"
+        case .networkChange: "network change"
+        case .applicationLaunched: "application launched"
+        case .applicationTerminated: "application terminated"
+        case .applicationActivated: "application activated"
+        case .microphoneChange: "microphone change"
         }
     }
 

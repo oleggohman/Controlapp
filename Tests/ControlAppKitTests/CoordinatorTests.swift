@@ -1436,4 +1436,83 @@ struct CoordinatorDetailedLogTests {
         #expect(coordinator.eventLog.entries.map(\.message) == ["normal", "trace"])
         #expect(coordinator.eventLog.entries.map(\.detailed) == [false, true])
     }
+
+    @Test("a trigger folded into an in-flight tick produces a detailed entry")
+    func foldedTriggerIsLogged() async throws {
+        let gated = GatedSource()
+        var settings = testSettings()
+        settings.enabledSources.insert(gated.id)
+        let harness = try CoordinatorHarness(
+            configuration: Configuration(contexts: [home], settings: settings), extraSources: [gated])
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+
+        gated.holdNextRefresh = true
+        let timerTick = Task { await harness.timer.fire() }
+        for _ in 0..<1000 where !gated.isHolding {
+            await Task.yield()
+        }
+        try #require(gated.isHolding)
+
+        await harness.triggers.fire(.networkChange)
+        gated.release()
+        await timerTick.value
+
+        let details = coordinator.eventLog.entries.filter(\.detailed).map(\.message)
+        #expect(details == ["Trigger \"network change\" arrived during an evaluation; folded into it"])
+    }
+
+    @Test("ordinary triggers and periodic timer ticks add no detailed entries",
+          arguments: [TriggerEvent.applicationActivated, .wake, .microphoneChange])
+    func ordinaryTriggerIsSilent(event: TriggerEvent) async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        let before = coordinator.eventLog.entries.filter(\.detailed).count
+
+        await harness.triggers.fire(event)
+        await harness.timer.fire()
+
+        #expect(coordinator.eventLog.entries.filter(\.detailed).count == before)
+    }
+
+    @Test("scheduling the smoothing follow-up tick produces a detailed entry")
+    func smoothingFollowUpIsLogged() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [keyedRule("k", home.id)], settings: testSettings(smoothing: true)))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        harness.source.matchingKeys = ["k"]
+
+        await harness.triggers.fire(.microphoneChange)
+
+        let details = coordinator.eventLog.entries.filter(\.detailed).map(\.message)
+        #expect(details == ["Smoothing follow-up evaluation scheduled in 0.2 s"])
+    }
+
+    @Test("a source status change produces one detailed entry; the same status again does not")
+    func sourceStatusChangeIsLoggedOnce() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        #expect(coordinator.eventLog.entries.filter(\.detailed).isEmpty)
+
+        harness.source.status = .noData
+        await coordinator.tick()
+        await coordinator.tick()
+        harness.source.status = .unauthorized("Location access is denied")
+        await coordinator.tick()
+        await coordinator.tick()
+        harness.source.status = .ok
+        await coordinator.tick()
+
+        let details = coordinator.eventLog.entries.filter(\.detailed).map(\.message)
+        #expect(details == [
+            "Source \"Keyed\" status: no data (was OK)",
+            "Source \"Keyed\" status: not authorized: Location access is denied (was no data)",
+            "Source \"Keyed\" status: OK (was not authorized: Location access is denied)",
+        ])
+    }
 }
