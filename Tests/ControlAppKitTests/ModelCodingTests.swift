@@ -114,6 +114,7 @@ struct ModelCodingTests {
         #expect(s.enabledSources.isEmpty)
         #expect(s.notificationsEnabled)
         #expect(s.startAtLogin == false)
+        #expect(s.detailedLog == false)
     }
 
     @Test("Settings round-trips")
@@ -129,7 +130,28 @@ struct ModelCodingTests {
         s.menuBarDisplay = .iconOnly
         s.enabledSources = [SourceID("wifi"), SourceID("power")]
         s.startAtLogin = true
+        s.detailedLog = true
         #expect(try roundTrip(s) == s)
+    }
+
+    @Test("Settings round-trip preserves a disabled detailed log")
+    func settingsRoundTripDetailedLogDisabled() throws {
+        var s = Settings()
+        s.detailedLog = false
+        #expect(try roundTrip(s) == s)
+    }
+
+    @Test("Settings encoding omits detailed log while false to keep the legacy shape")
+    func settingsEncodingOmitsDefaultDetailedLog() throws {
+        func object(_ settings: Settings) throws -> [String: Any] {
+            let data = try JSONEncoder().encode(settings)
+            return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        }
+
+        #expect(try object(Settings())["detailedLog"] == nil)
+        var enabled = Settings()
+        enabled.detailedLog = true
+        #expect(try object(enabled)["detailedLog"] as? Bool == true)
     }
 
     @Test("Settings decoding clamps the minimum confidence to its allowed range")
@@ -165,6 +187,14 @@ struct ModelCodingTests {
         expected.minimumConfidence = 0.5
         expected.menuBarDisplay = .nameOnly
         #expect(s == expected)
+        #expect(s.detailedLog == false)
+    }
+
+    @Test("Settings decoding defaults detailed log to false when the key is absent")
+    func settingsLegacyDecodeDetailedLog() throws {
+        let json = #"{"enableSwitching":false}"#
+        let s = try JSONDecoder().decode(Settings.self, from: Data(json.utf8))
+        #expect(s.detailedLog == false)
     }
 }
 

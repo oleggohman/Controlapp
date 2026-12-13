@@ -218,12 +218,12 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Sources/ControlAppKit/Model/Settings.swift`
 - Modify: `Tests/ControlAppKitTests/ModelCodingTests.swift`
 
-- [ ] add `public var detailedLog = false` to `Settings`
-- [ ] add `detailedLog` to `CodingKeys` and decode it with the default when missing
-- [ ] write tests: default is `false`
-- [ ] write tests: round-trip preserves `true` and `false`
-- [ ] write tests: decoding a legacy settings JSON without the key yields `false`
-- [ ] run `swift test --no-parallel` - must pass before next task
+- [x] add `public var detailedLog = false` to `Settings`
+- [x] add `detailedLog` to `CodingKeys` and decode it with the default when missing
+- [x] write tests: default is `false`
+- [x] write tests: round-trip preserves `true` and `false`
+- [x] write tests: decoding a legacy settings JSON without the key yields `false`
+- [x] run `swift test --no-parallel` - must pass before next task
 
 ### Task 2: Mark detailed entries, bound them separately, add the coordinator API
 

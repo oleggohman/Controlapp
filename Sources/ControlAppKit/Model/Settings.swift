@@ -29,13 +29,16 @@ public struct Settings: Codable, Hashable, Sendable {
     public var enabledSources: Set<SourceID> = []
     public var notificationsEnabled = true
     public var startAtLogin = false
+    /// Show the verbose diagnostic trace in the event log. Stored so the choice survives relaunch.
+    /// Encoding omits it while false to keep the 1.0.0 settings shape.
+    public var detailedLog = false
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case enableSwitching, switchSmoothing, minimumConfidence, useDefaultContext, defaultContextID
         case allowMultipleActiveContexts, restorePersistentContext, persistentContextIDs, updateInterval
-        case menuBarDisplay, enabledSources, notificationsEnabled, startAtLogin
+        case menuBarDisplay, enabledSources, notificationsEnabled, startAtLogin, detailedLog
     }
 
     public init(from decoder: Decoder) throws {
@@ -64,5 +67,29 @@ public struct Settings: Codable, Hashable, Sendable {
         notificationsEnabled =
             try c.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? d.notificationsEnabled
         startAtLogin = try c.decodeIfPresent(Bool.self, forKey: .startAtLogin) ?? d.startAtLogin
+        detailedLog = try c.decodeIfPresent(Bool.self, forKey: .detailedLog) ?? d.detailedLog
+    }
+
+    /// Writes the same shape as the 1.0.0 encoder. `detailedLog` is only written when it is on, so a
+    /// default settings file stays byte-compatible with the old schema; 1.0.0's decoder ignores the
+    /// extra key when the feature is enabled.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(enableSwitching, forKey: .enableSwitching)
+        try c.encode(switchSmoothing, forKey: .switchSmoothing)
+        try c.encode(minimumConfidence, forKey: .minimumConfidence)
+        try c.encode(useDefaultContext, forKey: .useDefaultContext)
+        try c.encodeIfPresent(defaultContextID, forKey: .defaultContextID)
+        try c.encode(allowMultipleActiveContexts, forKey: .allowMultipleActiveContexts)
+        try c.encode(restorePersistentContext, forKey: .restorePersistentContext)
+        try c.encode(persistentContextIDs, forKey: .persistentContextIDs)
+        try c.encode(updateInterval, forKey: .updateInterval)
+        try c.encode(menuBarDisplay, forKey: .menuBarDisplay)
+        try c.encode(enabledSources, forKey: .enabledSources)
+        try c.encode(notificationsEnabled, forKey: .notificationsEnabled)
+        try c.encode(startAtLogin, forKey: .startAtLogin)
+        if detailedLog {
+            try c.encode(true, forKey: .detailedLog)
+        }
     }
 }
