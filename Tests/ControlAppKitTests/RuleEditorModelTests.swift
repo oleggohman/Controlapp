@@ -860,6 +860,28 @@ struct RuleEditorModelTests {
         BundleIDVisibility.assertNone(in: model.rows.map(\.description))
     }
 
+    @Test("the editor and the shared rule display helper produce identical text")
+    func displayTextDelegation() async throws {
+        let apps = await catalog([("us.zoom.xos", "zoom.us")])
+        let rules = [
+            Rule(type: .microphoneInUse, objects: [zoom, ["bundleID": "com.apple.FaceTime"]],
+                 contextID: home.id),
+            Rule(type: .wifiSSID, objects: [["ssid": "HomeNet"], ["ssid": "Guest"]], contextID: work.id),
+            Rule(type: .contextActive, objects: [["context": work.id.uuidString]], contextID: home.id),
+        ]
+        let (_, model) = try makeModel(rules: rules, applications: apps)
+        let text = RuleDisplayText(applications: apps, tree: ContextTree(contexts: [home, work]))
+        for rule in rules {
+            #expect(model.summary(type: rule.type, objects: rule.objects)
+                    == text.summary(type: rule.type, objects: rule.objects))
+            #expect(model.storedDescription(of: rule) == text.storedDescription(of: rule))
+            for object in rule.objects {
+                #expect(model.rowSummary(type: rule.type, object: object)
+                        == text.rowSummary(type: rule.type, object: object))
+            }
+        }
+    }
+
     // MARK: Source alerts
 
     @Test("an unauthorized source raises an alert with its reason")

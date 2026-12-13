@@ -274,17 +274,17 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Sources/ControlAppKit/ViewModels/RuleEditorModel.swift`
 - Modify: `Tests/ControlAppKitTests/RuleEditorModelTests.swift` (regression coverage)
 
-- [ ] create `RuleDisplayText` built from `applications: ApplicationCatalog` and
+- [x] create `RuleDisplayText` built from `applications: ApplicationCatalog` and
   `tree: ContextTree`
-- [ ] move `summary`, `rowSummary`, `sentence`, `listTitle` and `storedDescription` logic from
+- [x] move `summary`, `rowSummary`, `sentence`, `listTitle` and `storedDescription` logic from
   `RuleEditorModel` into the helper; do not duplicate it
-- [ ] make `RuleEditorModel` delegate to the helper, following the existing `ActionEditorModel` /
+- [x] make `RuleEditorModel` delegate to the helper, following the existing `ActionEditorModel` /
   `ActionDisplayText` pattern
-- [ ] write tests: user description wins when present
-- [ ] write tests: app rules name apps, never bundle IDs
-- [ ] write tests: legacy 1.0.0-style descriptions do not leak bundle IDs
-- [ ] write tests: `contextActive` rows resolve the context name through the tree
-- [ ] run `swift test --no-parallel` (including existing `RuleEditorModelTests`) - must pass
+- [x] write tests: user description wins when present
+- [x] write tests: app rules name apps, never bundle IDs
+- [x] write tests: legacy 1.0.0-style descriptions do not leak bundle IDs
+- [x] write tests: `contextActive` rows resolve the context name through the tree
+- [x] run `swift test --no-parallel` (including existing `RuleEditorModelTests`) - must pass
   before next task
 
 ### Task 5: Log triggers, timer and source status changes
