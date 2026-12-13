@@ -307,7 +307,7 @@ public final class ControlAppCoordinator {
             tickRequested = true
             foldedTrigger = event
             if let event, loggedFoldedTriggers.insert(event).inserted {
-                logDetail("Trigger \"\(Self.triggerName(event))\" arrived during an evaluation; folded into it")
+                logDetail("Trigger \"\(DetailedLogText.triggerName(event))\" arrived during an evaluation; folded into it")
             }
             if event == .microphoneChange {
                 microphoneTriggerCoalesced = true
@@ -357,7 +357,7 @@ public final class ControlAppCoordinator {
     private func scheduleTriggerConfirmation() {
         guard !triggerConfirmationPending else { return }
         triggerConfirmationPending = true
-        logDetail("Smoothing follow-up evaluation scheduled in \(Self.seconds(Self.smoothingConfirmationDelay)) s")
+        logDetail("Smoothing follow-up evaluation scheduled in \(DetailedLogText.seconds(Self.smoothingConfirmationDelay)) s")
         scheduler.schedule(after: Self.smoothingConfirmationDelay) { [weak self] in
             guard let self else { return }
             self.triggerConfirmationPending = false
@@ -376,8 +376,7 @@ public final class ControlAppCoordinator {
             let status = source.status
             let previous = loggedSourceStatuses.updateValue(status, forKey: source.id)
             guard previous != status else { continue }
-            let was = previous.map { " (was \(Self.statusText($0)))" } ?? ""
-            logDetail("Source \"\(source.name)\" status: \(Self.statusText(status))\(was)")
+            logDetail(DetailedLogText.sourceStatus(name: source.name, status: status, previous: previous))
         }
     }
 
@@ -387,43 +386,15 @@ public final class ControlAppCoordinator {
     /// `pruneRuleLogMemo`, so they get a fresh line when they come back.
     private func evaluatingAndLoggingRules() -> (Rule) -> Bool? {
         let enabledSources = settings.enabledSources
-        let display = RuleDisplayText(applications: applications, tree: tree)
+        let text = logText
         return { [self] rule in
             let evaluation = registry.evaluate(rule, enabledSources: enabledSources)
-            logRuleResultChange(rule, evaluation: evaluation, display: display)
+            let line = text.ruleResult(rule, evaluation: evaluation, sourceName: registry.source(for: rule.type)?.name)
+            if loggedRuleLines.updateValue(line, forKey: rule.id) != line {
+                logDetail(line)
+            }
             guard case .result(let matched) = evaluation else { return nil }
             return matched
-        }
-    }
-
-    /// "Rule "Desk" (Monitor, negated, Home, 90%): matches", written when that line differs from the last
-    /// one about the rule. The result is the effective one, after `negate`.
-    private func logRuleResultChange(_ rule: Rule, evaluation: SourceRegistry.RuleEvaluation, display: RuleDisplayText) {
-        let label = display.storedDescription(of: rule) ?? display.summary(type: rule.type, objects: rule.objects)
-        var details = [RuleTypeInfo.info(for: rule.type)?.title ?? rule.type.rawValue]
-        if rule.negate { details.append("negated") }
-        details.append(tree.context(rule.contextID)?.name ?? "unknown context")
-        details.append(Self.percent(rule.confidence))
-        let result: String
-        switch evaluation {
-        case .result(let matched): result = matched != rule.negate ? "matches" : "does not match"
-        case .unknown(let reason): result = "unknown, " + unknownReasonText(reason, for: rule)
-        }
-        let line = "Rule \"\(label)\" (\(details.joined(separator: ", "))): \(result)"
-        guard loggedRuleLines.updateValue(line, forKey: rule.id) != line else { return }
-        logDetail(line)
-    }
-
-    /// Why a rule has no result, e.g. "source "Wi-Fi" is turned off".
-    private func unknownReasonText(_ reason: SourceRegistry.UnknownReason, for rule: Rule) -> String {
-        let source = registry.source(for: rule.type).map { "source \"\($0.name)\"" } ?? "the source"
-        switch reason {
-        case .noSource: return "no evidence source handles this rule type"
-        case .sourceDisabled: return "\(source) is turned off"
-        case .noData: return "\(source) has no data"
-        case .unauthorized(let text): return "\(source) is not authorized: \(text)"
-        case .noObjects: return "the rule has no objects"
-        case .noDefiniteAnswer: return "its objects give no definite answer"
         }
     }
 
@@ -434,62 +405,9 @@ public final class ControlAppCoordinator {
             decision: decision, confidences: confidences, threshold: settings.minimumConfidence)
         guard outcome != loggedSwitchingOutcome else { return }
         loggedSwitchingOutcome = outcome
-        var parts = ["Switching decision: \(Self.reasonText(decision.reason))"]
-        parts.append(decision.changed
-            ? "active set changed: \(names(activeContextIDs)) → \(names(decision.newActive))"
-            : "active set unchanged: \(names(decision.newActive))")
-        parts.append("target: \(names(decision.target))")
-        parts.append("threshold \(Self.percent(settings.minimumConfidence))")
-        let confidenceList = tree.contexts.map { "\($0.name) \(Self.percent(confidences[$0.id] ?? 0))" }
-        parts.append("confidences: " + (confidenceList.isEmpty ? "none" : confidenceList.joined(separator: ", ")))
-        if !decision.pendingActivate.isEmpty {
-            parts.append("pending activation: \(names(decision.pendingActivate))")
-        }
-        if !decision.pendingDeactivate.isEmpty {
-            parts.append("pending deactivation: \(names(decision.pendingDeactivate))")
-        }
-        if let event {
-            parts.append("trigger: \(Self.triggerName(event))")
-        }
-        logDetail(parts.joined(separator: "; "))
-    }
-
-    private static func reasonText(_ reason: SwitchingEngine.Reason) -> String {
-        switch reason {
-        case .disabled: "switching is off"
-        case .sticky: "forced contexts are kept"
-        case .emptyTargetDefault: "nothing meets the threshold, default context applied"
-        case .emptyTargetKeep: "nothing meets the threshold, active contexts kept"
-        case .smoothingPending: "waiting for smoothing to confirm"
-        case .applied: "applied"
-        case .unchanged: "target already active"
-        }
-    }
-
-    /// "90%".
-    private static func percent(_ value: Double) -> String {
-        "\(Int((value * 100).rounded()))%"
-    }
-
-    /// "OK", "no data" or "not authorized: <reason>".
-    private static func statusText(_ status: SourceStatus) -> String {
-        switch status {
-        case .ok: "OK"
-        case .noData: "no data"
-        case .unauthorized(let reason): "not authorized: \(reason)"
-        }
-    }
-
-    /// The trigger as the detailed log names it, e.g. "network change".
-    private static func triggerName(_ event: TriggerEvent) -> String {
-        switch event {
-        case .wake: "wake"
-        case .networkChange: "network change"
-        case .applicationLaunched: "application launched"
-        case .applicationTerminated: "application terminated"
-        case .applicationActivated: "application activated"
-        case .microphoneChange: "microphone change"
-        }
+        logDetail(logText.switchingDecision(
+            decision, currentActive: activeContextIDs, confidences: confidences,
+            threshold: settings.minimumConfidence, trigger: event))
     }
 
     private func startTimer() {
@@ -775,8 +693,8 @@ public final class ControlAppCoordinator {
         let plan = TransitionPlanner.plan(
             leaving: leaving, in: oldTree, entering: entering, in: newTree, actions: actions)
         if !leaving.isEmpty || !entering.isEmpty {
-            logDetail("Transition plan: leaving \(names(leaving, in: oldTree)); entering "
-                + "\(names(entering, in: newTree)); \(plan.count) action(s) planned")
+            logDetail(logText.transitionPlan(
+                leaving: leaving, in: oldTree, entering: entering, in: newTree, count: plan.count))
         }
         schedule(plan)
         logUnplannedActions(of: leaving, in: oldTree, phase: .departure)
@@ -788,16 +706,7 @@ public final class ControlAppCoordinator {
     private func logUnplannedActions(of contexts: Set<UUID>, in tree: ContextTree, phase: TransitionPhase) {
         for context in tree.contexts where contexts.contains(context.id) {
             for action in actions where action.contextID == context.id && !action.fires(in: phase) {
-                let reason: String
-                if !action.enabled {
-                    reason = "it is disabled"
-                } else if !action.hasValidDelay {
-                    reason = "its delay is outside 0 s to \(Self.seconds(ActionItem.maximumDelay)) s"
-                } else {
-                    reason = "it runs on \(phase == .arrival ? "departure" : "arrival") only"
-                }
-                logDetail("Action \"\(label(for: action))\" (\(context.name)) not planned for "
-                    + "\(Self.phaseName(phase)): \(reason)")
+                logDetail(logText.unplannedAction(action, context: context, phase: phase))
             }
         }
     }
@@ -811,9 +720,7 @@ public final class ControlAppCoordinator {
             let jobID = jobs[item.fireAfter]?.id ?? UUID()
             jobs[item.fireAfter, default: (jobID, [])].items.append(item)
             startedPhases.remove(ContextPhase(contextID: item.action.contextID, phase: item.phase))
-            logDetail("Planned \(Self.phaseName(item.phase)) action \"\(label(for: item.action))\" "
-                + "(\(contextName(item.action.contextID))), fires in \(Self.seconds(item.fireAfter)) s "
-                + "(job \(Self.jobTag(jobID)))")
+            logDetail(logText.plannedAction(item, jobID: jobID))
         }
         for (delay, job) in jobs.sorted(by: { $0.key < $1.key }) {
             pendingActions[job.id] = job.items
@@ -842,7 +749,7 @@ public final class ControlAppCoordinator {
         while let item = pendingActions[jobID]?.first {
             pendingActions[jobID]?.removeFirst()
             startedPhases.insert(ContextPhase(contextID: item.action.contextID, phase: item.phase))
-            let phase = item.phase == .arrival ? "Arrival" : "Departure"
+            let phase = DetailedLogText.phaseTitle(item.phase)
             guard let action = actions.first(where: { $0.id == item.action.id }),
                   action.contextID == item.action.contextID, action.fires(in: item.phase) else {
                 log("\(phase) action \"\(label(for: item.action))\" skipped: "
@@ -850,8 +757,8 @@ public final class ControlAppCoordinator {
                 continue
             }
             let label = self.label(for: action)
-            let detailName = "\(phase) action \"\(label)\" (\(contextName(action.contextID)))"
-            logDetail("\(detailName) started (job \(Self.jobTag(jobID)))")
+            let detailName = logText.runningAction(action, phase: item.phase)
+            logDetail("\(detailName) started (job \(DetailedLogText.jobTag(jobID)))")
             let started = now()
             // Lines the handler reports are logged at once, so those before a failure or timeout are kept.
             // Work the watchdog gave up on may still report; such lines are marked as late.
@@ -864,12 +771,12 @@ public final class ControlAppCoordinator {
                 try await performWithWatchdog(action, window: window, report: report)
                 log("\(phase) action \"\(label)\" performed")
             } catch let expiry as ActionWatchdogExpired {
-                log("\(phase) action \"\(label)\" did not finish within \(Self.seconds(expiry.limit)) s; "
+                log("\(phase) action \"\(label)\" did not finish within \(DetailedLogText.seconds(expiry.limit)) s; "
                     + "continuing without it", level: .error)
             } catch {
                 log("\(phase) action \"\(label)\" failed: \(ActionDisplayText.message(for: error))", level: .error)
             }
-            logDetail("\(detailName) took \(String(format: "%.2f", now().timeIntervalSince(started))) s")
+            logDetail("\(detailName) took \(DetailedLogText.duration(now().timeIntervalSince(started))) s")
         }
         pendingActions[jobID] = nil
     }
@@ -914,7 +821,7 @@ public final class ControlAppCoordinator {
             dropped += items.count - kept.count
             for item in items where !kept.contains(item) {
                 droppedPhases.insert(ContextPhase(contextID: item.action.contextID, phase: item.phase))
-                droppedDetails.append(droppedDetail(item))
+                droppedDetails.append(logText.droppedAction(item))
             }
             pendingActions[jobID] = kept
         }
@@ -932,33 +839,14 @@ public final class ControlAppCoordinator {
         )
     }
 
-    /// Why `cancelSupersededActions` dropped `item`, as a detailed log line.
-    private func droppedDetail(_ item: ScheduledAction) -> String {
-        let prefix = "Dropped pending \(Self.phaseName(item.phase)) action \"\(label(for: item.action))\""
-        guard tree.contains(item.action.contextID) else { return "\(prefix): its context was removed" }
-        let name = contextName(item.action.contextID)
-        let reason = item.phase == .arrival ? "\(name) is no longer active" : "\(name) is active again"
-        return "\(prefix) (\(name)): \(reason)"
-    }
-
-    /// "arrival" or "departure".
-    private static func phaseName(_ phase: TransitionPhase) -> String {
-        phase == .arrival ? "arrival" : "departure"
-    }
-
-    /// Short job identifier for the detailed log: the first eight characters of its UUID.
-    private static func jobTag(_ jobID: UUID) -> String {
-        String(jobID.uuidString.prefix(8))
-    }
-
-    /// "60" or "0.5": whole seconds without a fraction.
-    private static func seconds(_ value: TimeInterval) -> String {
-        value == value.rounded() && value < 1e15 ? String(Int(value)) : String(value)
-    }
-
     /// The action as the actions table names it: its description, else its generated summary (apps by name).
     private func label(for action: ActionItem) -> String {
-        ActionDisplayText(applications: applications).label(for: action)
+        logText.label(for: action)
+    }
+
+    /// Wording of log entries about the current tree and apps.
+    private var logText: DetailedLogText {
+        DetailedLogText(applications: applications, tree: tree)
     }
 
     private func recomputeConfidences() {
@@ -986,18 +874,12 @@ public final class ControlAppCoordinator {
 
     /// Appends a verbose trace entry, stamped with the coordinator's clock. Always recorded; the
     /// Advanced pane decides whether detailed entries are shown.
-    public func logDetail(_ message: String, level: LogLevel = .info) {
-        eventLog.append(message, level: level, detailed: true, date: now())
+    public func logDetail(_ message: String) {
+        eventLog.append(message, detailed: true, date: now())
     }
 
     /// "Home, Work" in tree order (of `tree`, else the current tree); "no context" when empty.
     private func names(_ ids: Set<UUID>, in tree: ContextTree? = nil) -> String {
-        let list = (tree ?? self.tree).contexts.filter { ids.contains($0.id) }.map(\.name)
-        return list.isEmpty ? "no context" : list.joined(separator: ", ")
-    }
-
-    /// The context's name; "removed context" when it is not in the tree.
-    private func contextName(_ id: UUID) -> String {
-        tree.contexts.first { $0.id == id }?.name ?? "removed context"
+        logText.names(ids, in: tree)
     }
 }

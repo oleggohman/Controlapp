@@ -280,7 +280,6 @@ struct MultiObjectSourceTests {
     }
 }
 
-
 // MARK: - Unknown reasons
 
 @Suite("Source registry evaluation reasons")

@@ -468,7 +468,7 @@ public final class RuleEditorModel {
                 enabled: rule.enabled,
                 matchState: matchState(rule, enabledSources: enabledSources),
                 alert: sourceAlert(for: rule.type),
-                chips: rule.objects.filter { !Self.isBlank($0) }.map { chipText(type: rule.type, object: $0) },
+                chips: rule.objects.filter { !RuleDisplayText.isBlank($0) }.map { chipText(type: rule.type, object: $0) },
                 systemImage: RuleTypeInfo.info(for: rule.type)?.systemImage ?? RuleTypeInfo.fallbackSystemImage
             )
         }
@@ -477,7 +477,7 @@ public final class RuleEditorModel {
     /// Rows whose description, type title, context name or chips contain `query` (ignoring case and diacritics);
     /// every row when the query is blank.
     public func filteredRows(query: String) -> [RuleRow] {
-        let query = Self.trimmed(query)
+        let query = RuleDisplayText.trimmed(query)
         guard !query.isEmpty else { return rows }
         return rows.filter { row in
             DisplayText.matches(query, in: [row.description, row.typeTitle, row.contextName] + row.chips)
@@ -563,7 +563,7 @@ public final class RuleEditorModel {
                 draft.rows = [suggestion.object]
             }
         }
-        if draft.rows != before, draft.rows.count == 1, Self.trimmed(draft.description).isEmpty {
+        if draft.rows != before, draft.rows.count == 1, RuleDisplayText.trimmed(draft.description).isEmpty {
             draft.setSuggestedDescription(suggestion.description)
         }
     }
@@ -606,7 +606,7 @@ public final class RuleEditorModel {
     private func insert(_ object: [String: String], into draft: inout RuleDraft, focusedRow: Int?) {
         let rows = draft.rows
         let replacesDefault = draft.isNew && rows.count == 1 && rows[0] == RuleDraft.defaultObject(for: draft.type)
-        let isFillable = { (index: Int) -> Bool in Self.isBlank(rows[index]) || replacesDefault }
+        let isFillable = { (index: Int) -> Bool in RuleDisplayText.isBlank(rows[index]) || replacesDefault }
         if let focusedRow, rows.indices.contains(focusedRow), isFillable(focusedRow) {
             draft.rows[focusedRow] = object
         } else if let index = rows.indices.first(where: isFillable) {
@@ -628,7 +628,7 @@ public final class RuleEditorModel {
         let isApplication = RuleTypeInfo.info(for: type)?.isApplication == true
         let a = normalized(a, type: type), b = normalized(b, type: type)
         return keyFields(for: type, a, b).allSatisfy { key in
-            let lhs = trimmed(a[key]), rhs = trimmed(b[key])
+            let lhs = RuleDisplayText.trimmed(a[key]), rhs = RuleDisplayText.trimmed(b[key])
             return isApplication ? lhs.lowercased() == rhs.lowercased() : lhs == rhs
         }
     }
@@ -640,11 +640,6 @@ public final class RuleEditorModel {
         var row = row
         row["bssid"] = bssid
         return row
-    }
-
-    /// Whether every value of the row is blank.
-    static func isBlank(_ row: [String: String]) -> Bool {
-        row.values.allSatisfy { trimmed($0).isEmpty }
     }
 
     /// Scans for nearby Wi-Fi networks so `suggestions(for:)` can offer them.
@@ -679,7 +674,7 @@ public final class RuleEditorModel {
             issues.append(RuleValidationIssue(field: RuleValidationIssue.rowsField,
                                               message: "A \(info.title.lowercased()) rule has only one entry."))
         }
-        let filled = draft.rows.indices.filter { !Self.isBlank(draft.rows[$0]) }
+        let filled = draft.rows.indices.filter { !RuleDisplayText.isBlank(draft.rows[$0]) }
         for row in filled.isEmpty ? [0] : filled {
             issues += rowIssues(for: draft.rows[row], type: draft.type, contextID: draft.contextID)
                 .map { RuleValidationIssue(field: $0.field, row: row, message: $0.message) }
@@ -708,7 +703,7 @@ public final class RuleEditorModel {
         }
         guard let message = issue(for: field, row: row, in: draft) else { return nil }
         if showingAll { return message }
-        let value = draft.rows.indices.contains(row) ? Self.trimmed(draft.rows[row][field]) : ""
+        let value = draft.rows.indices.contains(row) ? RuleDisplayText.trimmed(draft.rows[row][field]) : ""
         return value.isEmpty ? nil : message
     }
 
@@ -730,7 +725,7 @@ public final class RuleEditorModel {
     }
 
     private func rowIssues(for object: [String: String], type: RuleType, contextID: UUID?) -> [RuleValidationIssue] {
-        let value = { (key: String) in Self.trimmed(object[key]) }
+        let value = { (key: String) in RuleDisplayText.trimmed(object[key]) }
         var issues: [RuleValidationIssue] = []
         func fail(_ key: String, _ message: String) {
             issues.append(RuleValidationIssue(field: key, message: message))
@@ -795,9 +790,9 @@ public final class RuleEditorModel {
     func objects(from draft: RuleDraft) -> [[String: String]] {
         guard RuleTypeInfo.info(for: draft.type) != nil else { return draft.rows }
         var result: [[String: String]] = []
-        for row in draft.rows where !Self.isBlank(row) {
+        for row in draft.rows where !RuleDisplayText.isBlank(row) {
             let object = Self.normalized(row.compactMapValues { text -> String? in
-                let value = Self.trimmed(text)
+                let value = RuleDisplayText.trimmed(text)
                 return value.isEmpty ? nil : value
             }, type: draft.type)
             if !result.contains(where: { Self.sameObject($0, object, type: draft.type) }) {
@@ -817,7 +812,7 @@ public final class RuleEditorModel {
         guard isValid(draft), let contextID = draft.contextID else { return false }
         let rule = Rule(id: draft.id ?? UUID(), type: draft.type, objects: objects(from: draft),
                         contextID: contextID, confidence: draft.confidence,
-                        description: Self.trimmed(draft.description), negate: draft.negate, enabled: draft.enabled)
+                        description: RuleDisplayText.trimmed(draft.description), negate: draft.negate, enabled: draft.enabled)
         do {
             if draft.isNew {
                 try coordinator.addRule(rule)
@@ -868,7 +863,7 @@ public final class RuleEditorModel {
 
     /// Location of an app row's application (for its icon), nil when the app is not installed or the row is blank.
     public func applicationURL(of object: [String: String]) -> URL? {
-        let bundleID = Self.trimmed(object[MicrophoneRule.bundleIDKey])
+        let bundleID = RuleDisplayText.trimmed(object[MicrophoneRule.bundleIDKey])
         guard !bundleID.isEmpty else { return nil }
         return coordinator.applications.application(bundleID: bundleID)?.url
     }
@@ -879,7 +874,7 @@ public final class RuleEditorModel {
         guard let info = RuleTypeInfo.info(for: draft.type), info.isApplication else { return [] }
         let key = info.fields.first { $0.kind == .application }?.key ?? MicrophoneRule.bundleIDKey
         return zip(draft.rowIDs, draft.rows).map { id, object in
-            guard !Self.trimmed(object[key]).isEmpty else { return ApplicationTile(id: id, title: nil, url: nil) }
+            guard !RuleDisplayText.trimmed(object[key]).isEmpty else { return ApplicationTile(id: id, title: nil, url: nil) }
             return ApplicationTile(id: id, title: rowSummary(type: draft.type, object: object),
                                    url: applicationURL(of: object))
         }
@@ -926,8 +921,8 @@ public final class RuleEditorModel {
     /// whole day, see `TimeOfDaySource`).
     private func chipText(type: RuleType, object: [String: String]) -> String {
         guard type == .timeOfDay else { return CardChip.shortened(rowSummary(type: type, object: object)) }
-        let value = { (key: String) in Self.trimmed(object[key]) }
-        let day = RuleTypeInfo.dayChoices.first { $0.value == value("day").lowercased() }?.title ?? value("day")
+        let value = { (key: String) in RuleDisplayText.trimmed(object[key]) }
+        let day = RuleDisplayText.dayTitle(value("day"))
         let start = value("start"), end = value("end")
         if !start.isEmpty, start == end { return "\(day) · all day" }
         return "\(day) \(start)–\(end)"
@@ -936,10 +931,6 @@ public final class RuleEditorModel {
     /// The rule's description, or nil when empty or generated by 1.0.0 (see `RuleDisplayText`).
     func storedDescription(of rule: Rule) -> String? {
         displayText.storedDescription(of: rule)
-    }
-
-    private static func trimmed(_ text: String?) -> String {
-        text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     private static func message(for error: any Error) -> String {

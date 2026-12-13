@@ -69,9 +69,12 @@ public final class AdvancedSettingsModel {
     /// Entries the log view shows: all normal entries, plus the detailed trace while it is enabled.
     /// A paused view keeps its frozen entries unfiltered, so toggling the setting while paused works.
     private var visibleEntries: [LogEntry] {
-        (frozenEntries ?? coordinator.eventLog.entries).filter { entry in
-            entry.detailed == false || showsDetailedLog
-        }
+        (frozenEntries ?? coordinator.eventLog.entries).filter(isVisible)
+    }
+
+    /// Whether the log view shows `entry`: normal entries always, detailed ones while the setting is on.
+    private func isVisible(_ entry: LogEntry) -> Bool {
+        !entry.detailed || showsDetailedLog
     }
 
     /// Visible entries, newest first.
@@ -88,7 +91,7 @@ public final class AdvancedSettingsModel {
         guard let frozenEntries else { return 0 }
         let lastShown = frozenEntries.last?.id ?? -1
         return coordinator.eventLog.entries.filter { entry in
-            entry.id > lastShown && (entry.detailed == false || showsDetailedLog)
+            entry.id > lastShown && isVisible(entry)
         }.count
     }
 

@@ -44,8 +44,7 @@ public struct RuleDisplayText {
         let value = { (key: String) in Self.trimmed(object[key]) }
         switch type {
         case .timeOfDay:
-            let day = RuleTypeInfo.dayChoices.first { $0.value == value("day").lowercased() }?.title ?? value("day")
-            return "\(day), \(value("start"))–\(value("end"))"
+            return "\(Self.dayTitle(value("day"))), \(value("start"))–\(value("end"))"
         case .wifiSSID: return value("ssid")
         case .wifiBSSID: return value("bssid")
         case .ipAddress: return value("network")
@@ -135,12 +134,18 @@ public struct RuleDisplayText {
         }
     }
 
+    /// The title of a time-of-day `day` value ("weekdays" → "Weekdays"); unknown values as they are.
+    nonisolated static func dayTitle(_ day: String) -> String {
+        RuleTypeInfo.dayChoices.first { $0.value == day.lowercased() }?.title ?? day
+    }
+
     /// Whether every value of the row is blank.
-    private static func isBlank(_ row: [String: String]) -> Bool {
+    nonisolated static func isBlank(_ row: [String: String]) -> Bool {
         row.values.allSatisfy { trimmed($0).isEmpty }
     }
 
-    private static func trimmed(_ text: String?) -> String {
+    /// The text without leading and trailing whitespace; "" for nil.
+    nonisolated static func trimmed(_ text: String?) -> String {
         text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 }

@@ -275,7 +275,6 @@ struct SwitchingEngineTests {
     }
 }
 
-
 // MARK: - Decision target and reason
 
 extension SwitchingEngineTests {
