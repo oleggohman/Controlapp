@@ -1948,6 +1948,53 @@ struct CoordinatorDetailedLogTests {
         #expect(off.contains("Forced Work"))
     }
 
+    // MARK: Acceptance
+
+    @Test("a rule-driven switch traces sources, rules, the trigger, the decision, the context and the action")
+    func ruleDrivenSwitchTracesEveryCategory() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [describedRule("Desk", home.id)],
+            actions: [describedAction("Home in", home.id)], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+
+        harness.source.matchingKeys = ["k"]
+        await harness.triggers.fire(.microphoneChange)
+        await harness.scheduler.runAll()
+
+        let messages = coordinator.detailMessages
+        #expect(messages.contains("Source \"Keyed\" status: OK"))
+        #expect(messages.contains("Rule \"Desk\" (keyed, Home, 90%): matches"))
+        #expect(messages.contains { $0.hasPrefix("Switching decision: applied; active set changed: no context → Home")
+            && $0.hasSuffix("trigger: microphone change") })
+        #expect(messages.contains("Transition plan: leaving no context; entering Home; 1 action(s) planned"))
+        #expect(messages.contains { $0.hasPrefix("Planned arrival action \"Home in\" (Home), fires in 0 s (job ") })
+        #expect(messages.contains { $0.hasPrefix("Arrival action \"Home in\" (Home) started (job ") })
+    }
+
+    @Test("a rule-driven run's normal entries are identical with the detailed log on or off")
+    func ruleDrivenNormalEntriesDoNotDependOnSetting() async throws {
+        let off = try await normalMessagesOfRuleDrivenRun(detailedLog: false)
+        let on = try await normalMessagesOfRuleDrivenRun(detailedLog: true)
+        #expect(on == off)
+        #expect(off.contains("Switched to Home"))
+    }
+
+    /// Normal log messages of a run where a rule match switches to Home and runs its arrival action.
+    private func normalMessagesOfRuleDrivenRun(detailedLog: Bool) async throws -> [String] {
+        var settings = testSettings()
+        settings.detailedLog = detailedLog
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [describedRule("Desk", home.id)],
+            actions: [describedAction("Home in", home.id)], settings: settings))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        harness.source.matchingKeys = ["k"]
+        await harness.triggers.fire(.microphoneChange)
+        await harness.scheduler.runAll()
+        return coordinator.eventLog.entries.filter { $0.detailed == false }.map(\.message)
+    }
+
     /// Normal log messages of a scripted run: forced Home, then Work, with actions on both sides.
     private func normalMessagesOfTransition(detailedLog: Bool) async throws -> [String] {
         let work = ContextItem(name: "Work")

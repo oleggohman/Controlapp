@@ -430,11 +430,18 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 
 ### Task 11: Verify acceptance criteria
 
-- [ ] verify detailed entries appear for rules, sources, triggers, switching decisions, contexts and
+- [x] verify detailed entries appear for rules, sources, triggers, switching decisions, contexts and
   actions
-- [ ] verify normal log output is unchanged when the checkbox is off
-- [ ] verify no bundle IDs leak into detailed entries (visibility sweep)
-- [ ] run full test suite: `swift test --no-parallel`
+  (acceptance test `ruleDrivenSwitchTracesEveryCategory` in CoordinatorTests: one rule-driven switch from
+  a microphone trigger traces source status, rule result, switching decision with trigger, transition plan,
+  planned action and action start)
+- [x] verify normal log output is unchanged when the checkbox is off
+  (normal entries are recorded independently of the setting; `ruleDrivenNormalEntriesDoNotDependOnSetting`
+  added next to the existing forced-transition comparison)
+- [x] verify no bundle IDs leak into detailed entries (visibility sweep)
+  (`VisibilitySweepTests.eventLog` checks `logRows` with `showsDetailedLog` on; passes)
+- [x] run full test suite: `swift test --no-parallel`
+  (811 tests in 81 suites passed, 4 known issues, exit 0)
 
 ### Task 12: [Final] Update documentation
 
