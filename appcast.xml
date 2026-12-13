@@ -6,6 +6,21 @@
         <description>Sparkle update feed for ControlApp</description>
         <language>en</language>
         <item>
+            <title>1.3.0</title>
+            <pubDate>Sun, 13 Dec 2026 18:15:45 +0200</pubDate>
+            <sparkle:version>7</sparkle:version>
+            <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[## What's new
+
+- **Detailed log**: a new checkbox in the Event log card (Advanced). When on, the log also shows each rule's result (and why it is unknown), switching decisions with confidences and the trigger, the transition plan, planned / skipped / dropped actions with reasons, action start and duration, source status changes, and per-player Pause music results.
+- Detailed lines are always recorded (up to 500, kept apart from normal entries), so turning the checkbox on after something went wrong still shows what happened.
+- The setting is saved; with it off the log looks exactly as before.
+]]></description>
+            <enclosure url="https://github.com/oleggohman/Controlapp/releases/download/v1.3.0/ControlApp-1.3.0.zip" length="3720281" type="application/octet-stream" sparkle:edSignature="q4CzB62fZFl8lFOJuCsHyN983zTXTt1ZwLrBrkibBipzxu3kaHMZl4lBl37fgSpOlxVRBnYD/X6qnJCLOw5DDQ=="/>
+        </item>
+        <item>
             <title>1.2.3</title>
             <pubDate>Wed, 09 Dec 2026 19:09:55 +0200</pubDate>
             <sparkle:version>6</sparkle:version>
