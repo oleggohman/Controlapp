@@ -35,6 +35,18 @@ public extension ActionHandler {
     func timeLimit(_ objects: [[String: String]]) -> TimeInterval? { nil }
 }
 
+/// Receives diagnostic lines from a handler while it runs (see `ActionDiagnostics`). Escaping and
+/// `Sendable` because the watchdog runs the work in a task of its own; handlers call it with `await`.
+public typealias ActionReport = @Sendable @MainActor (String) -> Void
+
+/// A handler that can say what it is doing while it performs, for the detailed event log. Lines must
+/// name apps by name, never by bundle ID.
+public protocol ActionDiagnostics: ActionHandler {
+    /// Performs the action like `perform(_:)`, calling `report` with a line for each step as it happens,
+    /// so lines reported before a failure or a timeout are kept.
+    func perform(_ objects: [[String: String]], report: @escaping ActionReport) async throws
+}
+
 /// Registry of action handlers keyed by type; the coordinator calls `perform(_:)` for each scheduled action.
 public struct ActionPerformer: Sendable {
     private var handlers: [ActionType: any ActionHandler] = [:]
@@ -69,6 +81,17 @@ public struct ActionPerformer: Sendable {
     public func perform(_ item: ActionItem) async throws {
         guard let handler = handlers[item.type] else { throw ActionError.unknownType(item.type) }
         try await handler.perform(item.objects)
+    }
+
+    /// Performs `item` now, passing `report` to its handler when the handler gives diagnostics; other
+    /// handlers are performed as by `perform(_:)` and report nothing.
+    public func perform(_ item: ActionItem, report: @escaping ActionReport) async throws {
+        guard let handler = handlers[item.type] else { throw ActionError.unknownType(item.type) }
+        if let diagnostics = handler as? any ActionDiagnostics {
+            try await diagnostics.perform(item.objects, report: report)
+        } else {
+            try await handler.perform(item.objects)
+        }
     }
 
     /// The limit `item`'s handler sets itself, if any (see `ActionHandler.timeLimit`).

@@ -391,19 +391,21 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Tests/ControlAppKitTests/CoordinatorTests.swift`
 - Modify: `Tests/ControlAppKitTests/VisibilitySweepTests.swift`
 
-- [ ] add the `ActionDiagnostics: ActionHandler` protocol and `ActionPerformer.perform(_:report:)`;
+- [x] add the `ActionDiagnostics: ActionHandler` protocol and `ActionPerformer.perform(_:report:)`;
   the coordinator passes a closure that calls `logDetail` immediately
-- [ ] make `PauseMusicAction` implement one code path used by both `perform` and the diagnostics
+- [x] make `PauseMusicAction` implement one code path used by both `perform` and the diagnostics
   method, reporting players by name (Apple Music, Spotify), never bundle IDs
-- [ ] pass the report closure through `performWithWatchdog` so lines reported before a failure or
+  (per-player lines: "<player> is not running, not scripted", "<player> is running, pause script sent",
+  "<player> is running, pause script failed: <reason>", plus "No supported player is running")
+- [x] pass the report closure through `performWithWatchdog` so lines reported before a failure or
   timeout are kept; note that abandoned work may still report after the timeout
-- [ ] write tests: reporting lists running/scripted players
-- [ ] write tests: no supported player running is reported
-- [ ] write tests: lines reported before a failure or timeout are logged
-- [ ] write tests: a line reported after the watchdog timed out is marked as late
-- [ ] write tests: handlers without diagnostics produce no extra entries
-- [ ] update the visibility sweep for the new player lines (visible with `showsDetailedLog`)
-- [ ] run `swift test --no-parallel` - must pass before next task
+- [x] write tests: reporting lists running/scripted players
+- [x] write tests: no supported player running is reported
+- [x] write tests: lines reported before a failure or timeout are logged
+- [x] write tests: a line reported after the watchdog timed out is marked as late
+- [x] write tests: handlers without diagnostics produce no extra entries
+- [x] update the visibility sweep for the new player lines (visible with `showsDetailedLog`)
+- [x] run `swift test --no-parallel` - must pass before next task
 
 ### Task 10: Add the Detailed log checkbox to the Event log card
 

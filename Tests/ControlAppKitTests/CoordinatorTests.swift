@@ -114,6 +114,33 @@ final class RecordingActionHandler: ActionHandler, @unchecked Sendable {
     }
 }
 
+/// Reports "before", then hangs (ignoring cancellation) until `releaseHung()`, then reports "after".
+final class HangingDiagnosticsHandler: ActionDiagnostics, @unchecked Sendable {
+    static let type: ActionType = "diagnose"
+
+    let type: ActionType = HangingDiagnosticsHandler.type
+    let name = "Diagnose"
+    private let lock = NSLock()
+    private var _released = false
+
+    func releaseHung() { lock.withLock { _released = true } }
+
+    func validate(_ objects: [[String: String]]) throws {}
+
+    func perform(_ objects: [[String: String]]) async throws {
+        try await perform(objects, report: { _ in })
+    }
+
+    func perform(_ objects: [[String: String]], report: @escaping ActionReport) async throws {
+        await report("before")
+        while !lock.withLock({ _released }) {
+            try? await Task.sleep(for: .milliseconds(5))
+            await Task.yield()
+        }
+        await report("after")
+    }
+}
+
 /// Holds scheduled work until the test runs it or advances the fake clock; jobs run in fire-time order
 /// (ties keep scheduling order).
 @MainActor
@@ -1252,6 +1279,81 @@ struct CoordinatorWatchdogTests {
         })
         #expect(!messages.contains { $0.contains("did not finish within") })
         BundleIDVisibility.assertNone(in: messages)
+    }
+}
+
+@Suite("Coordinator action diagnostics")
+@MainActor
+struct CoordinatorActionDiagnosticsTests {
+    let home = ContextItem(name: "Home")
+
+    @Test("player lines are logged as detailed entries before the failure line")
+    func linesBeforeFailure() async throws {
+        let actuator = FakeSystemActuator(runningBundleIDs: ["com.apple.Music", "com.spotify.client"],
+                                          failingScriptMarker: "com.spotify.client",
+                                          scriptError: .failed("Not authorized"))
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], actions: [ActionItem(type: .pauseMusic, contextID: home.id)], settings: testSettings()
+        ), extraHandlers: [PauseMusicAction(actuator: actuator)])
+        harness.coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+
+        let entries = harness.coordinator.eventLog.entries
+        let prefix = "Arrival action \"Pause music\" (Home): "
+        let music = try #require(entries.firstIndex {
+            $0.detailed && $0.message == prefix + "Apple Music is running, pause script sent"
+        })
+        let spotify = try #require(entries.firstIndex {
+            $0.detailed && $0.message == prefix + "Spotify is running, pause script failed: Not authorized"
+        })
+        let failure = try #require(entries.firstIndex {
+            !$0.detailed && $0.message == "Arrival action \"Pause music\" failed: Could not pause Spotify: Not authorized"
+        })
+        #expect(music < spotify && spotify < failure)
+    }
+
+    @Test("a line reported before the watchdog gives up is kept; one reported after it is marked as late")
+    func linesAroundTimeout() async throws {
+        let handler = HangingDiagnosticsHandler()
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], actions: [ActionItem(type: HangingDiagnosticsHandler.type, contextID: home.id)],
+            settings: testSettings()
+        ), actionTimeout: 0.05, extraHandlers: [handler])
+        let coordinator = harness.coordinator!
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+
+        let prefix = "Arrival action \"diagnose\" (Home): "
+        var messages = coordinator.eventLog.entries.map(\.message)
+        let before = try #require(messages.firstIndex(of: prefix + "before"))
+        let timeout = try #require(messages.firstIndex { $0.contains("did not finish within 0.05 s") })
+        #expect(before < timeout)
+
+        handler.releaseHung()
+        let late = prefix + "after (reported after the action was given up on)"
+        for _ in 0..<200 where !coordinator.eventLog.entries.contains(where: { $0.message == late }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        messages = coordinator.eventLog.entries.map(\.message)
+        let lateIndex = try #require(messages.firstIndex(of: late))
+        #expect(lateIndex > timeout)
+        #expect(coordinator.eventLog.entries[lateIndex].detailed)
+    }
+
+    @Test("a handler without diagnostics adds only the start and duration lines")
+    func noDiagnostics() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], actions: [record("plain", home.id)], settings: testSettings()
+        ))
+        harness.coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+
+        let lines = harness.coordinator.eventLog.entries
+            .filter { $0.detailed && $0.message.hasPrefix("Arrival action \"record\" (Home)") }
+            .map(\.message)
+        try #require(lines.count == 2)
+        #expect(lines[0].hasPrefix("Arrival action \"record\" (Home) started (job "))
+        #expect(lines[1].hasPrefix("Arrival action \"record\" (Home) took "))
     }
 }
 

@@ -158,6 +158,11 @@ struct VisibilitySweepTests {
         #expect(rows.contains { $0.hasPrefix("Rule \"Zoom, Slack\" (Microphone in use, Home, ") })
         #expect(rows.contains { $0.hasPrefix("Rule \"Unknown application is running\" (Running application, Work, ") })
         #expect(rows.contains { $0.hasPrefix("Switching decision: ") })
+        // Pause Music reports its players by name, the failing script's bundle ID replaced by the player name.
+        #expect(rows.contains("Arrival action \"Pause music\" (Home): Apple Music is running, pause script sent"))
+        #expect(rows.contains {
+            $0.hasPrefix("Arrival action \"Pause music\" (Home): Spotify is running, pause script failed: ")
+        })
         BundleIDVisibility.assertNone(in: rows, fixtures: sweepFixtures)
     }
 

@@ -6,7 +6,8 @@ import Foundation
 /// app never reaches the AppleScript compiler and the script never launches it; the script repeats the
 /// check against a quit between the two steps. A failing player does not stop the others: all failures
 /// are reported at the end as one `failed` error. Each script needs Automation permission for its app.
-public struct PauseMusicAction: ActionHandler {
+/// With diagnostics it reports, per player by name, whether it was running and how its script went.
+public struct PauseMusicAction: ActionDiagnostics {
     /// Seconds each pause script may run; the first run can wait on the Automation consent prompt.
     /// Fixed (no `timeout` parameter) and within `ActionItem.maximumTimeout`.
     public static let scriptTimeout: TimeInterval = 10
@@ -34,14 +35,30 @@ public struct PauseMusicAction: ActionHandler {
     }
 
     public func perform(_ objects: [[String: String]]) async throws {
+        try await perform(objects, report: { _ in })
+    }
+
+    public func perform(_ objects: [[String: String]], report: @escaping ActionReport) async throws {
         var failures: [String] = []
-        for player in Self.players where await actuator.isApplicationRunning(bundleID: player.bundleID) {
+        var anyRunning = false
+        for player in Self.players {
+            guard await actuator.isApplicationRunning(bundleID: player.bundleID) else {
+                await report("\(player.name) is not running, not scripted")
+                continue
+            }
+            anyRunning = true
             do {
                 try await actuator.runAppleScript(Self.pauseScript(bundleID: player.bundleID),
                                                   timeout: Self.scriptTimeout)
+                await report("\(player.name) is running, pause script sent")
             } catch {
-                failures.append("\(player.name): \(Self.namingPlayers(Self.reason(error)))")
+                let reason = Self.namingPlayers(Self.reason(error))
+                failures.append("\(player.name): \(reason)")
+                await report("\(player.name) is running, pause script failed: \(reason)")
             }
+        }
+        if !anyRunning {
+            await report("No supported player is running")
         }
         if !failures.isEmpty {
             throw ActionError.failed("Could not pause " + failures.joined(separator: "; "))

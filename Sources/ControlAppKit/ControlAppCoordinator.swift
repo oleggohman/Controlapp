@@ -34,6 +34,12 @@ private struct ActionWatchdogExpired: Error {
     var limit: TimeInterval
 }
 
+/// Whether an action's report lines still arrive in time: closed once the watchdog has given up on it.
+@MainActor
+private final class ReportWindow {
+    var isClosed = false
+}
+
 /// Runs work after a delay. Injectable so tests can run scheduled actions deterministically.
 @MainActor
 public protocol ActionScheduler: AnyObject {
@@ -833,10 +839,18 @@ public final class ControlAppCoordinator {
             let detailName = "\(phase) action \"\(label)\" (\(contextName(action.contextID)))"
             logDetail("\(detailName) started (job \(Self.jobTag(jobID)))")
             let started = now()
+            // Lines the handler reports are logged at once, so those before a failure or timeout are kept.
+            // Work the watchdog gave up on may still report; such lines are marked as late.
+            let window = ReportWindow()
+            let report: ActionReport = { [weak self] line in
+                let late = window.isClosed ? " (reported after the action was given up on)" : ""
+                self?.logDetail("\(detailName): \(line)\(late)")
+            }
             do {
-                try await performWithWatchdog(action)
+                try await performWithWatchdog(action, report: report)
                 log("\(phase) action \"\(label)\" performed")
             } catch let expiry as ActionWatchdogExpired {
+                window.isClosed = true
                 log("\(phase) action \"\(label)\" did not finish within \(Self.seconds(expiry.limit)) s; "
                     + "continuing without it", level: .error)
             } catch {
@@ -851,12 +865,12 @@ public final class ControlAppCoordinator {
     /// returns (an app that does not answer, a system prompt nobody answers) cannot hold up every later
     /// action. The limit is `actionTimeout`, or the handler's own limit plus a grace period when that is
     /// longer: handlers that stop themselves (scripts, speech) get to do so first.
-    private func performWithWatchdog(_ action: ActionItem) async throws {
+    private func performWithWatchdog(_ action: ActionItem, report: @escaping ActionReport) async throws {
         let limit = performer.timeLimit(for: action)
             .map { max(actionTimeout, $0 + Self.ownLimitGrace) } ?? actionTimeout
         do {
             try await withTimeout(limit) { [performer] in
-                try await performer.perform(action)
+                try await performer.perform(action, report: report)
             }
         } catch is TimeoutExpired {
             throw ActionWatchdogExpired(limit: limit)

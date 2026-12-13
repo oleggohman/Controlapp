@@ -92,6 +92,13 @@ private func performer(
     ActionPerformer(handlers: ActionPerformer.appActions(actuator: actuator, runner: runner))
 }
 
+/// Collects the lines an action reports through `ActionReport`.
+@MainActor
+final class ReportedLines {
+    private(set) var all: [String] = []
+    func append(_ line: String) { all.append(line) }
+}
+
 // MARK: - Registry
 
 @Suite("Action performer registry")
@@ -121,6 +128,20 @@ struct ActionPerformerRegistryTests {
         #expect(first.calls.isEmpty)
         #expect(second.calls == [.openURL(URL(string: "https://example.com")!)])
         #expect(performer.registeredTypes == [.openURL])
+    }
+
+    @Test("perform with a report performs a handler without diagnostics and reports nothing")
+    @MainActor
+    func reportWithoutDiagnostics() async throws {
+        let actuator = FakeSystemActuator()
+        let lines = ReportedLines()
+        try await performer(actuator: actuator).perform(item(.openURL, ["url": "https://example.com"]),
+                                                        report: { lines.append($0) })
+        #expect(actuator.calls == [.openURL(URL(string: "https://example.com")!)])
+        #expect(lines.all.isEmpty)
+        await #expect(throws: ActionError.unknownType("nope")) {
+            try await performer().perform(item("nope"), report: { lines.append($0) })
+        }
     }
 
     @Test("handler lookup by type exposes display name")
@@ -461,6 +482,42 @@ struct PauseMusicActionTests {
         await #expect(throws: ActionError.failed("Could not pause Spotify: player unreachable")) {
             try await performer(actuator: actuator).perform(item(.pauseMusic))
         }
+    }
+
+    @Test("reports each player by name: running and scripted, or not running")
+    @MainActor
+    func reportsPlayers() async throws {
+        let actuator = FakeSystemActuator(runningBundleIDs: ["com.spotify.client"])
+        let lines = ReportedLines()
+        try await performer(actuator: actuator).perform(item(.pauseMusic), report: { lines.append($0) })
+        #expect(lines.all == ["Apple Music is not running, not scripted",
+                              "Spotify is running, pause script sent"])
+        #expect(actuator.calls == [.runAppleScript(Self.spotifyScript, timeout: 10)])
+    }
+
+    @Test("reports a failed script with its reason, naming the player instead of its bundle ID")
+    @MainActor
+    func reportsFailure() async {
+        let actuator = FakeSystemActuator(runningBundleIDs: ["com.apple.Music", "com.spotify.client"],
+                                          failingScriptMarker: "com.apple.Music",
+                                          scriptError: .failed("Can’t get application id \"com.apple.Music\""))
+        let lines = ReportedLines()
+        await #expect(throws: ActionError.self) {
+            try await performer(actuator: actuator).perform(item(.pauseMusic), report: { lines.append($0) })
+        }
+        #expect(lines.all == [
+            "Apple Music is running, pause script failed: Can’t get application id \"Apple Music\"",
+            "Spotify is running, pause script sent",
+        ])
+    }
+
+    @Test("reports that no supported player is running")
+    @MainActor
+    func reportsNoPlayer() async throws {
+        let lines = ReportedLines()
+        try await performer().perform(item(.pauseMusic), report: { lines.append($0) })
+        #expect(lines.all == ["Apple Music is not running, not scripted", "Spotify is not running, not scripted",
+                              "No supported player is running"])
     }
 
     @Test("takes no parameters and has a display name; its time limit is one script timeout per player")
