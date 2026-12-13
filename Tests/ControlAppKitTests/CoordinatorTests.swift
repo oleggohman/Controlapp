@@ -1961,6 +1961,28 @@ struct CoordinatorDetailedLogTests {
                 + "threshold 75%; confidences: Home 90%; pending activation: Home"))
     }
 
+    @Test("an automatic switch back after a forced context is logged even when the outcome repeats")
+    func switchBackAfterForcedContextIsLogged() async throws {
+        let work = ContextItem(name: "Work")
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work], rules: [describedRule("Desk", home.id)], settings: testSettings()))
+        harness.source.matchingKeys = ["k"]
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        #expect(coordinator.activeContextIDs == [home.id])
+
+        coordinator.forceContext(work.id)
+        let before = coordinator.detailMessages.count
+        await harness.triggers.fire(.networkChange)
+
+        #expect(coordinator.activeContextIDs == [home.id])
+        let decisions = coordinator.detailMessages.dropFirst(before).filter { $0.hasPrefix("Switching decision: ") }
+        #expect(decisions.count == 1)
+        let decision = try #require(decisions.first)
+        #expect(decision.hasPrefix("Switching decision: applied; active set changed: Work → Home; target: Home; "))
+        #expect(decision.hasSuffix("; trigger: network change"))
+    }
+
     enum DecisionScenario: CaseIterable {
         case disabled, sticky, emptyTargetDefault, unchanged, pendingDeactivation
     }

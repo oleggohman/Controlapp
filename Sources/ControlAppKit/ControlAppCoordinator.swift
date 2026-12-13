@@ -16,9 +16,12 @@ private struct ContextPhase: Hashable {
     var phase: TransitionPhase
 }
 
-/// A switching outcome as last written to the detailed log; a line is written when it changes. The trigger
-/// that caused the evaluation is not part of it, so frequent triggers with the same outcome stay silent.
+/// A switching outcome as last written to the detailed log; a line is written when it changes. The active
+/// set before the evaluation is part of it, so a repeated decision from a different starting set (for
+/// example back to the same context after a forced switch) is written again. The trigger that caused the
+/// evaluation is not part of it, so frequent triggers with the same outcome stay silent.
 private struct LoggedSwitchingOutcome: Hashable {
+    var previousActive: Set<UUID>
     var decision: SwitchingEngine.Decision
     var confidences: [UUID: Double]
     var threshold: Double
@@ -402,7 +405,7 @@ public final class ControlAppCoordinator {
     /// after, target, threshold, confidences, pending smoothing candidates and the trigger, if any.
     private func logSwitchingOutcome(_ decision: SwitchingEngine.Decision, triggeredBy event: TriggerEvent?) {
         let outcome = LoggedSwitchingOutcome(
-            decision: decision, confidences: confidences, threshold: settings.minimumConfidence)
+            previousActive: activeContextIDs, decision: decision, confidences: confidences, threshold: settings.minimumConfidence)
         guard outcome != loggedSwitchingOutcome else { return }
         loggedSwitchingOutcome = outcome
         logDetail(logText.switchingDecision(
