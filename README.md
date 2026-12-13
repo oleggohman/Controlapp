@@ -108,6 +108,20 @@ scenes into `docs/images/`.
   build. macOS may ask for the permissions again after a rebuild. Released builds are Developer ID
   signed and keep the same code identity from one version to the next.
 
+## Event log
+
+The Event log card in the Advanced pane lists context switches, action results and errors. Pause stops
+the list from updating (new entries are counted as hidden), Clear empties it.
+
+The **Detailed log** checkbox in the card's toolbar adds a trace for debugging: trigger events, source
+status changes, rule results, switching decisions (with the trigger that caused them), transition plans,
+planned, started and dropped actions, and what the Pause music action found (which players were running
+and whether the pause script was sent). The checkbox is stored as `detailedLog` in `settings.json`.
+Detailed entries are recorded even while the checkbox is off, so turning it on shows what just happened;
+they are kept in their own bounded buffer and never push normal entries out of the log. Rule and source
+lines are written only when a result changes, with a full snapshot after the first evaluation, after
+Clear and when the checkbox is turned on. With the checkbox off the log looks exactly as before.
+
 ## Configuration
 
 All configuration is JSON in `~/Library/Application Support/ControlApp/`:

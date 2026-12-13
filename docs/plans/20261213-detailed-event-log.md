@@ -445,9 +445,11 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 
 ### Task 12: [Final] Update documentation
 
-- [ ] update README.md (it already documents the event log) to describe the Detailed log checkbox
-- [ ] move this plan to `docs/plans/completed/` (relative to the worktree, then to the main
+- [x] update README.md (it already documents the event log) to describe the Detailed log checkbox
+  (new "Event log" section before "Configuration")
+- [x] move this plan to `docs/plans/completed/` (relative to the worktree, then to the main
   checkout when the branch is merged)
+  (skipped - the harness moves the plan after all phases finish)
 
 ## Post-Completion
 *Items requiring manual intervention or external systems - no checkboxes, informational only*
