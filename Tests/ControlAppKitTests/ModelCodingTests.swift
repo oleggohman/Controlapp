@@ -117,10 +117,13 @@ struct ModelCodingTests {
         #expect(s.detailedLog == false)
     }
 
-    @Test("Settings round-trips")
+    @Test("Settings with every field changed from its default round-trips")
     func settingsRoundTrip() throws {
         var s = Settings()
         s.enableSwitching = false
+        s.switchSmoothing = false
+        s.restorePersistentContext = false
+        s.notificationsEnabled = false
         s.minimumConfidence = 0.9
         s.useDefaultContext = true
         s.defaultContextID = UUID()
@@ -131,13 +134,15 @@ struct ModelCodingTests {
         s.enabledSources = [SourceID("wifi"), SourceID("power")]
         s.startAtLogin = true
         s.detailedLog = true
-        #expect(try roundTrip(s) == s)
-    }
-
-    @Test("Settings round-trip preserves a disabled detailed log")
-    func settingsRoundTripDetailedLogDisabled() throws {
-        var s = Settings()
-        s.detailedLog = false
+        // A field added later fails here until this test changes it too, so the hand-written encoder is
+        // checked for it by the round trip below.
+        let defaults = Dictionary(uniqueKeysWithValues: Mirror(reflecting: Settings()).children.map {
+            ($0.label ?? "", String(describing: $0.value))
+        })
+        let unchanged = Mirror(reflecting: s).children
+            .filter { defaults[$0.label ?? ""] == String(describing: $0.value) }
+            .map { $0.label ?? "" }
+        #expect(unchanged.isEmpty, "fields left at their default: \(unchanged)")
         #expect(try roundTrip(s) == s)
     }
 

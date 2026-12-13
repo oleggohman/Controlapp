@@ -185,6 +185,21 @@ struct AdvancedSettingsModelTests {
         #expect(model.logSummary == "1 event")
     }
 
+    @Test("with the detailed log shown, detailed entries after a pause count as hidden")
+    func hiddenCountsIncludeShownDetailedEntries() throws {
+        let (harness, model) = try makeModel()
+        model.showsDetailedLog = true
+        harness.coordinator.log("Before")
+        model.isPaused = true
+
+        harness.coordinator.logDetail("Trace after pause")
+        #expect(model.hiddenEntryCount == 1)
+
+        harness.coordinator.log("After")
+        #expect(model.hiddenEntryCount == 2)
+        #expect(model.logRows.map(\.message) == ["Before"])
+    }
+
     @Test("toggling the detailed log while paused updates the frozen rows")
     func toggleWhilePaused() throws {
         let (harness, model) = try makeModel()

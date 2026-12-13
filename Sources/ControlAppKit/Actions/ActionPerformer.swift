@@ -25,6 +25,10 @@ public protocol ActionHandler: Sendable {
     func validate(_ objects: [[String: String]]) throws
     /// Performs the action. Implementations validate first and throw `ActionError` on failure.
     func perform(_ objects: [[String: String]]) async throws
+    /// Performs the action like `perform(_:)`, calling `report` with a line for each step as it happens
+    /// (for the detailed event log), so lines reported before a failure or a timeout are kept. Lines must
+    /// name apps by name, never by bundle ID. Default: `perform(_:)`, reporting nothing.
+    func perform(_ objects: [[String: String]], report: @escaping ActionReport) async throws
     /// Longest time `perform` can take for `objects` when the handler stops itself (script timeout,
     /// speech allowance); nil when it sets no limit.
     func timeLimit(_ objects: [[String: String]]) -> TimeInterval?
@@ -33,21 +37,19 @@ public protocol ActionHandler: Sendable {
 public extension ActionHandler {
     /// Default: no limit of its own.
     func timeLimit(_ objects: [[String: String]]) -> TimeInterval? { nil }
+
+    /// Default for handlers without diagnostics. A handler that reports must implement this itself (and may
+    /// make `perform(_:)` call it with a no-op closure); it must never call back into this default.
+    func perform(_ objects: [[String: String]], report: @escaping ActionReport) async throws {
+        try await perform(objects)
+    }
 }
 
-/// Receives diagnostic lines from a handler while it runs (see `ActionDiagnostics`). Escaping and
-/// `Sendable` because the watchdog runs the work in a task of its own; handlers call it with `await`.
+/// Receives diagnostic lines from a handler while it runs (see `ActionHandler.perform(_:report:)`). Escaping
+/// and `Sendable` because the watchdog runs the work in a task of its own; handlers call it with `await`.
 public typealias ActionReport = @Sendable @MainActor (String) -> Void
 
-/// A handler that can say what it is doing while it performs, for the detailed event log. Lines must
-/// name apps by name, never by bundle ID.
-public protocol ActionDiagnostics: ActionHandler {
-    /// Performs the action like `perform(_:)`, calling `report` with a line for each step as it happens,
-    /// so lines reported before a failure or a timeout are kept.
-    func perform(_ objects: [[String: String]], report: @escaping ActionReport) async throws
-}
-
-/// Registry of action handlers keyed by type; the coordinator calls `perform(_:)` for each scheduled action.
+/// Registry of action handlers keyed by type; the coordinator calls `perform(_:report:)` for each scheduled action.
 public struct ActionPerformer: Sendable {
     private var handlers: [ActionType: any ActionHandler] = [:]
     /// Registration order, so UI lists are stable.
@@ -79,19 +81,13 @@ public struct ActionPerformer: Sendable {
 
     /// Performs `item` now; delays and `enabled` are the caller's concern.
     public func perform(_ item: ActionItem) async throws {
-        guard let handler = handlers[item.type] else { throw ActionError.unknownType(item.type) }
-        try await handler.perform(item.objects)
+        try await perform(item, report: { _ in })
     }
 
-    /// Performs `item` now, passing `report` to its handler when the handler gives diagnostics; other
-    /// handlers are performed as by `perform(_:)` and report nothing.
+    /// Performs `item` now, passing `report` to its handler; handlers without diagnostics report nothing.
     public func perform(_ item: ActionItem, report: @escaping ActionReport) async throws {
         guard let handler = handlers[item.type] else { throw ActionError.unknownType(item.type) }
-        if let diagnostics = handler as? any ActionDiagnostics {
-            try await diagnostics.perform(item.objects, report: report)
-        } else {
-            try await handler.perform(item.objects)
-        }
+        try await handler.perform(item.objects, report: report)
     }
 
     /// The limit `item`'s handler sets itself, if any (see `ActionHandler.timeLimit`).

@@ -7,7 +7,7 @@ import Foundation
 /// check against a quit between the two steps. A failing player does not stop the others: all failures
 /// are reported at the end as one `failed` error. Each script needs Automation permission for its app.
 /// With diagnostics it reports, per player by name, whether it was running and how its script went.
-public struct PauseMusicAction: ActionDiagnostics {
+public struct PauseMusicAction: ActionHandler {
     /// Seconds each pause script may run; the first run can wait on the Automation consent prompt.
     /// Fixed (no `timeout` parameter) and within `ActionItem.maximumTimeout`.
     public static let scriptTimeout: TimeInterval = 10

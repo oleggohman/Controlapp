@@ -29,6 +29,9 @@ public struct EventLog: Hashable, Sendable {
     /// Oldest first; holds at most `capacity` normal entries plus `detailedCapacity` detailed entries.
     public private(set) var entries: [LogEntry] = []
     private var nextID = 0
+    /// Number of normal and of detailed entries in `entries`, so an append needs no count of its own.
+    private var normalCount = 0
+    private var detailedCount = 0
 
     public init(capacity: Int = EventLog.defaultCapacity,
                 detailedCapacity: Int = EventLog.defaultDetailedCapacity) {
@@ -42,15 +45,17 @@ public struct EventLog: Hashable, Sendable {
     ) {
         entries.append(LogEntry(id: nextID, date: date, level: level, message: message, detailed: detailed))
         nextID += 1
-        let limit = detailed ? detailedCapacity : capacity
-        let sameKind = entries.indices.filter { entries[$0].detailed == detailed }
-        if sameKind.count > limit {
-            let excess = Set(sameKind.prefix(sameKind.count - limit))
-            entries = entries.enumerated().compactMap { excess.contains($0.offset) ? nil : $0.element }
-        }
+        if detailed { detailedCount += 1 } else { normalCount += 1 }
+        // The bound held before this append, so at most the oldest entry of this kind is over it.
+        guard (detailed ? detailedCount : normalCount) > (detailed ? detailedCapacity : capacity),
+              let oldest = entries.firstIndex(where: { $0.detailed == detailed }) else { return }
+        entries.remove(at: oldest)
+        if detailed { detailedCount -= 1 } else { normalCount -= 1 }
     }
 
     public mutating func clear() {
         entries.removeAll()
+        normalCount = 0
+        detailedCount = 0
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Synchronization
 
 /// Why an edit was rejected.
 public enum CoordinatorError: Error, Hashable, Sendable {
@@ -15,12 +16,6 @@ private struct ContextPhase: Hashable {
     var phase: TransitionPhase
 }
 
-/// A rule's evaluation as last written to the detailed log; a line is written when it changes.
-private struct LoggedRuleState: Hashable {
-    var evaluation: SourceRegistry.RuleEvaluation
-    var negate: Bool
-}
-
 /// A switching outcome as last written to the detailed log; a line is written when it changes. The trigger
 /// that caused the evaluation is not part of it, so frequent triggers with the same outcome stay silent.
 private struct LoggedSwitchingOutcome: Hashable {
@@ -34,10 +29,16 @@ private struct ActionWatchdogExpired: Error {
     var limit: TimeInterval
 }
 
-/// Whether an action's report lines still arrive in time: closed once the watchdog has given up on it.
-@MainActor
-private final class ReportWindow {
-    var isClosed = false
+/// Whether an action's report lines still arrive in time: closed by the watchdog at the moment it gives
+/// up on the action, so a line reported from then on is marked late even before the coordinator resumes.
+private final class ReportWindow: Sendable {
+    private let closed = Mutex(false)
+
+    var isClosed: Bool { closed.withLock { $0 } }
+
+    func close() {
+        closed.withLock { $0 = true }
+    }
 }
 
 /// Runs work after a delay. Injectable so tests can run scheduled actions deterministically.
@@ -133,15 +134,19 @@ public final class ControlAppCoordinator {
     @ObservationIgnored private var microphoneTriggerCoalesced = false
     /// Last source status written to the detailed log, per source; only changes are logged.
     @ObservationIgnored private var loggedSourceStatuses: [SourceID: SourceStatus] = [:]
-    /// Last rule evaluation written to the detailed log, per rule; only changes are logged.
-    @ObservationIgnored private var loggedRuleStates: [UUID: LoggedRuleState] = [:]
+    /// Last line written to the detailed log per rule; a rule gets a new line when its line changes (its
+    /// result, or its label, context or confidence after an edit).
+    @ObservationIgnored private var loggedRuleLines: [UUID: String] = [:]
     /// Last switching outcome written to the detailed log; only changes are logged.
     @ObservationIgnored private var loggedSwitchingOutcome: LoggedSwitchingOutcome?
     /// True when the next evaluation starts the detailed log over with a snapshot: on the first evaluation,
     /// after `clearLog()` and when `settings.detailedLog` is turned on. The change memos are reset then.
     @ObservationIgnored private var needsDetailBaseline = true
-    /// The latest trigger folded into a running evaluation; the re-run it causes names it.
+    /// What the latest request folded into a running evaluation was: a trigger, or nil for a timer tick
+    /// (or follow-up). The re-run it causes names that trigger, if any.
     @ObservationIgnored private var foldedTrigger: TriggerEvent?
+    /// Triggers already reported as folded into the running evaluation; each gets one line per evaluation.
+    @ObservationIgnored private var loggedFoldedTriggers: Set<TriggerEvent> = []
 
     /// Loads the configuration from `store`. Load problems are written to the event log. On first launch
     /// (no usable settings file) every registered source is enabled and the settings are saved.
@@ -300,8 +305,8 @@ public final class ControlAppCoordinator {
     private func tick(triggeredBy event: TriggerEvent?) async {
         guard !isTicking else {
             tickRequested = true
-            if let event {
-                foldedTrigger = event
+            foldedTrigger = event
+            if let event, loggedFoldedTriggers.insert(event).inserted {
                 logDetail("Trigger \"\(Self.triggerName(event))\" arrived during an evaluation; folded into it")
             }
             if event == .microphoneChange {
@@ -315,6 +320,7 @@ public final class ControlAppCoordinator {
         var trigger = event
         repeat {
             tickRequested = false
+            loggedFoldedTriggers = []
             await evaluate(triggeredBy: trigger)
             // A re-run is caused by what arrived meanwhile: the latest folded trigger, or a timer tick.
             trigger = foldedTrigger
@@ -333,7 +339,7 @@ public final class ControlAppCoordinator {
         if needsDetailBaseline {
             needsDetailBaseline = false
             loggedSourceStatuses = [:]
-            loggedRuleStates = [:]
+            loggedRuleLines = [:]
             loggedSwitchingOutcome = nil
             logDetail("Snapshot of enabled sources and rules")
         }
@@ -362,8 +368,10 @@ public final class ControlAppCoordinator {
     }
 
     /// Writes a detailed entry for each enabled source whose status differs from the last one logged. The
-    /// first status seen for a source (the snapshot) is written without the previous one.
+    /// first status seen for a source (the snapshot) is written without the previous one. Disabled sources
+    /// lose their memo, so they get a fresh line when they are enabled again.
     private func logSourceStatusChanges() {
+        loggedSourceStatuses = loggedSourceStatuses.filter { settings.enabledSources.contains($0.key) }
         for source in registry.sources where settings.enabledSources.contains(source.id) {
             let status = source.status
             let previous = loggedSourceStatuses.updateValue(status, forKey: source.id)
@@ -375,14 +383,11 @@ public final class ControlAppCoordinator {
 
     /// The rule matcher for one evaluation: answers like `SourceRegistry.isMatch` and writes a detailed entry
     /// for each rule whose evaluation differs from the last one logged. Only `evaluate()` uses it, so
-    /// confidences recomputed after an edit add no lines. Rules it is not asked about (disabled ones) lose
-    /// their memo, so they get a fresh line when they come back.
+    /// confidences recomputed after an edit add no lines. Disabled and removed rules lose their memo in
+    /// `pruneRuleLogMemo`, so they get a fresh line when they come back.
     private func evaluatingAndLoggingRules() -> (Rule) -> Bool? {
         let enabledSources = settings.enabledSources
         let display = RuleDisplayText(applications: applications, tree: tree)
-        loggedRuleStates = loggedRuleStates.filter { id, _ in
-            rules.contains { $0.id == id && $0.enabled }
-        }
         return { [self] rule in
             let evaluation = registry.evaluate(rule, enabledSources: enabledSources)
             logRuleResultChange(rule, evaluation: evaluation, display: display)
@@ -391,11 +396,9 @@ public final class ControlAppCoordinator {
         }
     }
 
-    /// "Rule "Desk" (Monitor, negated, Home, 90%): matches", written when the rule's evaluation (or negation)
-    /// changed since the last line about it. The result is the effective one, after `negate`.
+    /// "Rule "Desk" (Monitor, negated, Home, 90%): matches", written when that line differs from the last
+    /// one about the rule. The result is the effective one, after `negate`.
     private func logRuleResultChange(_ rule: Rule, evaluation: SourceRegistry.RuleEvaluation, display: RuleDisplayText) {
-        let state = LoggedRuleState(evaluation: evaluation, negate: rule.negate)
-        guard loggedRuleStates.updateValue(state, forKey: rule.id) != state else { return }
         let label = display.storedDescription(of: rule) ?? display.summary(type: rule.type, objects: rule.objects)
         var details = [RuleTypeInfo.info(for: rule.type)?.title ?? rule.type.rawValue]
         if rule.negate { details.append("negated") }
@@ -406,7 +409,9 @@ public final class ControlAppCoordinator {
         case .result(let matched): result = matched != rule.negate ? "matches" : "does not match"
         case .unknown(let reason): result = "unknown, " + unknownReasonText(reason, for: rule)
         }
-        logDetail("Rule \"\(label)\" (\(details.joined(separator: ", "))): \(result)")
+        let line = "Rule \"\(label)\" (\(details.joined(separator: ", "))): \(result)"
+        guard loggedRuleLines.updateValue(line, forKey: rule.id) != line else { return }
+        logDetail(line)
     }
 
     /// Why a rule has no result, e.g. "source "Wi-Fi" is turned off".
@@ -522,10 +527,22 @@ public final class ControlAppCoordinator {
         await wifi.scanNearby()
     }
 
-    /// Empties the event log; the next evaluation writes a new detailed snapshot.
+    /// Empties the event log and, while running, starts an evaluation that writes a new detailed snapshot.
     public func clearLog() {
         eventLog.clear()
+        requestDetailBaseline()
+    }
+
+    /// Makes the next evaluation start the detailed log over with a snapshot and, while running, schedules
+    /// that evaluation now rather than waiting up to `updateInterval` for the timer.
+    private func requestDetailBaseline() {
         needsDetailBaseline = true
+        guard isRunning else { return }
+        scheduler.schedule(after: 0) { [weak self] in
+            // stop() cannot cancel a scheduled job, so one that outlives it does nothing.
+            guard let self, self.isRunning else { return }
+            await self.tick()
+        }
     }
 
     // MARK: - Settings
@@ -546,7 +563,7 @@ public final class ControlAppCoordinator {
             switching.reset()
         }
         if settings.detailedLog, !old.detailedLog {
-            needsDetailBaseline = true
+            requestDetailBaseline()
         }
         recomputeConfidences()
         persist()
@@ -678,11 +695,11 @@ public final class ControlAppCoordinator {
         persist()
     }
 
-    /// Forgets the logged evaluations of removed rules, so a rule added again with the same ID gets a fresh
-    /// line even when no evaluation ran in between.
+    /// Forgets the logged lines of removed and disabled rules, so such a rule gets a fresh line when it comes
+    /// back (added again with the same ID, or enabled again) even when no evaluation ran in between.
     private func pruneRuleLogMemo() {
-        let ids = Set(rules.map(\.id))
-        loggedRuleStates = loggedRuleStates.filter { ids.contains($0.key) }
+        let ids = Set(rules.filter(\.enabled).map(\.id))
+        loggedRuleLines = loggedRuleLines.filter { ids.contains($0.key) }
     }
 
     // MARK: - Actions
@@ -789,22 +806,19 @@ public final class ControlAppCoordinator {
     /// actions in planned order, so an action starts at its fire time or once every earlier action has
     /// finished, whichever is later: departures always finish before arrivals start.
     private func schedule(_ plan: [ScheduledAction]) {
-        var groups: [TimeInterval: [ScheduledAction]] = [:]
+        var jobs: [TimeInterval: (id: UUID, items: [ScheduledAction])] = [:]
         for item in plan {
-            groups[item.fireAfter, default: []].append(item)
+            let jobID = jobs[item.fireAfter]?.id ?? UUID()
+            jobs[item.fireAfter, default: (jobID, [])].items.append(item)
             startedPhases.remove(ContextPhase(contextID: item.action.contextID, phase: item.phase))
-        }
-        let jobIDs = Dictionary(uniqueKeysWithValues: groups.keys.map { ($0, UUID()) })
-        for item in plan {
-            let job = jobIDs[item.fireAfter].map(Self.jobTag) ?? "?"
             logDetail("Planned \(Self.phaseName(item.phase)) action \"\(label(for: item.action))\" "
-                + "(\(contextName(item.action.contextID))), fires in \(Self.seconds(item.fireAfter)) s (job \(job))")
+                + "(\(contextName(item.action.contextID))), fires in \(Self.seconds(item.fireAfter)) s "
+                + "(job \(Self.jobTag(jobID)))")
         }
-        for delay in groups.keys.sorted() {
-            guard let jobID = jobIDs[delay] else { continue }
-            pendingActions[jobID] = groups[delay]
+        for (delay, job) in jobs.sorted(by: { $0.key < $1.key }) {
+            pendingActions[job.id] = job.items
             scheduler.schedule(after: delay) { [weak self] in
-                await self?.runJob(jobID)
+                await self?.runJob(job.id)
             }
         }
     }
@@ -847,10 +861,9 @@ public final class ControlAppCoordinator {
                 self?.logDetail("\(detailName): \(line)\(late)")
             }
             do {
-                try await performWithWatchdog(action, report: report)
+                try await performWithWatchdog(action, window: window, report: report)
                 log("\(phase) action \"\(label)\" performed")
             } catch let expiry as ActionWatchdogExpired {
-                window.isClosed = true
                 log("\(phase) action \"\(label)\" did not finish within \(Self.seconds(expiry.limit)) s; "
                     + "continuing without it", level: .error)
             } catch {
@@ -865,11 +878,13 @@ public final class ControlAppCoordinator {
     /// returns (an app that does not answer, a system prompt nobody answers) cannot hold up every later
     /// action. The limit is `actionTimeout`, or the handler's own limit plus a grace period when that is
     /// longer: handlers that stop themselves (scripts, speech) get to do so first.
-    private func performWithWatchdog(_ action: ActionItem, report: @escaping ActionReport) async throws {
+    private func performWithWatchdog(
+        _ action: ActionItem, window: ReportWindow, report: @escaping ActionReport
+    ) async throws {
         let limit = performer.timeLimit(for: action)
             .map { max(actionTimeout, $0 + Self.ownLimitGrace) } ?? actionTimeout
         do {
-            try await withTimeout(limit) { [performer] in
+            try await withTimeout(limit, onExpiry: { window.close() }) { [performer] in
                 try await performer.perform(action, report: report)
             }
         } catch is TimeoutExpired {

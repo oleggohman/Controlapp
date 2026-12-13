@@ -111,7 +111,9 @@ scenes into `docs/images/`.
 ## Event log
 
 The Event log card in the Advanced pane lists context switches, action results and errors. Pause stops
-the list from updating (new entries are counted as hidden), Clear empties it.
+the list from updating (new entries are counted as hidden), Clear empties it. Clear removes detailed
+entries too, also those hidden while the Detailed log checkbox is off; it is disabled while the visible
+list is empty, even when hidden detailed entries exist.
 
 The **Detailed log** checkbox in the card's toolbar adds a trace for debugging: trigger events, source
 status changes, rule results, switching decisions (with the trigger that caused them), transition plans,
@@ -119,8 +121,11 @@ planned, started and dropped actions, and what the Pause music action found (whi
 and whether the pause script was sent). The checkbox is stored as `detailedLog` in `settings.json`.
 Detailed entries are recorded even while the checkbox is off, so turning it on shows what just happened;
 they are kept in their own bounded buffer and never push normal entries out of the log. Rule and source
-lines are written only when a result changes, with a full snapshot after the first evaluation, after
-Clear and when the checkbox is turned on. With the checkbox off the log looks exactly as before.
+lines are written only when a line would change (a new result, or an edited label, context or
+confidence), with a full snapshot after the first evaluation, after Clear and when the checkbox is turned
+on; Clear and turning the checkbox on start that evaluation straight away. A trigger that arrives while
+an evaluation runs is folded into it and reported once per evaluation; the re-run it causes names the
+latest folded trigger, or none when a timer tick came in after it. With the checkbox off the log looks exactly as before.
 
 ## Configuration
 
@@ -230,6 +235,13 @@ action starts; the action itself is not stopped. Script, pause music and speak a
 their own limit; for them the wait is that limit plus 5 s when this is longer than 60 s. Open and Quit
 application actions give each app 10 s and their limit is 10 s per app plus 2 s, so a long list of apps
 is never cut short.
+
+The coordinator runs every action through `ActionHandler.perform(_:report:)` and writes each line the
+handler reports to the detailed log at once, so lines reported before a failure or a timeout are kept.
+Handlers without diagnostics use the default implementation, which calls `perform(_:)` and reports
+nothing; Pause music reports, per player, whether it was running and how its script went. A line
+reported after the watchdog gave up on the action is marked "(reported after the action was given up
+on)"; the watchdog closes the action's report window at the moment its time is up.
 
 Moving a context in the tree while it (or a descendant) is active is a transition too: the departure
 actions of the ancestors it leaves and the arrival actions of the ancestors it enters run; the active
