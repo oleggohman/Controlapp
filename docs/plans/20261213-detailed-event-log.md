@@ -366,20 +366,20 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Sources/ControlAppKit/ControlAppCoordinator.swift`
 - Modify: `Tests/ControlAppKitTests/CoordinatorTests.swift`
 
-- [ ] log planned actions (phase, label, delay, context) from `schedule(_:)`, so context moves
+- [x] log planned actions (phase, label, delay, context) from `schedule(_:)`, so context moves
   through `ancestorsDidChange(from:)` are covered too
-- [ ] log actions that were not planned (disabled, invalid delay, wrong phase) by label and context;
+- [x] log actions that were not planned (disabled, invalid delay, wrong phase) by label and context;
   use the `ActionItem.fires(in:)`/`hasValidDelay` rules, and note that invalid-delay actions
   already get a normal warning at load time, so the detailed line must not repeat it verbatim
-- [ ] log action job start and extra result data only where it adds beyond the normal lines
+- [x] log action job start and extra result data only where it adds beyond the normal lines
   (e.g. duration, job id); do not duplicate the normal success/failure lines
-- [ ] log dropped pending actions with action label and context
-- [ ] write tests: a transition produces detailed entries for the planned actions
-- [ ] write tests: a context move (reparent) produces detailed entries for the planned actions
-- [ ] write tests: an action that was not planned produces a detailed entry with the reason
-- [ ] write tests: a dropped pending action produces a detailed entry naming the action/context
-- [ ] write tests: a full transition's normal entries are identical with the checkbox on or off
-- [ ] run `swift test --no-parallel` - must pass before next task
+- [x] log dropped pending actions with action label and context
+- [x] write tests: a transition produces detailed entries for the planned actions
+- [x] write tests: a context move (reparent) produces detailed entries for the planned actions
+- [x] write tests: an action that was not planned produces a detailed entry with the reason
+- [x] write tests: a dropped pending action produces a detailed entry naming the action/context
+- [x] write tests: a full transition's normal entries are identical with the checkbox on or off
+- [x] run `swift test --no-parallel` - must pass before next task
 
 ### Task 9: Add pauseMusic diagnostics
 

@@ -633,9 +633,9 @@ public final class ControlAppCoordinator {
         let entered = newClosure.subtracting(oldClosure)
         let undone = cancelSupersededActions()
         log("Context moved: left \(names(left)), entered \(names(entered))")
-        schedule(TransitionPlanner.plan(
+        scheduleTransition(
             leaving: left.subtracting(undone.arrivals), in: oldTree,
-            entering: entered.subtracting(undone.departures), in: tree, actions: actions))
+            entering: entered.subtracting(undone.departures), in: tree)
     }
 
     private func contextsDidChange() {
@@ -716,10 +716,9 @@ public final class ControlAppCoordinator {
         persist()
         log("\(reason) \(names(newActive))")
         let undone = cancelSupersededActions()
-        schedule(TransitionPlanner.plan(
+        scheduleTransition(
             leaving: oldClosure.subtracting(newClosure).subtracting(undone.arrivals), in: tree,
-            entering: newClosure.subtracting(oldClosure).subtracting(undone.departures), in: tree,
-            actions: actions))
+            entering: newClosure.subtracting(oldClosure).subtracting(undone.departures), in: tree)
         notifySwitch(to: newActive)
     }
 
@@ -745,6 +744,41 @@ public final class ControlAppCoordinator {
         }
     }
 
+    /// Plans leaving and entering the given contexts (see `TransitionPlanner`), writes the plan to the
+    /// detailed log, including the actions of those contexts that it leaves out, and schedules it.
+    private func scheduleTransition(
+        leaving: Set<UUID>, in oldTree: ContextTree, entering: Set<UUID>, in newTree: ContextTree
+    ) {
+        let plan = TransitionPlanner.plan(
+            leaving: leaving, in: oldTree, entering: entering, in: newTree, actions: actions)
+        if !leaving.isEmpty || !entering.isEmpty {
+            logDetail("Transition plan: leaving \(names(leaving, in: oldTree)); entering "
+                + "\(names(entering, in: newTree)); \(plan.count) action(s) planned")
+        }
+        schedule(plan)
+        logUnplannedActions(of: leaving, in: oldTree, phase: .departure)
+        logUnplannedActions(of: entering, in: newTree, phase: .arrival)
+    }
+
+    /// Writes a detailed line for every action of `contexts` (in tree order) that does not fire in `phase`,
+    /// with the reason. Invalid delays also get a normal warning at load time; this line is worded differently.
+    private func logUnplannedActions(of contexts: Set<UUID>, in tree: ContextTree, phase: TransitionPhase) {
+        for context in tree.contexts where contexts.contains(context.id) {
+            for action in actions where action.contextID == context.id && !action.fires(in: phase) {
+                let reason: String
+                if !action.enabled {
+                    reason = "it is disabled"
+                } else if !action.hasValidDelay {
+                    reason = "its delay is outside 0 s to \(Self.seconds(ActionItem.maximumDelay)) s"
+                } else {
+                    reason = "it runs on \(phase == .arrival ? "departure" : "arrival") only"
+                }
+                logDetail("Action \"\(label(for: action))\" (\(context.name)) not planned for "
+                    + "\(Self.phaseName(phase)): \(reason)")
+            }
+        }
+    }
+
     /// Schedules one job per distinct fire time. Jobs queue up behind each other and a job performs its
     /// actions in planned order, so an action starts at its fire time or once every earlier action has
     /// finished, whichever is later: departures always finish before arrivals start.
@@ -754,8 +788,14 @@ public final class ControlAppCoordinator {
             groups[item.fireAfter, default: []].append(item)
             startedPhases.remove(ContextPhase(contextID: item.action.contextID, phase: item.phase))
         }
+        let jobIDs = Dictionary(uniqueKeysWithValues: groups.keys.map { ($0, UUID()) })
+        for item in plan {
+            let job = jobIDs[item.fireAfter].map(Self.jobTag) ?? "?"
+            logDetail("Planned \(Self.phaseName(item.phase)) action \"\(label(for: item.action))\" "
+                + "(\(contextName(item.action.contextID))), fires in \(Self.seconds(item.fireAfter)) s (job \(job))")
+        }
         for delay in groups.keys.sorted() {
-            let jobID = UUID()
+            guard let jobID = jobIDs[delay] else { continue }
             pendingActions[jobID] = groups[delay]
             scheduler.schedule(after: delay) { [weak self] in
                 await self?.runJob(jobID)
@@ -790,6 +830,9 @@ public final class ControlAppCoordinator {
                 continue
             }
             let label = self.label(for: action)
+            let detailName = "\(phase) action \"\(label)\" (\(contextName(action.contextID)))"
+            logDetail("\(detailName) started (job \(Self.jobTag(jobID)))")
+            let started = now()
             do {
                 try await performWithWatchdog(action)
                 log("\(phase) action \"\(label)\" performed")
@@ -799,6 +842,7 @@ public final class ControlAppCoordinator {
             } catch {
                 log("\(phase) action \"\(label)\" failed: \(ActionDisplayText.message(for: error))", level: .error)
             }
+            logDetail("\(detailName) took \(String(format: "%.2f", now().timeIntervalSince(started))) s")
         }
         pendingActions[jobID] = nil
     }
@@ -831,6 +875,7 @@ public final class ControlAppCoordinator {
         let activeClosure = tree.closure(activeContextIDs)
         var dropped = 0
         var droppedPhases: Set<ContextPhase> = []
+        var droppedDetails: [String] = []
         for (jobID, items) in pendingActions {
             let kept = items.filter { item in
                 guard tree.contains(item.action.contextID) else { return false }
@@ -840,12 +885,14 @@ public final class ControlAppCoordinator {
             dropped += items.count - kept.count
             for item in items where !kept.contains(item) {
                 droppedPhases.insert(ContextPhase(contextID: item.action.contextID, phase: item.phase))
+                droppedDetails.append(droppedDetail(item))
             }
             pendingActions[jobID] = kept
         }
         if dropped > 0 {
             log("Dropped \(dropped) pending action(s) superseded by this change")
         }
+        droppedDetails.forEach { logDetail($0) }
         // Whether an action is dropped depends only on its context and phase, so a dropped phase has no
         // pending action left: it is undone entirely unless it had begun.
         let undone = droppedPhases.subtracting(startedPhases)
@@ -854,6 +901,25 @@ public final class ControlAppCoordinator {
             arrivals: Set(undone.filter { $0.phase == .arrival }.map(\.contextID)),
             departures: Set(undone.filter { $0.phase == .departure }.map(\.contextID))
         )
+    }
+
+    /// Why `cancelSupersededActions` dropped `item`, as a detailed log line.
+    private func droppedDetail(_ item: ScheduledAction) -> String {
+        let prefix = "Dropped pending \(Self.phaseName(item.phase)) action \"\(label(for: item.action))\""
+        guard tree.contains(item.action.contextID) else { return "\(prefix): its context was removed" }
+        let name = contextName(item.action.contextID)
+        let reason = item.phase == .arrival ? "\(name) is no longer active" : "\(name) is active again"
+        return "\(prefix) (\(name)): \(reason)"
+    }
+
+    /// "arrival" or "departure".
+    private static func phaseName(_ phase: TransitionPhase) -> String {
+        phase == .arrival ? "arrival" : "departure"
+    }
+
+    /// Short job identifier for the detailed log: the first eight characters of its UUID.
+    private static func jobTag(_ jobID: UUID) -> String {
+        String(jobID.uuidString.prefix(8))
     }
 
     /// "60" or "0.5": whole seconds without a fraction.
@@ -895,9 +961,14 @@ public final class ControlAppCoordinator {
         eventLog.append(message, level: level, detailed: true, date: now())
     }
 
-    /// "Home, Work" in tree order; "no context" when empty.
-    private func names(_ ids: Set<UUID>) -> String {
-        let list = tree.contexts.filter { ids.contains($0.id) }.map(\.name)
+    /// "Home, Work" in tree order (of `tree`, else the current tree); "no context" when empty.
+    private func names(_ ids: Set<UUID>, in tree: ContextTree? = nil) -> String {
+        let list = (tree ?? self.tree).contexts.filter { ids.contains($0.id) }.map(\.name)
         return list.isEmpty ? "no context" : list.joined(separator: ", ")
+    }
+
+    /// The context's name; "removed context" when it is not in the tree.
+    private func contextName(_ id: UUID) -> String {
+        tree.contexts.first { $0.id == id }?.name ?? "removed context"
     }
 }

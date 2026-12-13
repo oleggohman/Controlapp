@@ -1714,6 +1714,157 @@ struct CoordinatorDetailedLogTests {
             "Rule \"Desk\" (keyed, Home, 90%): does not match",
         ])
     }
+
+    // MARK: Transitions and action scheduling
+
+    @Test("a transition produces detailed entries for the plan and the planned actions")
+    func transitionLogsPlannedActions() async throws {
+        let work = ContextItem(name: "Work")
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            actions: [
+                describedAction("Home out", home.id, when: .departure, delay: 2),
+                describedAction("Work in", work.id, delay: 1),
+            ],
+            settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+        let before = coordinator.detailMessages.count
+
+        coordinator.forceContext(work.id)
+
+        let added = Array(coordinator.detailMessages.dropFirst(before))
+        #expect(added.first == "Transition plan: leaving Home; entering Work; 2 action(s) planned")
+        let planned = added.filter { $0.hasPrefix("Planned ") }
+        #expect(planned.count == 2)
+        #expect(planned.first?.hasPrefix("Planned departure action \"Home out\" (Home), fires in 2 s (job ") == true)
+        #expect(planned.last?.hasPrefix("Planned arrival action \"Work in\" (Work), fires in 3 s (job ") == true)
+    }
+
+    @Test("a context move produces detailed entries for the planned actions")
+    func reparentLogsPlannedActions() async throws {
+        let work = ContextItem(name: "Work")
+        let office = ContextItem(parentID: home.id, name: "Office")
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, office, work],
+            actions: [
+                describedAction("Home out", home.id, when: .departure),
+                describedAction("Work in", work.id),
+            ],
+            settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        coordinator.forceContext(office.id)
+        await harness.scheduler.runAll()
+        let before = coordinator.detailMessages.count
+
+        try coordinator.reparentContext(office.id, to: work.id)
+
+        let added = Array(coordinator.detailMessages.dropFirst(before))
+        #expect(added.first == "Transition plan: leaving Home; entering Work; 2 action(s) planned")
+        #expect(added.contains { $0.hasPrefix("Planned departure action \"Home out\" (Home), fires in 0 s") })
+        #expect(added.contains { $0.hasPrefix("Planned arrival action \"Work in\" (Work), fires in 0 s") })
+    }
+
+    @Test("an action that was not planned produces a detailed entry with the reason")
+    func unplannedActionsAreLogged() async throws {
+        var disabled = describedAction("Disabled", home.id)
+        disabled.enabled = false
+        let invalid = describedAction("Bad delay", home.id, delay: -1)
+        let departureOnly = describedAction("Leaving", home.id, when: .departure)
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], actions: [disabled, invalid, departureOnly], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+
+        coordinator.forceContext(home.id)
+
+        let unplanned = coordinator.detailMessages.filter { $0.contains("not planned") }
+        #expect(unplanned == [
+            "Action \"Disabled\" (Home) not planned for arrival: it is disabled",
+            "Action \"Bad delay\" (Home) not planned for arrival: its delay is outside 0 s to 86400 s",
+            "Action \"Leaving\" (Home) not planned for arrival: it runs on departure only",
+        ])
+        // The load-time warning about the invalid delay is a normal entry and is not repeated verbatim.
+        let warning = "Action \"Bad delay\" has an invalid delay and will not run"
+        #expect(coordinator.eventLog.entries.filter { $0.message == warning }.map(\.detailed) == [false])
+    }
+
+    @Test("a performed action logs its start with the job and its duration")
+    func actionStartAndDurationAreLogged() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], actions: [describedAction("Home in", home.id)], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+
+        let messages = coordinator.detailMessages
+        let planned = try #require(messages.first { $0.hasPrefix("Planned arrival action \"Home in\"") })
+        let job = try #require(planned.split(separator: "(job ").last?.dropLast())
+        #expect(messages.contains("Arrival action \"Home in\" (Home) started (job \(job))"))
+        #expect(messages.contains { $0.hasPrefix("Arrival action \"Home in\" (Home) took ") && $0.hasSuffix(" s") })
+        // The normal result line is not duplicated as a detailed entry.
+        #expect(!messages.contains { $0.contains("performed") })
+    }
+
+    @Test("a dropped pending action produces a detailed entry naming the action and context")
+    func droppedPendingActionIsLogged() async throws {
+        let work = ContextItem(name: "Work")
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            actions: [describedAction("Work in", work.id, delay: 1)],
+            settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+        coordinator.forceContext(work.id)
+
+        coordinator.forceContext(home.id)
+
+        #expect(coordinator.detailMessages.contains(
+            "Dropped pending arrival action \"Work in\" (Work): Work is no longer active"))
+    }
+
+    @Test("a pending action of a removed context is dropped with a detailed entry")
+    func removedContextPendingActionIsLogged() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], actions: [describedAction("Home in", home.id, delay: 1)], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        coordinator.forceContext(home.id)
+
+        coordinator.removeContext(home.id)
+
+        #expect(coordinator.detailMessages.contains(
+            "Dropped pending arrival action \"Home in\": its context was removed"))
+    }
+
+    @Test("a full transition's normal entries are identical with the detailed log on or off")
+    func normalEntriesDoNotDependOnSetting() async throws {
+        let off = try await normalMessagesOfTransition(detailedLog: false)
+        let on = try await normalMessagesOfTransition(detailedLog: true)
+        #expect(on == off)
+        #expect(off.contains("Forced Work"))
+    }
+
+    /// Normal log messages of a scripted run: forced Home, then Work, with actions on both sides.
+    private func normalMessagesOfTransition(detailedLog: Bool) async throws -> [String] {
+        let work = ContextItem(name: "Work")
+        var settings = testSettings()
+        settings.detailedLog = detailedLog
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home, work],
+            actions: [
+                describedAction("Home out", home.id, when: .departure),
+                describedAction("Work in", work.id, delay: 1),
+            ],
+            settings: settings))
+        let coordinator = try #require(harness.coordinator)
+        coordinator.forceContext(home.id)
+        await harness.scheduler.runAll()
+        coordinator.forceContext(work.id)
+        await harness.scheduler.runAll()
+        return coordinator.eventLog.entries.filter { $0.detailed == false }.map(\.message)
+    }
 }
 
 private extension ControlAppCoordinator {
@@ -1721,6 +1872,15 @@ private extension ControlAppCoordinator {
     var detailMessages: [String] {
         eventLog.entries.filter(\.detailed).map(\.message)
     }
+}
+
+/// A record action with a user description, so detailed lines name it by that description.
+private func describedAction(
+    _ description: String, _ contextID: UUID, when: ActionWhen = .arrival, delay: TimeInterval = 0
+) -> ActionItem {
+    var action = record(description, contextID, when: when, delay: delay)
+    action.description = description
+    return action
 }
 
 /// A keyed rule with a user description, so detailed lines read "Rule \"<description>\" …".
