@@ -146,11 +146,19 @@ struct VisibilitySweepTests {
         #expect(messages.contains { $0.contains("Action \"Open Zoom\" has an invalid delay") })
         #expect(messages.contains(
             "Arrival action \"thirdParty\" failed: No handler for the action type “thirdParty”."))
-        // The coordinator logs no rule lines (matches and transitions name contexts only).
+        // Normal lines name contexts only; detailed rule lines name rules by their display text.
         #expect(messages.contains("Switched to Home"))
-        // The Advanced pane shows the same lines.
-        BundleIDVisibility.assertNone(in: AdvancedSettingsModel(coordinator: harness.coordinator).logRows.map(\.message),
-                                      fixtures: sweepFixtures)
+        // The Advanced pane shows the same lines, the detailed ones included when the detailed log is on.
+        let model = AdvancedSettingsModel(coordinator: harness.coordinator)
+        BundleIDVisibility.assertNone(in: model.logRows.map(\.message), fixtures: sweepFixtures)
+        model.showsDetailedLog = true
+        let rows = model.logRows.map(\.message)
+        #expect(rows.contains { $0.hasPrefix("Rule \"Safari is running\" (Running application, Home, ") })
+        #expect(rows.contains { $0.hasPrefix("Rule \"Mail is the active application\" (Active application, Home, ") })
+        #expect(rows.contains { $0.hasPrefix("Rule \"Zoom, Slack\" (Microphone in use, Home, ") })
+        #expect(rows.contains { $0.hasPrefix("Rule \"Unknown application is running\" (Running application, Work, ") })
+        #expect(rows.contains { $0.hasPrefix("Switching decision: ") })
+        BundleIDVisibility.assertNone(in: rows, fixtures: sweepFixtures)
     }
 
     @Test("notifications, the menu, evidence sources, rules and actions tables, suggestions and test results")

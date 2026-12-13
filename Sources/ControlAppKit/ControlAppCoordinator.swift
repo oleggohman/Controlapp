@@ -15,6 +15,20 @@ private struct ContextPhase: Hashable {
     var phase: TransitionPhase
 }
 
+/// A rule's evaluation as last written to the detailed log; a line is written when it changes.
+private struct LoggedRuleState: Hashable {
+    var evaluation: SourceRegistry.RuleEvaluation
+    var negate: Bool
+}
+
+/// A switching outcome as last written to the detailed log; a line is written when it changes. The trigger
+/// that caused the evaluation is not part of it, so frequent triggers with the same outcome stay silent.
+private struct LoggedSwitchingOutcome: Hashable {
+    var decision: SwitchingEngine.Decision
+    var confidences: [UUID: Double]
+    var threshold: Double
+}
+
 /// An action was given up on after `limit` seconds.
 private struct ActionWatchdogExpired: Error {
     var limit: TimeInterval
@@ -113,6 +127,15 @@ public final class ControlAppCoordinator {
     @ObservationIgnored private var microphoneTriggerCoalesced = false
     /// Last source status written to the detailed log, per source; only changes are logged.
     @ObservationIgnored private var loggedSourceStatuses: [SourceID: SourceStatus] = [:]
+    /// Last rule evaluation written to the detailed log, per rule; only changes are logged.
+    @ObservationIgnored private var loggedRuleStates: [UUID: LoggedRuleState] = [:]
+    /// Last switching outcome written to the detailed log; only changes are logged.
+    @ObservationIgnored private var loggedSwitchingOutcome: LoggedSwitchingOutcome?
+    /// True when the next evaluation starts the detailed log over with a snapshot: on the first evaluation,
+    /// after `clearLog()` and when `settings.detailedLog` is turned on. The change memos are reset then.
+    @ObservationIgnored private var needsDetailBaseline = true
+    /// The latest trigger folded into a running evaluation; the re-run it causes names it.
+    @ObservationIgnored private var foldedTrigger: TriggerEvent?
 
     /// Loads the configuration from `store`. Load problems are written to the event log. On first launch
     /// (no usable settings file) every registered source is enabled and the settings are saved.
@@ -272,6 +295,7 @@ public final class ControlAppCoordinator {
         guard !isTicking else {
             tickRequested = true
             if let event {
+                foldedTrigger = event
                 logDetail("Trigger \"\(Self.triggerName(event))\" arrived during an evaluation; folded into it")
             }
             if event == .microphoneChange {
@@ -281,9 +305,14 @@ public final class ControlAppCoordinator {
         }
         isTicking = true
         defer { isTicking = false }
+        foldedTrigger = nil
+        var trigger = event
         repeat {
             tickRequested = false
-            await evaluate()
+            await evaluate(triggeredBy: trigger)
+            // A re-run is caused by what arrived meanwhile: the latest folded trigger, or a timer tick.
+            trigger = foldedTrigger
+            foldedTrigger = nil
         } while tickRequested
         let coalesced = microphoneTriggerCoalesced
         microphoneTriggerCoalesced = false
@@ -293,12 +322,20 @@ public final class ControlAppCoordinator {
         scheduleTriggerConfirmation()
     }
 
-    private func evaluate() async {
+    private func evaluate(triggeredBy event: TriggerEvent?) async {
         await registry.refresh(enabledSources: settings.enabledSources)
+        if needsDetailBaseline {
+            needsDetailBaseline = false
+            loggedSourceStatuses = [:]
+            loggedRuleStates = [:]
+            loggedSwitchingOutcome = nil
+            logDetail("Snapshot of enabled sources and rules")
+        }
         logSourceStatusChanges()
-        recomputeConfidences()
+        confidences = ConfidenceEngine.guesses(rules: rules, isMatch: evaluatingAndLoggingRules(), tree: tree)
         let decision = switching.evaluate(
             guesses: confidences, currentActive: activeContextIDs, settings: settings, isSticky: isSticky)
+        logSwitchingOutcome(decision, triggeredBy: event)
         guard decision.changed else { return }
         forcedContextIDs = []
         transition(to: decision.newActive, reason: "Switched to")
@@ -318,15 +355,109 @@ public final class ControlAppCoordinator {
         }
     }
 
-    /// Writes a detailed entry for each enabled source whose status differs from the last one logged.
-    /// The first status seen for a source is only remembered.
+    /// Writes a detailed entry for each enabled source whose status differs from the last one logged. The
+    /// first status seen for a source (the snapshot) is written without the previous one.
     private func logSourceStatusChanges() {
         for source in registry.sources where settings.enabledSources.contains(source.id) {
             let status = source.status
             let previous = loggedSourceStatuses.updateValue(status, forKey: source.id)
-            guard let previous, previous != status else { continue }
-            logDetail("Source \"\(source.name)\" status: \(Self.statusText(status)) (was \(Self.statusText(previous)))")
+            guard previous != status else { continue }
+            let was = previous.map { " (was \(Self.statusText($0)))" } ?? ""
+            logDetail("Source \"\(source.name)\" status: \(Self.statusText(status))\(was)")
         }
+    }
+
+    /// The rule matcher for one evaluation: answers like `SourceRegistry.isMatch` and writes a detailed entry
+    /// for each rule whose evaluation differs from the last one logged. Only `evaluate()` uses it, so
+    /// confidences recomputed after an edit add no lines. Rules it is not asked about (disabled ones) lose
+    /// their memo, so they get a fresh line when they come back.
+    private func evaluatingAndLoggingRules() -> (Rule) -> Bool? {
+        let enabledSources = settings.enabledSources
+        let display = RuleDisplayText(applications: applications, tree: tree)
+        loggedRuleStates = loggedRuleStates.filter { id, _ in
+            rules.contains { $0.id == id && $0.enabled }
+        }
+        return { [self] rule in
+            let evaluation = registry.evaluate(rule, enabledSources: enabledSources)
+            logRuleResultChange(rule, evaluation: evaluation, display: display)
+            guard case .result(let matched) = evaluation else { return nil }
+            return matched
+        }
+    }
+
+    /// "Rule "Desk" (Monitor, negated, Home, 90%): matches", written when the rule's evaluation (or negation)
+    /// changed since the last line about it. The result is the effective one, after `negate`.
+    private func logRuleResultChange(_ rule: Rule, evaluation: SourceRegistry.RuleEvaluation, display: RuleDisplayText) {
+        let state = LoggedRuleState(evaluation: evaluation, negate: rule.negate)
+        guard loggedRuleStates.updateValue(state, forKey: rule.id) != state else { return }
+        let label = display.storedDescription(of: rule) ?? display.summary(type: rule.type, objects: rule.objects)
+        var details = [RuleTypeInfo.info(for: rule.type)?.title ?? rule.type.rawValue]
+        if rule.negate { details.append("negated") }
+        details.append(tree.context(rule.contextID)?.name ?? "unknown context")
+        details.append(Self.percent(rule.confidence))
+        let result: String
+        switch evaluation {
+        case .result(let matched): result = matched != rule.negate ? "matches" : "does not match"
+        case .unknown(let reason): result = "unknown, " + unknownReasonText(reason, for: rule)
+        }
+        logDetail("Rule \"\(label)\" (\(details.joined(separator: ", "))): \(result)")
+    }
+
+    /// Why a rule has no result, e.g. "source "Wi-Fi" is turned off".
+    private func unknownReasonText(_ reason: SourceRegistry.UnknownReason, for rule: Rule) -> String {
+        let source = registry.source(for: rule.type).map { "source \"\($0.name)\"" } ?? "the source"
+        switch reason {
+        case .noSource: return "no evidence source handles this rule type"
+        case .sourceDisabled: return "\(source) is turned off"
+        case .noData: return "\(source) has no data"
+        case .unauthorized(let text): return "\(source) is not authorized: \(text)"
+        case .noObjects: return "the rule has no objects"
+        case .noDefiniteAnswer: return "its objects give no definite answer"
+        }
+    }
+
+    /// Writes the switching outcome when it differs from the last one logged: reason, active set before and
+    /// after, target, threshold, confidences, pending smoothing candidates and the trigger, if any.
+    private func logSwitchingOutcome(_ decision: SwitchingEngine.Decision, triggeredBy event: TriggerEvent?) {
+        let outcome = LoggedSwitchingOutcome(
+            decision: decision, confidences: confidences, threshold: settings.minimumConfidence)
+        guard outcome != loggedSwitchingOutcome else { return }
+        loggedSwitchingOutcome = outcome
+        var parts = ["Switching decision: \(Self.reasonText(decision.reason))"]
+        parts.append(decision.changed
+            ? "active set changed: \(names(activeContextIDs)) → \(names(decision.newActive))"
+            : "active set unchanged: \(names(decision.newActive))")
+        parts.append("target: \(names(decision.target))")
+        parts.append("threshold \(Self.percent(settings.minimumConfidence))")
+        let confidenceList = tree.contexts.map { "\($0.name) \(Self.percent(confidences[$0.id] ?? 0))" }
+        parts.append("confidences: " + (confidenceList.isEmpty ? "none" : confidenceList.joined(separator: ", ")))
+        if !decision.pendingActivate.isEmpty {
+            parts.append("pending activation: \(names(decision.pendingActivate))")
+        }
+        if !decision.pendingDeactivate.isEmpty {
+            parts.append("pending deactivation: \(names(decision.pendingDeactivate))")
+        }
+        if let event {
+            parts.append("trigger: \(Self.triggerName(event))")
+        }
+        logDetail(parts.joined(separator: "; "))
+    }
+
+    private static func reasonText(_ reason: SwitchingEngine.Reason) -> String {
+        switch reason {
+        case .disabled: "switching is off"
+        case .sticky: "forced contexts are kept"
+        case .emptyTargetDefault: "nothing meets the threshold, default context applied"
+        case .emptyTargetKeep: "nothing meets the threshold, active contexts kept"
+        case .smoothingPending: "waiting for smoothing to confirm"
+        case .applied: "applied"
+        case .unchanged: "target already active"
+        }
+    }
+
+    /// "90%".
+    private static func percent(_ value: Double) -> String {
+        "\(Int((value * 100).rounded()))%"
     }
 
     /// "OK", "no data" or "not authorized: <reason>".
@@ -385,8 +516,10 @@ public final class ControlAppCoordinator {
         await wifi.scanNearby()
     }
 
+    /// Empties the event log; the next evaluation writes a new detailed snapshot.
     public func clearLog() {
         eventLog.clear()
+        needsDetailBaseline = true
     }
 
     // MARK: - Settings
@@ -405,6 +538,9 @@ public final class ControlAppCoordinator {
         if settings.enableSwitching != old.enableSwitching
             || settings.allowMultipleActiveContexts != old.allowMultipleActiveContexts {
             switching.reset()
+        }
+        if settings.detailedLog, !old.detailedLog {
+            needsDetailBaseline = true
         }
         recomputeConfidences()
         persist()
@@ -457,6 +593,7 @@ public final class ControlAppCoordinator {
         switching.reset()
         cancelSupersededActions()
         registry.rulesDidChange(rules)
+        pruneRuleLogMemo()
         log("Removed \(removed.count) context(s)")
         contextsDidChange()
         return removed
@@ -530,8 +667,16 @@ public final class ControlAppCoordinator {
 
     private func rulesDidChange() {
         registry.rulesDidChange(rules)
+        pruneRuleLogMemo()
         recomputeConfidences()
         persist()
+    }
+
+    /// Forgets the logged evaluations of removed rules, so a rule added again with the same ID gets a fresh
+    /// line even when no evaluation ran in between.
+    private func pruneRuleLogMemo() {
+        let ids = Set(rules.map(\.id))
+        loggedRuleStates = loggedRuleStates.filter { ids.contains($0.key) }
     }
 
     // MARK: - Actions

@@ -1458,8 +1458,8 @@ struct CoordinatorDetailedLogTests {
         gated.release()
         await timerTick.value
 
-        let details = coordinator.eventLog.entries.filter(\.detailed).map(\.message)
-        #expect(details == ["Trigger \"network change\" arrived during an evaluation; folded into it"])
+        let triggerLines = coordinator.detailMessages.filter { $0.hasPrefix("Trigger ") }
+        #expect(triggerLines == ["Trigger \"network change\" arrived during an evaluation; folded into it"])
     }
 
     @Test("ordinary triggers and periodic timer ticks add no detailed entries",
@@ -1487,8 +1487,8 @@ struct CoordinatorDetailedLogTests {
 
         await harness.triggers.fire(.microphoneChange)
 
-        let details = coordinator.eventLog.entries.filter(\.detailed).map(\.message)
-        #expect(details == ["Smoothing follow-up evaluation scheduled in 0.2 s"])
+        let followUps = coordinator.detailMessages.filter { $0.hasPrefix("Smoothing ") }
+        #expect(followUps == ["Smoothing follow-up evaluation scheduled in 0.2 s"])
     }
 
     @Test("a source status change produces one detailed entry; the same status again does not")
@@ -1497,7 +1497,8 @@ struct CoordinatorDetailedLogTests {
             contexts: [home], settings: testSettings()))
         let coordinator = try #require(harness.coordinator)
         await coordinator.start()
-        #expect(coordinator.eventLog.entries.filter(\.detailed).isEmpty)
+        #expect(coordinator.detailMessages.contains("Source \"Keyed\" status: OK"))
+        let baselineCount = coordinator.detailMessages.count
 
         harness.source.status = .noData
         await coordinator.tick()
@@ -1508,11 +1509,222 @@ struct CoordinatorDetailedLogTests {
         harness.source.status = .ok
         await coordinator.tick()
 
-        let details = coordinator.eventLog.entries.filter(\.detailed).map(\.message)
-        #expect(details == [
+        let changes = coordinator.detailMessages.dropFirst(baselineCount).filter { $0.hasPrefix("Source ") }
+        #expect(changes == [
             "Source \"Keyed\" status: no data (was OK)",
             "Source \"Keyed\" status: not authorized: Location access is denied (was no data)",
             "Source \"Keyed\" status: OK (was not authorized: Location access is denied)",
         ])
     }
+
+    // MARK: Rule results and switching decisions
+
+    @Test("a rule result change produces a detailed entry with the rule label and result")
+    func ruleResultChangeIsLogged() async throws {
+        let rule = describedRule("Desk", home.id)
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [rule], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        #expect(coordinator.detailMessages.contains("Rule \"Desk\" (keyed, Home, 90%): does not match"))
+        let before = coordinator.detailMessages.count
+
+        harness.source.matchingKeys = ["k"]
+        await coordinator.tick()
+
+        let added = Array(coordinator.detailMessages.dropFirst(before))
+        #expect(added.first == "Rule \"Desk\" (keyed, Home, 90%): matches")
+        #expect(added.contains { $0.hasPrefix("Switching decision: applied; active set changed: no context → Home") })
+    }
+
+    @Test("a rule without a description is named by its summary")
+    func ruleWithoutDescriptionUsesSummary() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [keyedRule("k", home.id)], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+
+        #expect(coordinator.detailMessages.contains("Rule \"keyed key=k\" (keyed, Home, 90%): does not match"))
+    }
+
+    @Test("a negated rule's line shows the effective result and marks the rule as negated",
+          arguments: [(true, "does not match"), (false, "matches")])
+    func negatedRuleShowsEffectiveResult(sourceMatches: Bool, expected: String) async throws {
+        let rule = describedRule("Desk", home.id, negate: true)
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [rule], settings: testSettings()))
+        harness.source.matchingKeys = sourceMatches ? ["k"] : []
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+
+        #expect(coordinator.detailMessages.contains("Rule \"Desk\" (keyed, negated, Home, 90%): \(expected)"))
+    }
+
+    @Test("an unknown result names the reason, and a change of reason is logged")
+    func unknownResultNamesReason() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [describedRule("Desk", home.id)], settings: testSettings()))
+        harness.source.status = .noData
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        #expect(coordinator.detailMessages.contains(
+            "Rule \"Desk\" (keyed, Home, 90%): unknown, source \"Keyed\" has no data"))
+
+        harness.source.status = .unauthorized("Location access is denied")
+        await coordinator.tick()
+
+        #expect(coordinator.detailMessages.contains(
+            "Rule \"Desk\" (keyed, Home, 90%): unknown, source \"Keyed\" is not authorized: Location access is denied"))
+    }
+
+    @Test("a rule whose source is turned off names the source")
+    func disabledSourceIsNamed() async throws {
+        var settings = testSettings()
+        settings.enabledSources = [.contextEvidence]
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [describedRule("Desk", home.id)], settings: settings))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+
+        #expect(coordinator.detailMessages.contains(
+            "Rule \"Desk\" (keyed, Home, 90%): unknown, source \"Keyed\" is turned off"))
+    }
+
+    @Test("repeated unchanged ticks add no detailed entries")
+    func unchangedTicksAreSilent() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [describedRule("Desk", home.id)], settings: testSettings()))
+        harness.source.matchingKeys = ["k"]
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        await coordinator.tick()
+        let before = coordinator.detailMessages
+
+        await coordinator.tick()
+        await harness.timer.fire()
+        await harness.triggers.fire(.applicationActivated)
+
+        #expect(coordinator.detailMessages == before)
+    }
+
+    @Test("the switching outcome names the contexts, the threshold and the trigger that caused it")
+    func switchingOutcomeIsLogged() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [describedRule("Desk", home.id)], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        #expect(coordinator.detailMessages.contains(
+            "Switching decision: nothing meets the threshold, active contexts kept; active set unchanged: no context; "
+                + "target: no context; threshold 75%; confidences: Home 0%"))
+
+        harness.source.matchingKeys = ["k"]
+        await harness.triggers.fire(.networkChange)
+
+        #expect(coordinator.detailMessages.contains(
+            "Switching decision: applied; active set changed: no context → Home; target: Home; threshold 75%; "
+                + "confidences: Home 90%; trigger: network change"))
+    }
+
+    @Test("a smoothed switch logs the pending candidate")
+    func smoothingPendingIsLogged() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [describedRule("Desk", home.id)], settings: testSettings(smoothing: true)))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+
+        harness.source.matchingKeys = ["k"]
+        await coordinator.tick()
+
+        #expect(coordinator.detailMessages.contains(
+            "Switching decision: waiting for smoothing to confirm; active set unchanged: no context; target: Home; "
+                + "threshold 75%; confidences: Home 90%; pending activation: Home"))
+    }
+
+    @Test("a clear followed by a tick logs the baseline again")
+    func clearLogsBaselineAgain() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [describedRule("Desk", home.id)], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        let baseline = coordinator.detailMessages
+        #expect(baseline.first == "Snapshot of enabled sources and rules")
+
+        coordinator.clearLog()
+        #expect(coordinator.eventLog.entries.isEmpty)
+        await coordinator.tick()
+
+        #expect(coordinator.detailMessages == baseline)
+    }
+
+    @Test("turning the detailed log on logs the baseline on the next tick")
+    func enablingDetailedLogLogsBaseline() async throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [describedRule("Desk", home.id)], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        var settings = coordinator.settings
+        settings.detailedLog = true
+        coordinator.updateSettings(settings)
+        let before = coordinator.detailMessages.count
+        #expect(coordinator.eventLog.entries.count == before) // nothing logged synchronously
+
+        await coordinator.tick()
+
+        let added = Array(coordinator.detailMessages.dropFirst(before))
+        #expect(added.first == "Snapshot of enabled sources and rules")
+        #expect(added.contains("Source \"Keyed\" status: OK"))
+        #expect(added.contains("Rule \"Desk\" (keyed, Home, 90%): does not match"))
+        #expect(added.contains { $0.hasPrefix("Switching decision: ") })
+    }
+
+    @Test("a removed rule's memo is dropped, so a rule re-added with the same ID gets a fresh line")
+    func removedRuleMemoIsDropped() async throws {
+        let rule = describedRule("Desk", home.id)
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [rule], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        let before = coordinator.detailMessages.count
+
+        coordinator.removeRule(rule.id)
+        try coordinator.addRule(rule)
+        await coordinator.tick()
+
+        let added = Array(coordinator.detailMessages.dropFirst(before))
+        #expect(added == ["Rule \"Desk\" (keyed, Home, 90%): does not match"])
+    }
+
+    @Test("a disabled rule is not logged; enabling it again gives a fresh line")
+    func disabledRuleIsNotLogged() async throws {
+        var rule = describedRule("Desk", home.id)
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], rules: [rule], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+        await coordinator.start()
+        rule.enabled = false
+        try coordinator.updateRule(rule)
+        await coordinator.tick()
+        let before = coordinator.detailMessages.count
+
+        rule.enabled = true
+        try coordinator.updateRule(rule)
+        await coordinator.tick()
+
+        #expect(Array(coordinator.detailMessages.dropFirst(before)) == [
+            "Rule \"Desk\" (keyed, Home, 90%): does not match",
+        ])
+    }
+}
+
+private extension ControlAppCoordinator {
+    /// Messages of the detailed entries, oldest first.
+    var detailMessages: [String] {
+        eventLog.entries.filter(\.detailed).map(\.message)
+    }
+}
+
+/// A keyed rule with a user description, so detailed lines read "Rule \"<description>\" …".
+private func describedRule(_ description: String, _ contextID: UUID, negate: Bool = false) -> Rule {
+    Rule(type: KeyedSource.ruleType, objects: [["key": "k"]], contextID: contextID, confidence: 0.9,
+         description: description, negate: negate)
 }

@@ -337,28 +337,28 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Tests/ControlAppKitTests/CoordinatorTests.swift`
 - Modify: `Tests/ControlAppKitTests/VisibilitySweepTests.swift`
 
-- [ ] produce rule result lines only from `evaluate()` after `registry.refresh`, by wrapping the
+- [x] produce rule result lines only from `evaluate()` after `registry.refresh`, by wrapping the
   `isMatch` closure; include rule label (via `RuleDisplayText`), type, result and confidence
-- [ ] log the effective result after `negate`, and mark negated rules in the line
-- [ ] log the `unknown` reason from the registry method added in Task 6
-- [ ] log the switching outcome after `switching.evaluate`: confidences, threshold, target set,
+- [x] log the effective result after `negate`, and mark negated rules in the line
+- [x] log the `unknown` reason from the registry method added in Task 6
+- [x] log the switching outcome after `switching.evaluate`: confidences, threshold, target set,
   reason, and whether the active set changed; log only when the outcome changes, naming the trigger
   event that caused the evaluation when there was one
-- [ ] emit a baseline snapshot of source statuses and enabled rule states on first evaluation,
+- [x] emit a baseline snapshot of source statuses and enabled rule states on first evaluation,
   after `clearLog()`, and when `detailedLog` is turned on (the baseline appears on the next tick);
   reset the change memo at the same points, including the source-status memo from Task 5
-- [ ] prune change memos for removed rules
-- [ ] write tests: a rule result change produces a detailed entry with the rule label and result
-- [ ] write tests: a negated rule's line shows the effective result
-- [ ] write tests: an `unknown` result names the reason
-- [ ] write tests: repeated unchanged ticks add no detailed entries
-- [ ] write tests: a clear followed by a tick logs the baseline again
-- [ ] write tests: enabling `detailedLog` then ticking logs the baseline
-- [ ] write tests: a removed rule's memo is dropped, and a rule re-added with the same ID gets a
+- [x] prune change memos for removed rules
+- [x] write tests: a rule result change produces a detailed entry with the rule label and result
+- [x] write tests: a negated rule's line shows the effective result
+- [x] write tests: an `unknown` result names the reason
+- [x] write tests: repeated unchanged ticks add no detailed entries
+- [x] write tests: a clear followed by a tick logs the baseline again
+- [x] write tests: enabling `detailedLog` then ticking logs the baseline
+- [x] write tests: a removed rule's memo is dropped, and a rule re-added with the same ID gets a
   fresh line
-- [ ] update the visibility sweep: with `showsDetailedLog` on, assert rule lines appear and no
+- [x] update the visibility sweep: with `showsDetailedLog` on, assert rule lines appear and no
   bundle IDs leak into `logRows`; update the stale "no rule lines" comment
-- [ ] run `swift test --no-parallel` - must pass before next task
+- [x] run `swift test --no-parallel` - must pass before next task
 
 ### Task 8: Log transitions and action scheduling
 
