@@ -705,6 +705,12 @@ public final class ControlAppCoordinator {
         eventLog.append(message, level: level, date: now())
     }
 
+    /// Appends a verbose trace entry, stamped with the coordinator's clock. Always recorded; the
+    /// Advanced pane decides whether detailed entries are shown.
+    public func logDetail(_ message: String, level: LogLevel = .info) {
+        eventLog.append(message, level: level, detailed: true, date: now())
+    }
+
     /// "Home, Work" in tree order; "no context" when empty.
     private func names(_ ids: Set<UUID>) -> String {
         let list = tree.contexts.filter { ids.contains($0.id) }.map(\.name)

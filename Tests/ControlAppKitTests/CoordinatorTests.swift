@@ -1364,4 +1364,76 @@ struct EventLogTests {
         log.clear()
         #expect(log.entries.isEmpty)
     }
+
+    @Test("entries are normal unless explicitly marked detailed")
+    func detailedFlagDefaultsToFalse() {
+        var log = EventLog()
+        log.append("normal")
+        #expect(log.entries.first?.detailed == false)
+    }
+
+    @Test("a detailed entry keeps its id, date, level and message")
+    func detailedEntryKeepsMetadata() {
+        var log = EventLog()
+        let date = Date(timeIntervalSince1970: 42)
+        log.append("trace", level: .warning, detailed: true, date: date)
+        let entry = log.entries.first
+        #expect(entry?.id == 0)
+        #expect(entry?.date == date)
+        #expect(entry?.level == .warning)
+        #expect(entry?.message == "trace")
+        #expect(entry?.detailed == true)
+    }
+
+    @Test("detailed entries are bounded separately from normal entries")
+    func detailedEntriesHaveSeparateCapacity() {
+        var log = EventLog(capacity: 2, detailedCapacity: 3)
+        for index in 0..<5 {
+            log.append("normal \(index)")
+        }
+        for index in 0..<6 {
+            log.append("detail \(index)", detailed: true)
+        }
+        #expect(log.entries.filter { $0.detailed == false }.map(\.message) == ["normal 3", "normal 4"])
+        #expect(log.entries.filter(\.detailed).map(\.message) == ["detail 3", "detail 4", "detail 5"])
+
+        var detailFlood = EventLog(capacity: 2, detailedCapacity: 3)
+        detailFlood.append("keep 1")
+        detailFlood.append("keep 2")
+        for index in 0..<10 {
+            detailFlood.append("detail \(index)", detailed: true)
+        }
+        #expect(detailFlood.entries.filter { $0.detailed == false }.map(\.message) == ["keep 1", "keep 2"])
+        #expect(detailFlood.entries.filter(\.detailed).count == 3)
+
+        // A normal flood must not evict detailed entries either.
+        var normalFlood = EventLog(capacity: 2, detailedCapacity: 3)
+        for index in 0..<5 {
+            normalFlood.append("detail \(index)", detailed: true)
+        }
+        for index in 0..<10 {
+            normalFlood.append("normal \(index)")
+        }
+        #expect(normalFlood.entries.filter(\.detailed).map(\.message) == ["detail 2", "detail 3", "detail 4"])
+        #expect(normalFlood.entries.filter { $0.detailed == false }.map(\.message) == ["normal 8", "normal 9"])
+    }
+}
+
+@Suite("Coordinator detailed logging")
+@MainActor
+struct CoordinatorDetailedLogTests {
+    let home = ContextItem(name: "Home")
+
+    @Test("logDetail appends a detailed entry and log appends a normal entry")
+    func logDetailAppendsDetailedEntry() throws {
+        let harness = try CoordinatorHarness(configuration: Configuration(
+            contexts: [home], settings: testSettings()))
+        let coordinator = try #require(harness.coordinator)
+
+        coordinator.log("normal")
+        coordinator.logDetail("trace")
+
+        #expect(coordinator.eventLog.entries.map(\.message) == ["normal", "trace"])
+        #expect(coordinator.eventLog.entries.map(\.detailed) == [false, true])
+    }
 }

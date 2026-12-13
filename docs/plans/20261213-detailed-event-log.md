@@ -232,17 +232,17 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Sources/ControlAppKit/ControlAppCoordinator.swift`
 - Modify: `Tests/ControlAppKitTests/CoordinatorTests.swift`
 
-- [ ] add `public let detailed: Bool` to `LogEntry`
-- [ ] add `detailed: Bool = false` to `EventLog.append` and store it on the entry
-- [ ] add `detailedCapacity` (default 500) and per-kind eviction to `EventLog`; update the
+- [x] add `public let detailed: Bool` to `LogEntry`
+- [x] add `detailed: Bool = false` to `EventLog.append` and store it on the entry
+- [x] add `detailedCapacity` (default 500) and per-kind eviction to `EventLog`; update the
   `entries` doc comment because the total can now exceed `capacity`
-- [ ] add `public func logDetail(_ message: String, level: LogLevel = .info)` to the coordinator,
+- [x] add `public func logDetail(_ message: String, level: LogLevel = .info)` to the coordinator,
   stamped with `now()`; keep `log(_:level:)` unchanged
-- [ ] write tests: an entry appended without the flag is not detailed
-- [ ] write tests: an entry appended with `detailed: true` is detailed and keeps id/date/level
-- [ ] write tests: `logDetail` appends a detailed entry and `log` appends a normal entry
-- [ ] write tests: a flood of detailed entries does not evict normal entries, and vice versa
-- [ ] run `swift test --no-parallel` - must pass before next task
+- [x] write tests: an entry appended without the flag is not detailed
+- [x] write tests: an entry appended with `detailed: true` is detailed and keeps id/date/level
+- [x] write tests: `logDetail` appends a detailed entry and `log` appends a normal entry
+- [x] write tests: a flood of detailed entries does not evict normal entries, and vice versa
+- [x] run `swift test --no-parallel` - must pass before next task
 
 ### Task 3: Expose the checkbox in the Advanced settings model
 
