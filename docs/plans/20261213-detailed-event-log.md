@@ -200,11 +200,16 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 **Files:**
 - none (git operation)
 
-- [ ] create worktree `.claude/worktrees/detailed-event-log` on branch `feat/detailed-event-log`
+- [x] create worktree `.claude/worktrees/detailed-event-log` on branch `feat/detailed-event-log`
   from `main` (needs `dangerouslyDisableSandbox: true` in this environment)
-- [ ] copy this plan into the worktree at `docs/plans/20261213-detailed-event-log.md`
-- [ ] confirm the worktree is clean and the build works there
-- [ ] all paths below are relative to the worktree root
+  (harness pre-created the worktree at this path on branch `detailed-event-log`; it is locked, so the
+  branch name was kept as-is rather than renamed to `feat/detailed-event-log`)
+- [x] copy this plan into the worktree at `docs/plans/20261213-detailed-event-log.md`
+  (the plan already exists at this path in the worktree)
+- [x] confirm the worktree is clean and the build works there
+  (`swift build` completed successfully with `dangerouslyDisableSandbox: true`; the untracked plan
+  file is the only pending item and is committed with this task)
+- [x] all paths below are relative to the worktree root
   `/Users/oleggohman/Documents/GenAIProjects/Controlapp/.claude/worktrees/detailed-event-log`
 
 ### Task 1: Persist the detailed-log setting
