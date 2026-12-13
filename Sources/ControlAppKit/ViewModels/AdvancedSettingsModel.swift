@@ -48,6 +48,17 @@ public final class AdvancedSettingsModel {
         }
     }
 
+    /// Show the verbose diagnostic trace in the event log; persisted in settings.json.
+    public var showsDetailedLog: Bool {
+        get { coordinator.settings.detailedLog }
+        set {
+            guard newValue != coordinator.settings.detailedLog else { return }
+            var settings = coordinator.settings
+            settings.detailedLog = newValue
+            coordinator.updateSettings(settings)
+        }
+    }
+
     /// Folder holding contexts.json, rules.json, actions.json and settings.json.
     public var configurationDirectory: URL {
         coordinator.configurationDirectory
@@ -55,24 +66,35 @@ public final class AdvancedSettingsModel {
 
     // MARK: Log
 
+    /// Entries the log view shows: all normal entries, plus the detailed trace while it is enabled.
+    /// A paused view keeps its frozen entries unfiltered, so toggling the setting while paused works.
+    private var visibleEntries: [LogEntry] {
+        (frozenEntries ?? coordinator.eventLog.entries).filter { entry in
+            entry.detailed == false || showsDetailedLog
+        }
+    }
+
     /// Visible entries, newest first.
     public var logRows: [LogRow] {
-        (frozenEntries ?? coordinator.eventLog.entries).reversed().map { entry in
+        visibleEntries.reversed().map { entry in
             LogRow(id: entry.id, timeText: timeFormatter.string(from: entry.date), level: entry.level,
                    message: entry.message)
         }
     }
 
-    /// Entries logged since pausing that are not shown yet.
+    /// Entries logged since pausing that are not shown yet. The cutoff id comes from the unfiltered
+    /// frozen entries, so an entry hidden by the detailed filter cannot count as new.
     public var hiddenEntryCount: Int {
         guard let frozenEntries else { return 0 }
         let lastShown = frozenEntries.last?.id ?? -1
-        return coordinator.eventLog.entries.filter { $0.id > lastShown }.count
+        return coordinator.eventLog.entries.filter { entry in
+            entry.id > lastShown && (entry.detailed == false || showsDetailedLog)
+        }.count
     }
 
     /// "No events", "1 event", "12 events" (visible entries).
     public var logSummary: String {
-        let count = (frozenEntries ?? coordinator.eventLog.entries).count
+        let count = visibleEntries.count
         switch count {
         case 0: return "No events"
         case 1: return "1 event"

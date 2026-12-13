@@ -141,4 +141,103 @@ struct AdvancedSettingsModelTests {
         harness.coordinator.forceContext(work.id)
         #expect(model.logSummary == "2 events")
     }
+
+    // MARK: Detailed log
+
+    @Test("detailed log is off by default and persists through the model")
+    func detailedLogSetting() throws {
+        let (harness, model) = try makeModel()
+        #expect(model.showsDetailedLog == false)
+
+        model.showsDetailedLog = true
+        #expect(harness.coordinator.settings.detailedLog)
+        #expect(ConfigStore(directory: harness.directory).load().configuration.settings.detailedLog)
+
+        model.showsDetailedLog = false
+        #expect(harness.coordinator.settings.detailedLog == false)
+        #expect(ConfigStore(directory: harness.directory).load().configuration.settings.detailedLog == false)
+    }
+
+    @Test("detailed entries are hidden while the setting is off and visible while it is on")
+    func detailedEntriesFilter() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.log("Normal")
+        harness.coordinator.logDetail("Trace")
+
+        #expect(model.logRows.map(\.message) == ["Normal"])
+
+        model.showsDetailedLog = true
+        #expect(model.logRows.map(\.message) == ["Trace", "Normal"])
+    }
+
+    @Test("hidden counts and the summary ignore hidden detailed entries")
+    func hiddenCountsIgnoreDetailedEntries() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.log("Before")
+        model.isPaused = true
+        harness.coordinator.logDetail("Hidden trace")
+
+        #expect(model.hiddenEntryCount == 0)
+        #expect(model.logSummary == "1 event")
+
+        harness.coordinator.log("After")
+        #expect(model.hiddenEntryCount == 1)
+        #expect(model.logSummary == "1 event")
+    }
+
+    @Test("toggling the detailed log while paused updates the frozen rows")
+    func toggleWhilePaused() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.log("Normal")
+        harness.coordinator.logDetail("Trace")
+        model.isPaused = true
+
+        #expect(model.logRows.map(\.message) == ["Normal"])
+        model.showsDetailedLog = true
+        #expect(model.logRows.map(\.message) == ["Trace", "Normal"])
+        model.showsDetailedLog = false
+        #expect(model.logRows.map(\.message) == ["Normal"])
+    }
+
+    @Test("the hidden cutoff comes from the unfiltered frozen entries")
+    func hiddenCutoffUsesUnfilteredFrozenEntries() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.log("Before")
+        harness.coordinator.logDetail("Trace before pause")
+        model.showsDetailedLog = true
+        model.isPaused = true
+        harness.coordinator.log("After")
+
+        #expect(model.logRows.map(\.message) == ["Trace before pause", "Before"])
+        #expect(model.hiddenEntryCount == 1)
+    }
+
+    @Test("detailed entries are recorded while the setting is off")
+    func detailedEntriesRecordedWhileOff() throws {
+        let (harness, model) = try makeModel()
+        #expect(model.showsDetailedLog == false)
+
+        harness.coordinator.logDetail("Trace")
+
+        #expect(harness.coordinator.eventLog.entries.map(\.message) == ["Trace"])
+        #expect(harness.coordinator.eventLog.entries.first?.detailed == true)
+        #expect(model.logRows.isEmpty)
+    }
+
+    @Test("clear empties normal and detailed entries, also while paused")
+    func clearRemovesDetailedEntries() throws {
+        let (harness, model) = try makeModel()
+        harness.coordinator.log("Normal")
+        harness.coordinator.logDetail("Trace")
+        model.showsDetailedLog = true
+        model.isPaused = true
+        harness.coordinator.logDetail("Trace after pause")
+
+        model.clearLog()
+
+        #expect(harness.coordinator.eventLog.entries.isEmpty)
+        #expect(model.logRows.isEmpty)
+        #expect(model.hiddenEntryCount == 0)
+        #expect(model.logSummary == "No events")
+    }
 }

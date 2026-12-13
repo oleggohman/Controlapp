@@ -250,21 +250,21 @@ Use approach A: a persisted `detailedLog` setting and a `detailed` flag on `LogE
 - Modify: `Sources/ControlAppKit/ViewModels/AdvancedSettingsModel.swift`
 - Modify: `Tests/ControlAppKitTests/AdvancedSettingsModelTests.swift`
 
-- [ ] add `showsDetailedLog` backed by `coordinator.settings.detailedLog`, persisting through
+- [x] add `showsDetailedLog` backed by `coordinator.settings.detailedLog`, persisting through
   `updateSettings`
-- [ ] add a `visibleEntries` helper that filters `detailed` entries when `showsDetailedLog` is off
-- [ ] use `visibleEntries` in `logRows`, `hiddenEntryCount` and `logSummary`; keep
+- [x] add a `visibleEntries` helper that filters `detailed` entries when `showsDetailedLog` is off
+- [x] use `visibleEntries` in `logRows`, `hiddenEntryCount` and `logSummary`; keep
   `frozenEntries` unfiltered and filter when reading
-- [ ] write tests: the setting defaults to off and persists through the model
-- [ ] write tests: detailed entries are hidden while off and visible while on
-- [ ] write tests: hidden counts and summary ignore hidden detailed entries
-- [ ] write tests: toggling the checkbox while paused updates the visible rows correctly
-- [ ] write tests: the hidden cutoff id comes from the unfiltered frozen entries, so a detailed
+- [x] write tests: the setting defaults to off and persists through the model
+- [x] write tests: detailed entries are hidden while off and visible while on
+- [x] write tests: hidden counts and summary ignore hidden detailed entries
+- [x] write tests: toggling the checkbox while paused updates the visible rows correctly
+- [x] write tests: the hidden cutoff id comes from the unfiltered frozen entries, so a detailed
   entry frozen before new normal entries does not count as new
-- [ ] write tests: detailed entries are recorded even while `detailedLog` is off (recording is
+- [x] write tests: detailed entries are recorded even while `detailedLog` is off (recording is
   independent of the setting)
-- [ ] write tests: clear still empties the coordinator log and the visible rows
-- [ ] run `swift test --no-parallel` - must pass before next task
+- [x] write tests: clear still empties the coordinator log and the visible rows
+- [x] run `swift test --no-parallel` - must pass before next task
 
 ### Task 4: Extract a Kit-level rule display helper
 
